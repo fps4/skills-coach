@@ -11,7 +11,7 @@ status: built
 | **Surface key** | `quiz` |
 | **Route** | `/quiz?blockId=…` |
 | **Capability** | `drill:practice` — a sitting is a way of grouping practice, not a second kind of it |
-| **Appears when** | the block has at least one `mcq` drill item, and the pack has not opted out ([ADR-0019](../../architecture/decisions/0019-a-surface-appears-when-the-pack-has-material-for-it.md)) |
+| **Appears when** | the block has at least one `mcq` drill item, and the pack has not opted out ([ADR-0019](https://maestro.fps4.nl/artifacts/art-tvhp7jkdn0)) |
 | **Decides** | `quizSessions`, plus the same `drillState`, `attempts` and `errorLog` writes any drill attempt makes |
 
 A fixed set of questions, assembled from what the learner keeps getting wrong, answered through in
@@ -31,7 +31,7 @@ Both are load-bearing:
 ## Data it needs
 
 An `mcq` drill item, which carries its own answer key
-([ADR-0014](../../architecture/decisions/0014-an-authored-answer-key-may-write-the-error-log.md)):
+([ADR-0014](https://maestro.fps4.nl/artifacts/art-xs9jprraf6)):
 
 ```jsonc
 {

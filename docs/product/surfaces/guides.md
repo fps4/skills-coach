@@ -1,7 +1,7 @@
 # Guides
 
 A skill's reference guides — the material its flashcards were written from
-([ADR-0029](../../architecture/decisions/0029-a-skill-is-a-folder-with-its-guides.md)).
+([ADR-0029](https://maestro.fps4.nl/artifacts/art-qr80nvm7ad)).
 
 ## What the learner sees
 
@@ -14,7 +14,7 @@ from, so a learner who misses a card knows where to read.
 ### Practise what this guide teaches
 
 When the skill declares topics with `guides`
-([ADR-0032](../../architecture/decisions/0032-a-skill-declares-its-topics.md)), the foot of a guide
+([ADR-0032](https://maestro.fps4.nl/artifacts/art-wv9jymw50p)), the foot of a guide
 lists the topics practised from it — each with `mastered/total` and a bar — and each opens
 `/flashcards?blockId=…&topic=…`. The overview's topic tiles link back to the guide, so reading and
 practising are one click apart both ways. No such topics, or an api that cannot answer, and the guide
@@ -34,7 +34,7 @@ summary: Hubs, links and satellites, and how dbt builds them.
 The web reads the folder on the server (`web/src/lib/guides.ts`); the image carries `skills/` at
 `/skills`. There is no api for guides and no per-learner state. The api image carries the same folder
 for one reason: [search](search.md) indexes the guides, section by section
-([ADR-0030](../../architecture/decisions/0030-search-is-lexical-and-held-by-the-api.md)).
+([ADR-0030](https://maestro.fps4.nl/artifacts/art-sj157j8ncc)).
 
 ## The condition
 

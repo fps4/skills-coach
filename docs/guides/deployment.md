@@ -84,7 +84,7 @@ time for a word that was not.
 Everything binds to loopback. The shared reverse proxy fronts the domain and routes `/` to `web`. It
 needs **no `/api` rule**: the Next server proxies `/api/*` to the api service itself, because that
 is what can turn the session cookie into an `Authorization` header (see
-[ADR-0002](../architecture/decisions/0002-identity-service-as-authentication-engine.md)).
+[ADR-0002](https://maestro.fps4.nl/artifacts/art-0k4nzt24qm)).
 
 Identity is the fps4 realm on AWS, reached at its public issuer. The api fetches the JWKS from
 there like any other client.
@@ -115,7 +115,7 @@ merged and deployed first, then published.
    client (client-credentials). Then assign users. This is operator configuration, not code.
 
 2. **Publish a pack.** The deployment starts empty: no content is committed
-   ([ADR-0006](../architecture/decisions/0006-content-and-learner-data-stay-out-of-the-repo.md)).
+   ([ADR-0006](https://maestro.fps4.nl/artifacts/art-69vqf82kdw)).
    Run the `publish-pack` operator task, then author blocks through the coach API with a coach token.
 
 ## Operating
@@ -128,7 +128,7 @@ authored directly through the coach API exists nowhere else. `infra/docker/backu
 
 It runs from the **host crontab**, not from a pipeline, because a pipeline cannot write host paths
 and `on: schedule` is best-effort
-([ADR-0013](../architecture/decisions/0013-nightly-backups-run-from-the-host.md)). The host holds a
+([ADR-0013](https://maestro.fps4.nl/artifacts/art-zd5n50hxe8)). The host holds a
 clone of this repository; `git -C ~/skills-coach pull` is what picks up a change to the script.
 
 ```sh
@@ -152,7 +152,7 @@ Data is unaffected: there are no schema migrations, and indexes are applied idem
 year).
 
 **Search** is an index in the api's memory, built at boot from MongoDB and the guides in the image
-([ADR-0030](../architecture/decisions/0030-search-is-lexical-and-held-by-the-api.md)). There is
+([ADR-0030](https://maestro.fps4.nl/artifacts/art-sj157j8ncc)). There is
 nothing to back up or migrate. A write through the api is searchable at once. One made by an
 operator script appears at the next rebuild (`SEARCH_REBUILD_MINUTES`, default 15), or restart the
 api to rebuild now. `search index built` in the api log gives the document count and how long it

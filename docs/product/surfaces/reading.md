@@ -11,12 +11,12 @@ status: built
 | **Surface key** | `reading` |
 | **Routes** | `/reading?packId=…` · `/reading/{articleId}` |
 | **Capability** | `lesson:read` to read · `reading:track` to mark read |
-| **Appears when** | the learner has at least one article in this pack, and the pack has not opted out ([ADR-0019](../../architecture/decisions/0019-a-surface-appears-when-the-pack-has-material-for-it.md)) |
+| **Appears when** | the learner has at least one article in this pack, and the pack has not opted out ([ADR-0019](https://maestro.fps4.nl/artifacts/art-tvhp7jkdn0)) |
 | **Decides** | `readingState` |
 
 A learner's own library of long-form material, held as **parallel text** — the same piece in both
 languages, the target language first, the original there when comprehension breaks down
-([ADR-0017](../../architecture/decisions/0017-reading-is-personalized-parallel-text.md)).
+([ADR-0017](https://maestro.fps4.nl/artifacts/art-vt9f6r3q03)).
 
 ## What it is for
 
@@ -46,7 +46,7 @@ after a learner's own drill items and a block written for them.
 
 Nothing is machine-translated by the runtime. Both variants are **authored**, on the far side of
 `/coach/v1` — which is also what keeps this from breaking
-[ADR-0005](../../architecture/decisions/0005-ui-language-vs-content-language.md).
+[ADR-0005](https://maestro.fps4.nl/artifacts/art-t0zfejgy5e).
 
 Loading is **idempotent by slug**: a scrape can be re-run and a bad translation fixed by loading it
 again, and the learner keeps their place and their read mark — because read state lives in a
@@ -70,7 +70,7 @@ because one article was never translated is worse than one that says so.
 
 With no `language` asked for, an article opens in the pack's `contentLanguage` — there is no
 interface-language setting to consult any more
-([ADR-0025](../../architecture/decisions/0025-the-interface-is-english-only.md)). The article page
+([ADR-0025](https://maestro.fps4.nl/artifacts/art-dbxsm38th5)). The article page
 lists the article's other variants as links (`?language=en`), so comparing with the original is one
 click and the choice lives in the URL, like every other view state.
 
@@ -212,7 +212,7 @@ make import-reading SOURCE=./articles PACKID=… LEARNER=…
 - **Copyright is the loader's problem, not the runtime's.** Articles carry `source.url` and the
   surface shows it, but nothing here grants a right to copy anything. Material stays in one
   learner's private library, is never committed
-  ([ADR-0006](../../architecture/decisions/0006-content-and-learner-data-stay-out-of-the-repo.md)),
+  ([ADR-0006](https://maestro.fps4.nl/artifacts/art-69vqf82kdw)),
   and is never republished to anyone.
 
 ## Where the code is

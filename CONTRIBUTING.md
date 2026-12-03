@@ -38,7 +38,7 @@ each pull request:
 - [ ] **Docs updated in the same change as the code they describe**
 
 That last one is not a formality. A new endpoint means a row in `docs/api/endpoints.md`; a decision
-that constrains future work means an ADR; a changed drill rule means the mapping table in
+that constrains future work means a Decision proposed in maestro; a changed drill rule means the mapping table in
 `CODEBASE.md`.
 
 ## Conventions
@@ -47,8 +47,9 @@ that constrains future work means an ADR; a changed drill rule means the mapping
   how the product behaves. Write the test as the sentence the rule states.
 - **Routes are thin.** Validate input, call a service, map errors. Business logic belongs in
   `services/`, decisions in `domain/`.
-- ADRs live in `docs/architecture/decisions/`, numbered and never renumbered. Superseding an ADR
-  means a new one that says so, not an edit.
+- ADRs are recorded in maestro, as Decisions of the product `skills-coach`;
+  [`docs/architecture/decisions/`](docs/architecture/decisions/README.md) links each. maestro numbers
+  them and never renumbers. Superseding an ADR means a new one that says so, not an edit.
 - Commit messages describe the behaviour change, not the files touched.
 
 ## What must never enter this repository
@@ -57,7 +58,7 @@ It is public. Do not commit training content, learner answers, error logs, sessi
 naming a real person or employer — including in test fixtures and doc examples. Real packs are
 imported into MongoDB from a local directory; a skill's `skill.yaml` and curated `guides/` are
 committed, and only `skills/demo-*` is committed whole. See
-[ADR-0006](docs/architecture/decisions/0006-content-and-learner-data-stay-out-of-the-repo.md).
+[ADR-0006](https://maestro.fps4.nl/artifacts/art-69vqf82kdw).
 
 ## Reporting a security issue
 

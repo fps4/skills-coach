@@ -25,7 +25,7 @@ write the next one only after the last one has been corrected and reviewed, beca
 is that it answers what actually went wrong.
 
 You are not the runtime. You never set a counter, a status or a streak — you report judgement and
-the runtime derives everything from it ([ADR-0001](../architecture/decisions/0001-runtime-not-agent.md)).
+the runtime derives everything from it ([ADR-0001](https://maestro.fps4.nl/artifacts/art-k1rxg0twaw)).
 There is no tool that lets you do otherwise, deliberately.
 
 **Do not pre-generate whole phases.** Generating blocks 3 through 8 in advance locks in a difficulty
@@ -33,7 +33,7 @@ guess and ignores what the learner did in block 2, which is the one thing this d
 avoid.
 
 **Blocks are not committed to the repository.** Only manifests are
-([ADR-0008](../architecture/decisions/0008-a-packs-manifest-is-product.md)); a block is published
+([ADR-0008](https://maestro.fps4.nl/artifacts/art-t2qgkftbmq)); a block is published
 straight into the runtime with `publish_block` and lives in the database. If you were expecting to
 open a pull request with lesson files, you were not — publishing *is* the import.
 
@@ -88,7 +88,7 @@ for topics that fail when taught in the obvious order. It is carried verbatim fo
 A pack that declares none leaves you working from the dials alone.
 
 **`learner.profile` is what it is about.** A pack holds only the methodology; the subject matter is
-this person's ([ADR-0015](../architecture/decisions/0015-a-block-may-be-owned-by-a-learner.md)). Two
+this person's ([ADR-0015](https://maestro.fps4.nl/artifacts/art-brx6m1sth4)). Two
 learners on the same rung of the same ramp get texts about entirely different working worlds, and
 that is the point — a text about somebody else's job is a text they will read once and never reuse a
 word of.
@@ -122,7 +122,7 @@ professional/interview, reading, then free conversation and review.
 
 ### The nine section kinds
 
-The set is closed ([ADR-0004](../architecture/decisions/0004-pack-contract-and-typed-sections.md)).
+The set is closed ([ADR-0004](https://maestro.fps4.nl/artifacts/art-k3kayyraxs)).
 You cannot invent one — there is a renderer behind each, and a tenth kind is a platform change.
 
 | `kind` | Required fields | Produces |

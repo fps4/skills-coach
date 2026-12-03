@@ -34,7 +34,7 @@ accumulated mistakes into the specification for what you practise next.
 
 What it deliberately does not do is generate or judge. Authoring lessons and correcting free-form
 writing stay outside, behind an API. See
-[ADR-0001](../architecture/decisions/0001-runtime-not-agent.md) for why that boundary is where the
+[ADR-0001](https://maestro.fps4.nl/artifacts/art-k1rxg0twaw) for why that boundary is where the
 value is protected rather than where it is limited.
 
 ## Who it is for

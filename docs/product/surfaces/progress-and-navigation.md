@@ -29,7 +29,7 @@ All my skills +3 hidden   /skills                    everything started, hidden 
 Your data                 /archive
 ```
 
-Rules ([ADR-0021](../../architecture/decisions/0021-the-menu-is-folders-of-skills.md), which
+Rules ([ADR-0021](https://maestro.fps4.nl/artifacts/art-qvnk9275y0), which
 supersedes ADR-0018):
 
 - **Two levels: a folder, then skills.** Folders, their names and order, which folder a skill is in
@@ -58,7 +58,7 @@ the skill offers and has. A tab is highlighted by route (`activeTab` in `lib/pac
 most surfaces open on more than one page — lessons covers the block list, a block and a lesson.
 
 `progress` stays in the API's `surfaces` enum, because packs published against
-[ADR-0009](../../architecture/decisions/0009-per-pack-presentation-is-declarative.md) name it and
+[ADR-0009](https://maestro.fps4.nl/artifacts/art-p6bqf3xb15) name it and
 rejecting it would fail their next publish over chrome that moved. The viewer ignores the key.
 
 A skill the learner has **just** opened for the first time has no header until the next render:
@@ -67,7 +67,7 @@ opening the skill is what enrols them, and the shell fetched its list before tha
 ## When a surface appears
 
 Three questions, asked in `web/src/lib/pack-scope.ts` **and nowhere else**
-([ADR-0019](../../architecture/decisions/0019-a-surface-appears-when-the-pack-has-material-for-it.md)):
+([ADR-0019](https://maestro.fps4.nl/artifacts/art-tvhp7jkdn0)):
 
 | Question | Source | Decides |
 |---|---|---|
@@ -130,14 +130,14 @@ landing tiles read.
 ### Topics on the overview
 
 `decks.topics` is the deck the Flashcards tab opens — the current block's — sorted by topic
-([ADR-0031](../../architecture/decisions/0031-a-deck-is-practised-by-topic.md)): the same list
+([ADR-0031](https://maestro.fps4.nl/artifacts/art-x96hvpj8sa)): the same list
 `GET /drills` returns beside the cards, so a tile and the page it opens agree. It is empty when that
 deck's cards have no topic, and the overview then shows no *Topics* card.
 
 When it is not, the overview shows one tile per topic, in that order: the topic's name, which opens
 practice on just that topic; its one-line description, when the skill declares it; a bar and
 `mastered/total`; *Learn*, which opens the topic with its answers showing; and a link to each guide
-the topic is practised from ([ADR-0032](../../architecture/decisions/0032-a-skill-declares-its-topics.md)). Tiles are not ranked or recoloured by how well a topic is going — the bar is the only
+the topic is practised from ([ADR-0032](https://maestro.fps4.nl/artifacts/art-wv9jymw50p)). Tiles are not ranked or recoloured by how well a topic is going — the bar is the only
 signal, and it is advisory like every count here.
 
 ### Which block is "current"
@@ -145,7 +145,7 @@ signal, and it is advisory like every count here.
 In order: the enrollment's `currentBlockId`, else the first block that is not complete, else the
 first block, else none. Blocks are listed **scoped to the learner**, so a pack whose blocks are all
 written for individuals reports no blocks to anyone else and renders as an empty pack
-([ADR-0015](../../architecture/decisions/0015-a-block-may-be-owned-by-a-learner.md)).
+([ADR-0015](https://maestro.fps4.nl/artifacts/art-brx6m1sth4)).
 
 ### Block completion
 
@@ -157,7 +157,7 @@ coach neither blocks the learner nor gets offered again.
 ## The error log — the memory that makes adaptation possible
 
 The runtime, not the coach, owns these counters
-([ADR-0001](../../architecture/decisions/0001-runtime-not-agent.md)). A correction supplies
+([ADR-0001](https://maestro.fps4.nl/artifacts/art-k1rxg0twaw)). A correction supplies
 **judgement** — which category a mistake belongs to. Everything derived from it is **arithmetic**.
 
 The three rules, as the source program stated them:

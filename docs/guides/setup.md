@@ -55,7 +55,7 @@ would have one file wiping another's fixtures.
 
 ## Loading real content
 
-Nothing real is committed ([ADR-0006](../architecture/decisions/0006-content-and-learner-data-stay-out-of-the-repo.md)).
+Nothing real is committed ([ADR-0006](https://maestro.fps4.nl/artifacts/art-69vqf82kdw)).
 To load a pack from a local directory:
 
 ```sh

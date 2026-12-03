@@ -8,7 +8,7 @@ date: 2026-08-01
 
 A pack is a training program: a manifest, plus one directory per block holding numbered lesson files
 and optional drill decks. Everything skill-specific enters the platform this way
-([ADR-0004](../architecture/decisions/0004-pack-contract-and-typed-sections.md)) — the runtime never
+([ADR-0004](https://maestro.fps4.nl/artifacts/art-k3kayyraxs)) — the runtime never
 branches on which pack it is serving.
 
 `skills/demo-conversation-nl/` is a complete worked example, and CI imports it on every run.
@@ -78,7 +78,7 @@ presentation:                # optional — how the pack presents itself past th
 
 Every text field — `title`, `description`, `goal`, `tagline`, a category's `label` and `group`, and
 a block's or lesson's `title` — is **one string**, never one per language
-([ADR-0026](../architecture/decisions/0026-a-skill-is-written-in-one-language.md)). The material is in
+([ADR-0026](https://maestro.fps4.nl/artifacts/art-qedcq2y777)). The material is in
 `contentLanguage`; the name and labels are read inside the English interface, so they are usually
 English. A `{ nl: …, en: … }` value is refused with a message saying so.
 
@@ -104,7 +104,7 @@ pack; the general half is platform, and repeating it per pack means it drifts.
 ### Presentation
 
 `presentation` is how a pack asks to look and what it offers
-([ADR-0009](../architecture/decisions/0009-per-pack-presentation-is-declarative.md)). The landing
+([ADR-0009](https://maestro.fps4.nl/artifacts/art-p6bqf3xb15)). The landing
 tiles stay generic; this governs everything after them.
 
 | Key | Behaviour when unrecognised |
@@ -120,7 +120,7 @@ with no `presentation` at all renders exactly like every pack does today. Leave 
 
 **You only have to declare what you want hidden, not what you have not got.** A surface the pack has
 no material for is absent whether or not the manifest names it — no word-order sentences, no
-Zinspuzzel ([ADR-0019](../architecture/decisions/0019-a-surface-appears-when-the-pack-has-material-for-it.md)).
+Zinspuzzel ([ADR-0019](https://maestro.fps4.nl/artifacts/art-tvhp7jkdn0)).
 Declaring is how you hide a surface you *do* have material for. A surface with material but nothing
 to open yet — a block still being written — renders disabled rather than disappearing.
 
@@ -140,7 +140,7 @@ headings the defaults already recognise.
 ### Committing a manifest
 
 A manifest may live in this repository even though the pack's content may not
-([ADR-0008](../architecture/decisions/0008-a-packs-manifest-is-product.md)): the manifest is the
+([ADR-0008](https://maestro.fps4.nl/artifacts/art-t2qgkftbmq)): the manifest is the
 program, the blocks are the learner's content. The grant is per pack, by name, in `.gitignore`, and
 only for a manifest that names no person, employer or organisation.
 
@@ -173,7 +173,7 @@ always safe.
 
 ## A skill that is only a deck, or only a reading list
 
-Not every skill is a course ([ADR-0022](../architecture/decisions/0022-a-skill-can-be-only-a-deck-or-a-library.md)).
+Not every skill is a course ([ADR-0022](https://maestro.fps4.nl/artifacts/art-cbjc8mjx0h)).
 `skills/woordtrainer-nl` is only a word deck and `skills/data-modelling` only a deck of concept
 flashcards: no lessons, no error categories, and a `surfaces` list naming the one thing each does.
 A reading-list skill is the same idea with `surfaces: [reading]`.
@@ -191,7 +191,7 @@ an operator task on the deployment — see ADR-0022 for what each task copies an
 ## A flashcards skill
 
 Every `term` drill item is a flashcard, and one surface practises them all
-([ADR-0027](../architecture/decisions/0027-flashcards-are-one-engine-with-two-ways-of-answering.md)).
+([ADR-0027](https://maestro.fps4.nl/artifacts/art-ayah48kv09)).
 What a manifest decides is **how its cards are answered**:
 
 ```yaml
@@ -214,9 +214,9 @@ Both run the same machine: two in a row clears a direction, direction 2 opens on
 with its answer and records nothing.
 
 **Topics.** A card's `group` is its topic, and a deck can be practised one topic at a time from the
-overview's tiles ([ADR-0031](../architecture/decisions/0031-a-deck-is-practised-by-topic.md)). Declare
+overview's tiles ([ADR-0031](https://maestro.fps4.nl/artifacts/art-x96hvpj8sa)). Declare
 them in the manifest, in learning order, and every card names one by id
-([ADR-0032](../architecture/decisions/0032-a-skill-declares-its-topics.md)):
+([ADR-0032](https://maestro.fps4.nl/artifacts/art-wv9jymw50p)):
 
 ```yaml
 flashcards:
@@ -266,7 +266,7 @@ What each field is for — only `term` and `translation` are ever graded, the re
 | `details.analogy` | after answering, as *Map onto what you know* | The idea in terms the learner already has — and where the comparison stops holding. |
 | `details.code` | after answering, monospace | A short snippet, when seeing it is faster than reading about it. Indentation is kept. |
 | `details.source` | after answering, as *From the guide · …* | Where in the source the card came from, so a disputed card is checkable. |
-| `details.note`, `forms`, `synonyms`, `antonyms`, `partOfSpeech`, `exampleTranslation` | after answering | A word's card, as before ([ADR-0023](../architecture/decisions/0023-a-coach-fills-in-a-word-the-learner-asked-for.md)). |
+| `details.note`, `forms`, `synonyms`, `antonyms`, `partOfSpeech`, `exampleTranslation` | after answering | A word's card, as before ([ADR-0023](https://maestro.fps4.nl/artifacts/art-n783dnmv51)). |
 
 The same fields are accepted on a `vocabulary` row, on a learner's own word, and on a coach's
 suggestion for a word a learner asked for — a card is one shape wherever it is written.
@@ -387,7 +387,7 @@ would double the counts.
 
 ## Handing an old pack's blocks to their learner
 
-A pack published before [ADR-0015](../architecture/decisions/0015-a-block-may-be-owned-by-a-learner.md)
+A pack published before [ADR-0015](https://maestro.fps4.nl/artifacts/art-brx6m1sth4)
 has blocks nobody owns, which means everyone in the pack sees lessons written about one person's job:
 
 ```sh

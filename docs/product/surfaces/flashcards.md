@@ -11,9 +11,9 @@ status: built
 | **Surface key** | `drills:terms` — the key predates the name and is kept, because every published manifest carries it |
 | **Route** | `/flashcards?blockId=…` (`&view=add` for adding cards; `&mode=learn` opens in learn mode — where a [search](search.md) result for a card leads). `/drills/words` redirects here, query intact |
 | **Capability** | `drill:practice` — and `drill:curate` for a learner's own cards |
-| **Appears when** | the block has at least one `term` drill item, and the pack has not opted out ([ADR-0019](../../architecture/decisions/0019-a-surface-appears-when-the-pack-has-material-for-it.md)) |
+| **Appears when** | the block has at least one `term` drill item, and the pack has not opted out ([ADR-0019](https://maestro.fps4.nl/artifacts/art-tvhp7jkdn0)) |
 | **Decides** | `drillState` for `term` items, and `attempts` rows |
-| **Decision record** | [ADR-0027](../../architecture/decisions/0027-flashcards-are-one-engine-with-two-ways-of-answering.md) |
+| **Decision record** | [ADR-0027](https://maestro.fps4.nl/artifacts/art-ayah48kv09) |
 
 A card has a front and a back. Answer it: two right in a row and it is done in that direction. The
 reverse direction opens only once the forward one is cleared, and a miss sends the streak back to
@@ -31,14 +31,14 @@ One surface serves two kinds of deck, and the **skill** decides how its cards ar
 Both run the same streak machine and offer **learn mode**, which shows every card with its answer
 and records nothing.
 
-**It is also a skill of its own** ([ADR-0022](../../architecture/decisions/0022-a-skill-can-be-only-a-deck-or-a-library.md)):
+**It is also a skill of its own** ([ADR-0022](https://maestro.fps4.nl/artifacts/art-cbjc8mjx0h)):
 a deck with no lessons around it. The Woordtrainer holds only the learner's own words; an upskilling
 deck holds cards a coach wrote from the reference guides. A programme skill shows the same surface as
 a tab beside its lessons.
 
 **Adding cards** is the second view (`?view=add`): name a word, a coach fills its card in, and the
 learner checks every line before accepting it into the deck
-([ADR-0023](../../architecture/decisions/0023-a-coach-fills-in-a-word-the-learner-asked-for.md)).
+([ADR-0023](https://maestro.fps4.nl/artifacts/art-n783dnmv51)).
 
 ## What it is for
 
@@ -76,7 +76,7 @@ Items come from three places and are otherwise identical downstream:
 - **A published block's `drillItems`** — how a coach publishes a concept deck (`publish_block`).
 - **A `vocabulary` section** in a lesson contributes one item per row, with the same optional fields.
   Ids are content derived, so a term listed in two lessons collapses to one item.
-- **The learner** ([ADR-0012](../../architecture/decisions/0012-a-learner-may-add-to-their-own-deck.md)).
+- **The learner** ([ADR-0012](https://maestro.fps4.nl/artifacts/art-3e10mq73dt)).
   A card added in this surface becomes an ordinary item carrying a `learnerId` and
   `origin: 'learner'`. Same prompting, same grading, same streak machine.
 
@@ -188,7 +188,7 @@ collections are untouched. It serves only `term` items (a question bank in learn
 answer sheet) and keeps the stage gate.
 
 This is a **deliberate exception** to "the answer never reaches the page before the learner
-commits" ([ADR-0027](../../architecture/decisions/0027-flashcards-are-one-engine-with-two-ways-of-answering.md)):
+commits" ([ADR-0027](https://maestro.fps4.nl/artifacts/art-ayah48kv09)):
 the learner asked to see the answers, and nothing is being graded. A streak can still only be earned
 by answering a card whose back was not on screen, because practice mode never carries the back and
 learn mode never writes.
@@ -246,7 +246,7 @@ group?, example?, details? }`.
 
 ### Topics
 
-A card's `group` is its **topic** ([ADR-0031](../../architecture/decisions/0031-a-deck-is-practised-by-topic.md)):
+A card's `group` is its **topic** ([ADR-0031](https://maestro.fps4.nl/artifacts/art-x96hvpj8sa)):
 one per card, so a deck's topics partition it and their counts add up to the deck's. `?topic=<group>`
 serves only that topic's cards — in practice and learn mode alike — and `?topic=_none` the cards
 without one. `topics` lists the **whole** deck's topics whichever one is chosen, each
@@ -254,7 +254,7 @@ without one. `topics` lists the **whole** deck's topics whichever one is chosen,
 topics. A topic the deck does not have serves nothing — never silently the whole deck.
 
 A skill may **declare** its topics in its manifest
-([ADR-0032](../../architecture/decisions/0032-a-skill-declares-its-topics.md)):
+([ADR-0032](https://maestro.fps4.nl/artifacts/art-wv9jymw50p)):
 
 ```yaml
 flashcards:
@@ -402,8 +402,8 @@ learner's list only once opened. On any deck, *Add cards* asks a coach to fill c
 - The card attaches to the **block being practised**, not the pack.
 - Only the owner sees it, a republish never sweeps it, and deleting it takes its progress with it.
 - `FROM_LEARNER` (`origin: 'learner'`), not `learnerId`, separates these from the pack's own items
-  ([ADR-0015](../../architecture/decisions/0015-a-block-may-be-owned-by-a-learner.md)).
-- A card can go in a **topic** ([ADR-0033](../../architecture/decisions/0033-a-learner-files-their-own-words-by-topic.md)):
+  ([ADR-0015](https://maestro.fps4.nl/artifacts/art-brx6m1sth4)).
+- A card can go in a **topic** ([ADR-0033](https://maestro.fps4.nl/artifacts/art-7rt63cqhhk)):
   the form has a topic box, and each word in the list has one too, saved on blur or Enter and only
   when it changed (`PATCH /terms/:drillItemId { group }`, blank for none — the streak stays). The box
   offers the skill's declared topics by title, then the learner's own labels; a declared title is

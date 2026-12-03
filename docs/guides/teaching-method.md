@@ -30,17 +30,17 @@ every block is built the same way.
 
 The last one is not part of the method and is listed here because it is the third thing an author
 reads and the one most easily forgotten. The dials say how hard, the method says how, the profile
-says what about ([ADR-0015](../architecture/decisions/0015-a-block-may-be-owned-by-a-learner.md)).
+says what about ([ADR-0015](https://maestro.fps4.nl/artifacts/art-brx6m1sth4)).
 It lives on the learner rather than in the pack because it is true of the person, not of the
 programme — the same profile serves every pack they ever take, and a pack serves every learner
 without naming one.
 
 The runtime carries all three and interprets none of them
-([ADR-0001](../architecture/decisions/0001-runtime-not-agent.md)). `method` and `dials` reach an
+([ADR-0001](https://maestro.fps4.nl/artifacts/art-k1rxg0twaw)). `method` and `dials` reach an
 author verbatim inside `get_brief`, under `pack.method` and `nextBlock.ramp`.
 
 The split is the one from
-[ADR-0004](../architecture/decisions/0004-pack-contract-and-typed-sections.md): what is true of
+[ADR-0004](https://maestro.fps4.nl/artifacts/art-k3kayyraxs): what is true of
 teaching in general is here, what is true of *this* skill is in the pack. "Interleave practice" is
 platform. "Introduce one function of *er* per block" is Dutch, and belongs in the Dutch manifest.
 

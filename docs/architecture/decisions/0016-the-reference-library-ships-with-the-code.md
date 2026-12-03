@@ -8,7 +8,7 @@ date: 2026-08-08
 
 ## Context
 
-[ADR-0006](0006-content-and-learner-data-stay-out-of-the-repo.md) keeps training content out of this
+[ADR-0006](https://maestro.fps4.nl/artifacts/art-69vqf82kdw) keeps training content out of this
 repository. Its reasoning is privacy first — the first pack is built around one learner's real
 employer and their actual mistakes — and clock second: content changes weekly, the runtime does not,
 and coupling the two is friction with no benefit.

@@ -6,7 +6,7 @@ date: 2026-08-01
 
 # The coach loop
 
-Skills Coach generates nothing ([ADR-0001](../architecture/decisions/0001-runtime-not-agent.md)).
+Skills Coach generates nothing ([ADR-0001](https://maestro.fps4.nl/artifacts/art-k1rxg0twaw)).
 Authoring lessons and correcting free-form writing happen on the other side of `/coach/v1` — today
 by a person driving an LLM, later possibly by a service. This is the operating manual for that side.
 
@@ -25,7 +25,7 @@ The loop is four steps, and it repeats per block:
 ## Driving it as an agent instead
 
 Everything below is also available as MCP tools at `/mcp`
-([ADR-0010](../architecture/decisions/0010-mcp-is-a-second-transport.md)), which turns the four steps
+([ADR-0010](https://maestro.fps4.nl/artifacts/art-mbyk14510q)), which turns the four steps
 into one conversation rather than a shuttle of pasted JSON:
 
 ```sh
@@ -173,7 +173,7 @@ guess and ignores what actually happened — which is the thing this loop exists
 Separate from the four-step loop, and deliberately: a block is a taught unit, and volume of input is
 not one. A learner reads far more than six lessons a month, on subjects nobody is going to
 hand-author. That is what the reading library is for
-([ADR-0017](../architecture/decisions/0017-reading-is-personalized-parallel-text.md)).
+([ADR-0017](https://maestro.fps4.nl/artifacts/art-vt9f6r3q03)).
 
 An article is **parallel text**: the same piece in the language being learned and in its original,
 with the article page linking from one to the other. So the job is scrape → convert to markdown
@@ -245,7 +245,7 @@ correct, and inflated counts distort what gets re-drilled.
 
 A pack whose blocks are question banks rather than lessons runs the same loop with one step removed:
 there is no correction, because the judgement was authored into each question's key
-([ADR-0014](../architecture/decisions/0014-an-authored-answer-key-may-write-the-error-log.md)).
+([ADR-0014](https://maestro.fps4.nl/artifacts/art-xs9jprraf6)).
 
 1. The learner takes a sitting. Every wrong answer records an error-log occurrence against the
    categories that question tags, with no coach involved.

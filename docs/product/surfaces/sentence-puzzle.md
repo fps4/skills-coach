@@ -11,7 +11,7 @@ status: built
 | **Surface key** | `drills:word-order` |
 | **Route** | `/drills/sentences?blockId=…` |
 | **Capability** | `drill:practice` |
-| **Appears when** | the block has at least one `word-order` drill item, and the pack has not opted out ([ADR-0019](../../architecture/decisions/0019-a-surface-appears-when-the-pack-has-material-for-it.md)) |
+| **Appears when** | the block has at least one `word-order` drill item, and the pack has not opted out ([ADR-0019](https://maestro.fps4.nl/artifacts/art-tvhp7jkdn0)) |
 | **Decides** | `drillState` for `word-order` items, and `attempts` rows |
 
 The learner is given the meaning in their own language and the sentence's chunks, shuffled, and taps
