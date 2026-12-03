@@ -24,7 +24,7 @@ the runtime and fills in requested words through the same coach API any coach us
 The external coach talks to a versioned **coach API** (`/coach/v1`). Today that caller is a person
 driving an LLM CLI; later the runtime may call a model API itself. The contract does not change —
 which is the whole point of drawing the line here. See
-[ADR-0001](docs/architecture/decisions/0001-runtime-not-agent.md).
+[ADR-0001](https://maestro.fps4.nl/artifacts/art-k1rxg0twaw).
 
 ## Architecture
 
@@ -41,11 +41,11 @@ browser ──▶ web (Next.js, :8011)
 Authentication is delegated entirely to [identity-service](https://github.com/fps4/identity-service):
 it asserts who you are and your roles *in this application*; Skills Coach maps those roles to its own
 capabilities and enforces them. Skills Coach stores no credentials and no user table —
-[ADR-0002](docs/architecture/decisions/0002-identity-service-as-authentication-engine.md).
+[ADR-0002](https://maestro.fps4.nl/artifacts/art-0k4nzt24qm).
 
 All state lives in one MongoDB database, application logs are JSON lines on stdout, and audit events
 are an append-only collection with a TTL index —
-[ADR-0003](docs/architecture/decisions/0003-mongodb-single-store.md).
+[ADR-0003](https://maestro.fps4.nl/artifacts/art-r0zn05qxrp).
 
 ## Quick start
 
@@ -80,7 +80,7 @@ make typecheck   # tsc --noEmit for api and web
 
 Real training content is **not** committed. It is imported into MongoDB from a local directory —
 see [authoring a pack](docs/guides/authoring-a-pack.md) and
-[ADR-0006](docs/architecture/decisions/0006-content-and-learner-data-stay-out-of-the-repo.md).
+[ADR-0006](https://maestro.fps4.nl/artifacts/art-69vqf82kdw).
 
 ## Where to go next
 

@@ -7,7 +7,7 @@ date: 2026-08-01
 # API reference
 
 Two surfaces, deliberately disjoint. A learner works through material; a coach authors it and
-corrects it. Neither can do the other's job — see [ADR-0002](../architecture/decisions/0002-identity-service-as-authentication-engine.md).
+corrects it. Neither can do the other's job — see [ADR-0002](https://maestro.fps4.nl/artifacts/art-0k4nzt24qm).
 
 Every request carries `Authorization: Bearer <token>` issued by identity-service. Errors are always
 `{ "error": { "code", "message", "details"? } }` with one of: `unauthenticated` (401), `forbidden`
@@ -95,7 +95,7 @@ reach another's work.
 }
 ```
 
-The learner's own arrangement of their skills ([ADR-0021](../architecture/decisions/0021-the-menu-is-folders-of-skills.md)).
+The learner's own arrangement of their skills ([ADR-0021](https://maestro.fps4.nl/artifacts/art-qvnk9275y0)).
 Order is array order — of folders, and of skills within a folder. `folderId` is chosen by the client
 and must be 1–40 letters, digits, `-` or `_`; a malformed one is a `400`.
 
@@ -110,7 +110,7 @@ archive under `learner.menu`.
 
 `{ "packId": "knowledge-graphs", "folderId": "arch" }` → `{ "menu": … }`, the whole reconciled menu.
 
-Adding a skill from the "All my skills" page ([ADR-0024](../architecture/decisions/0024-a-skill-is-added-from-the-library-and-the-start-page-is-the-menu.md)).
+Adding a skill from the "All my skills" page ([ADR-0024](https://maestro.fps4.nl/artifacts/art-th01aavge1)).
 Enrols the learner exactly as opening the skill would, then places it **shown** — in `folderId` if
 that folder exists, otherwise outside any folder. For a skill already started it shows it again and,
 when `folderId` is given, moves it there; progress is untouched. `404` if no such skill is published.
@@ -124,11 +124,11 @@ Returns `{ items: DueItem[], summary: DeckSummary, topics: TopicSummary[] }`, or
 first.
 
 **`?topic=`** serves only the cards whose `group` is that topic — or, with `_none`, the cards that have
-none ([ADR-0031](../architecture/decisions/0031-a-deck-is-practised-by-topic.md)). It applies in learn
+none ([ADR-0031](https://maestro.fps4.nl/artifacts/art-x96hvpj8sa)). It applies in learn
 mode too, and `summary` is then the topic's. `topics` is always the **whole** deck's —
 `{ id, title?, description?, guides?, summary }` per topic — the skill's declared topics first, in
 manifest order, with their title, line and guide slugs
-([ADR-0032](../architecture/decisions/0032-a-skill-declares-its-topics.md)); then any undeclared label,
+([ADR-0032](https://maestro.fps4.nl/artifacts/art-wv9jymw50p)); then any undeclared label,
 titled by itself, ordered with numbers compared as numbers; `_none` last and untitled — and empty for
 a deck none of whose cards has a topic. A topic the deck does not have
 serves nothing rather than the whole deck; a blank one is a `400`.
@@ -139,7 +139,7 @@ commits. An integration test asserts this.
 
 A `term` prompt carries `hint` — the card's authored cue, or failing that its example — masked
 wherever it contains the answer of the stage being asked, and `group`, the section the card belongs
-to ([ADR-0027](../architecture/decisions/0027-flashcards-are-one-engine-with-two-ways-of-answering.md)).
+to ([ADR-0027](https://maestro.fps4.nl/artifacts/art-ayah48kv09)).
 
 **`?mode=learn`** is the one deliberate exception, and only because the learner asked for it: each
 item also carries `card` — `{ expected, hint?, group?, example?, details? }`, the back of the card,
@@ -180,7 +180,7 @@ the disagreement would be worse than recording it.
 Returns the verdict, the expected answer, `acceptedAlso` (every form that would have been taken),
 `marks` (per-chunk verdict), `otherValidOrder`, `alternative`, `tip`, and the new `progress`.
 
-**Self-graded cards** ([ADR-0027](../architecture/decisions/0027-flashcards-are-one-engine-with-two-ways-of-answering.md)).
+**Self-graded cards** ([ADR-0027](https://maestro.fps4.nl/artifacts/art-ayah48kv09)).
 On a skill whose manifest says `flashcards: { grading: self }`, a card is answered with the learner's
 own verdict after turning it over:
 
@@ -210,7 +210,7 @@ good material, wrong round. Requesting stage 2 before stage 1 is cleared is a `4
 
 ### `GET /archive` and `POST /archive/import`
 
-The learner's portable archive ([ADR-0020](../architecture/decisions/0020-a-learner-can-take-their-progress-with-them.md)).
+The learner's portable archive ([ADR-0020](https://maestro.fps4.nl/artifacts/art-fdst38c2hy)).
 `GET` returns the whole file as `attachment; filename="skills-coach-YYYY-MM-DD.json"`.
 
 ```jsonc
@@ -284,7 +284,7 @@ runs out and says so, and nothing is voided.
 
 Graded by the same path as any other drill attempt, so the sitting moves the same drill state and —
 on a miss — writes the same error-log occurrence a coach's correction would
-([ADR-0014](../architecture/decisions/0014-an-authored-answer-key-may-write-the-error-log.md)).
+([ADR-0014](https://maestro.fps4.nl/artifacts/art-xs9jprraf6)).
 
 Scoring is **set equality**: for a multiple-response question every correct option must be selected
 and no incorrect one. No partial credit, and no `override` — tolerant matching exists because free
@@ -310,7 +310,7 @@ Idempotent: finishing twice keeps the first `finishedAt`.
 // optional, as on any card: "hint", "group", "details": { …, "analogy", "code", "source" }
 ```
 
-A word the learner adds themselves ([ADR-0012](../architecture/decisions/0012-a-learner-may-add-to-their-own-deck.md)).
+A word the learner adds themselves ([ADR-0012](https://maestro.fps4.nl/artifacts/art-3e10mq73dt)).
 It becomes an ordinary `term` item in that block's deck — same prompting, same tolerant matching,
 same streak machine — owned by the learner who added it.
 
@@ -323,7 +323,7 @@ what the pack itself no longer defines.
 ### Word requests — `/blocks/:blockId/term-requests` and `/coach/v1/term-requests`
 
 A learner names words; a coach fills them in; the learner decides
-([ADR-0023](../architecture/decisions/0023-a-coach-fills-in-a-word-the-learner-asked-for.md)).
+([ADR-0023](https://maestro.fps4.nl/artifacts/art-n783dnmv51)).
 
 ```jsonc
 // POST /api/v1/blocks/woordtrainer-nl.b1/term-requests
@@ -352,11 +352,11 @@ A learner names words; a coach fills them in; the learner decides
 ```
 
 A suggestion may also carry `hint`, and `details.analogy`, `details.code` and `details.source` — the
-lines of a concept card ([ADR-0027](../architecture/decisions/0027-flashcards-are-one-engine-with-two-ways-of-answering.md));
+lines of a concept card ([ADR-0027](https://maestro.fps4.nl/artifacts/art-ayah48kv09));
 `omit` takes each of them too.
 
 A suggestion may carry `group`: the topic the word belongs in, ideally one of the request's `topics` by
-id ([ADR-0033](../architecture/decisions/0033-a-learner-files-their-own-words-by-topic.md)). `topics` is
+id ([ADR-0033](https://maestro.fps4.nl/artifacts/art-7rt63cqhhk)). `topics` is
 the skill's **declared** list only — never the labels a learner made up for their own words. Accepting
 takes `group` like any field — an edit moves the word, `omit: ["group"]` leaves it in no topic.
 
@@ -372,7 +372,7 @@ attempt result) and never graded.
 
 `?labels=a,b` · `?sources=a,b` · `?unread=true|false` · `?language=nl`
 
-The learner's own library ([ADR-0017](../architecture/decisions/0017-reading-is-personalized-parallel-text.md)).
+The learner's own library ([ADR-0017](https://maestro.fps4.nl/artifacts/art-vt9f6r3q03)).
 
 ```jsonc
 {
@@ -417,7 +417,7 @@ Another learner's article is a `404`, not a `403`: to them it does not exist.
 ## Coach API — `/coach/v1`
 
 The only way content and corrections enter the system
-([ADR-0001](../architecture/decisions/0001-runtime-not-agent.md)).
+([ADR-0001](https://maestro.fps4.nl/artifacts/art-k1rxg0twaw)).
 
 | Method | Path | Capability | Purpose |
 |---|---|---|---|
@@ -435,7 +435,7 @@ The only way content and corrections enter the system
 | POST | `/blocks/:blockId/review` | `review:write` | Post a review; **closes the block** → `201` |
 | GET | `/blocks/:blockId/review` | `submission:read-all` | Read a review back |
 
-**Text is one string per field** ([ADR-0026](../architecture/decisions/0026-a-skill-is-written-in-one-language.md)).
+**Text is one string per field** ([ADR-0026](https://maestro.fps4.nl/artifacts/art-qedcq2y777)).
 A pack's `title`, `description`, `goal`, `presentation.tagline` and each category's `label` and
 `group`, and a block's and lesson's `title`, are strings — in requests and in every response, here and
 under `/api/v1`. A `{ "nl": …, "en": … }` value is refused with a `400` naming the rule. Packs stored
@@ -452,7 +452,7 @@ Idempotent. Identifiers are derived from position and content, so republishing a
 place and a drill item whose text is unchanged **keeps its learner progress**.
 
 `lessons` may be empty: a block can be only a deck, the place a word skill's words live
-([ADR-0022](../architecture/decisions/0022-a-skill-can-be-only-a-deck-or-a-library.md)). Likewise a
+([ADR-0022](https://maestro.fps4.nl/artifacts/art-cbjc8mjx0h)). Likewise a
 manifest (`POST /coach/v1/packs`) may omit `errorCategories` — a skill with nothing to correct. Vocabulary sections
 also contribute `term` drills, so an author never writes a word twice.
 
@@ -477,7 +477,7 @@ An `mcq` drill item carries its own answer key:
 ```
 
 A `term` drill item — and a `vocabulary` row, which becomes one — is a flashcard
-([ADR-0027](../architecture/decisions/0027-flashcards-are-one-engine-with-two-ways-of-answering.md)).
+([ADR-0027](https://maestro.fps4.nl/artifacts/art-ayah48kv09)).
 Beyond `term` and `translation` every field is optional, and only the pair is ever graded:
 
 ```jsonc
@@ -509,7 +509,7 @@ Two ways this fails the publish, both deliberately loud rather than degrading:
   accumulate its own history and never join anything.
 - A card's `group` naming a topic the skill does not declare, when it declares any under
   `flashcards.topics` → `409`, with the declared ids in the message
-  ([ADR-0032](../architecture/decisions/0032-a-skill-declares-its-topics.md)). A skill that declares no
+  ([ADR-0032](https://maestro.fps4.nl/artifacts/art-wv9jymw50p)). A skill that declares no
   topics keeps free labels.
 
 Returns counts, including `ignoredAlternatives` — alternative word orders dropped because they were
@@ -607,7 +607,7 @@ than accumulated, so posting a review twice is harmless.
 
 ## The same surface over MCP
 
-`POST /mcp` is the coach API again, as tools ([ADR-0010](../architecture/decisions/0010-mcp-is-a-second-transport.md)).
+`POST /mcp` is the coach API again, as tools ([ADR-0010](https://maestro.fps4.nl/artifacts/art-mbyk14510q)).
 Streamable HTTP, JSON responses, no session. Mounted only when `MCP_RESOURCE_URL` is set.
 
 | Tool | Capability | Same as |

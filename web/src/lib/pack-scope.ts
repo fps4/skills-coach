@@ -1,7 +1,7 @@
 /**
  * Which pack a URL is inside, and what that pack offers.
  *
- * This is the registry half of [ADR-0009](../../docs/architecture/decisions/0009-per-pack-presentation-is-declarative.md):
+ * This is the registry half of [ADR-0009](https://maestro.fps4.nl/artifacts/art-p6bqf3xb15):
  * a pack *declares* keys, and this file is the only place that turns them into chrome. Nothing here
  * — and nothing downstream of it — branches on which pack it is. An unrecognised palette or icon
  * falls back; an unrecognised surface cannot get this far, because the api refuses it at publish.

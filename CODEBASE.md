@@ -213,6 +213,7 @@ executable:
 - **Docs change in the same PR as the code they describe.** This is part of the DoD.
 - Modules that implement a decision carry a header comment naming the ADR. Keep that link when
   editing — it is how the *why* survives.
-- ADRs are `docs/architecture/decisions/NNNN-*.md`, zero-padded, never renumbered.
+- ADRs are recorded in maestro (product `skills-coach`), numbered there and never renumbered;
+  `docs/architecture/decisions/README.md` links each.
 - `domain/` must not import from `db/`, `services/`, `http/` or `fastify`. A lint rule enforces this.
 - Every route is thin: validate, call a service, map errors. No business logic in `http/`.

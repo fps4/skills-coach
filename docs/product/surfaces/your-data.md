@@ -15,7 +15,7 @@ status: built
 | **Decides** | nothing on its own — an import writes across every collection the learner owns |
 
 Download everything about yourself as one file, and put one back. This is what makes a learner's work
-theirs rather than the deployment's ([ADR-0020](../../architecture/decisions/0020-a-learner-can-take-their-progress-with-them.md)).
+theirs rather than the deployment's ([ADR-0020](https://maestro.fps4.nl/artifacts/art-fdst38c2hy)).
 
 ## What it is for
 
@@ -49,10 +49,10 @@ wrong one ([ADR-0018](../../architecture/decisions/0018-the-rail-is-packs-one-le
 
 - **The pack's material.** No lessons, no vocabulary, no questions. That is the coach's, republished
   from `skills/`, and copying it into a personal file would put content where it does not belong
-  ([ADR-0006](../../architecture/decisions/0006-content-and-learner-data-stay-out-of-the-repo.md)).
+  ([ADR-0006](https://maestro.fps4.nl/artifacts/art-69vqf82kdw)).
   The file carries a drill item's *content digest*, never its text.
 - **`subject` and `email`.** Identity-service owns who somebody is; this product borrows it
-  ([ADR-0002](../../architecture/decisions/0002-identity-service-as-authentication-engine.md)).
+  ([ADR-0002](https://maestro.fps4.nl/artifacts/art-0k4nzt24qm)).
 
 Whether an article was read rides on the article rather than in a section of its own. Live they are
 two documents on purpose — re-loading a corrected translation must not mark it unread — but in a file
@@ -211,7 +211,7 @@ Behaviour the rebuild must keep:
 - **No `subject`, no `email`.** Identity-service owns identity (ADR-0002).
 - **Nothing is invented to make the numbers add up.** An unresolved reference is reported.
 - **A malformed file is refused whole**, never partly applied.
-- **This is not the operator's backup.** [ADR-0013](../../architecture/decisions/0013-nightly-backups-run-from-the-host.md)
+- **This is not the operator's backup.** [ADR-0013](https://maestro.fps4.nl/artifacts/art-zd5n50hxe8)
   covers the deployment; this covers the person. Neither replaces the other.
 - **No import of somebody else's archive into your account by id.** Every route here is scoped to the
   calling learner, like every other learner route — there is no learner id to pass.

@@ -22,7 +22,7 @@ the same one. There is no per-pack branching anywhere in the runtime.
 | [Your data — the portable archive](your-data.md) | — (the learner's, not a pack's) | `/archive` |
 
 Screen sketches in these files that show Dutch labels predate
-[ADR-0025](../../architecture/decisions/0025-the-interface-is-english-only.md): the interface is now
+[ADR-0025](https://maestro.fps4.nl/artifacts/art-dbxsm38th5): the interface is now
 English only, and the labels are the ones in `web/src/i18n/dictionaries.ts`.
 
 ## How a surface comes to exist
@@ -34,7 +34,7 @@ lessons · reading · drills:terms · drills:word-order · quiz · progress
 ```
 
 Closed for the same reason the section kinds are
-([ADR-0004](../../architecture/decisions/0004-pack-contract-and-typed-sections.md)): a surface the
+([ADR-0004](https://maestro.fps4.nl/artifacts/art-k3kayyraxs)): a surface the
 runtime cannot render is the failure the pack contract exists to prevent, so a typo must fail the
 publish rather than silently hide a tab. `progress` is retained only for packs published
 before [ADR-0018](../../architecture/decisions/0018-the-rail-is-packs-one-level-deep.md) named it;
@@ -47,14 +47,14 @@ on which pack is being served.
 
 Whether a surface *appears* for a given learner is decided in one place and by three questions —
 see [Progress and the menu](progress-and-navigation.md#when-a-surface-appears)
-([ADR-0019](../../architecture/decisions/0019-a-surface-appears-when-the-pack-has-material-for-it.md)).
+([ADR-0019](https://maestro.fps4.nl/artifacts/art-tvhp7jkdn0)).
 
 ## What every surface has in common
 
 These hold across all of them, and a rebuild that drops one has changed the product:
 
 - **The runtime carries and counts; it never generates or judges.** Content and judgement enter
-  through `/coach/v1` ([ADR-0001](../../architecture/decisions/0001-runtime-not-agent.md)).
+  through `/coach/v1` ([ADR-0001](https://maestro.fps4.nl/artifacts/art-k1rxg0twaw)).
 - **Answers are graded on the server.** For the drills and the quiz the key never reaches the page
   before the learner commits. (A lesson's printed answer key is the deliberate exception — see
   [lessons.md](lessons.md#answer-keys-are-delivered-and-hidden).)
@@ -63,9 +63,9 @@ These hold across all of them, and a rebuild that drops one has changed the prod
   disagree with the evidence they come from.
 - **The interface is English; each skill is in one language.** There is no interface-language
   setting and no language in the URL
-  ([ADR-0025](../../architecture/decisions/0025-the-interface-is-english-only.md)). Pack material
+  ([ADR-0025](https://maestro.fps4.nl/artifacts/art-dbxsm38th5)). Pack material
   announces its own language with `lang` on the element, so Dutch is read as Dutch inside the English
-  chrome ([ADR-0005](../../architecture/decisions/0005-ui-language-vs-content-language.md)).
+  chrome ([ADR-0005](https://maestro.fps4.nl/artifacts/art-t0zfejgy5e)).
 - **Filter state lives in the URL**, so a view is bookmarkable and shareable.
 - **Content another learner owns is a `404`**; a non-content resource that is theirs is a `403`.
 - **No engagement metrics.** No time-on-page, no scroll tracking, no inferred completion.

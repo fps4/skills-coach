@@ -6,18 +6,18 @@ date: 2026-08-14
 
 # ADR-0018 — The rail is packs, one level deep
 
-> **Superseded by [ADR-0021](0021-the-menu-is-folders-of-skills.md).** The rail is now folders of
+> **Superseded by [ADR-0021](https://maestro.fps4.nl/artifacts/art-qvnk9275y0).** The rail is now folders of
 > skills, and what a pack offers moved from the rail to tabs on the skill's own page. The landing
 > page, the pack landing on its overview, and the ignored `progress` key all carry over.
 
 > The shape below stands. What decides whether an item under a pack is *there* changed the same day
-> in [ADR-0019](0019-a-surface-appears-when-the-pack-has-material-for-it.md): a surface the pack has
+> in [ADR-0019](https://maestro.fps4.nl/artifacts/art-tvhp7jkdn0): a surface the pack has
 > no material for is absent rather than disabled, so the sentence here about offered-but-empty is
 > superseded by that one.
 
 ## Context
 
-[ADR-0009](0009-per-pack-presentation-is-declarative.md) made the rail's *items* declarative: a pack
+[ADR-0009](https://maestro.fps4.nl/artifacts/art-p6bqf3xb15) made the rail's *items* declarative: a pack
 names its surfaces and the viewer resolves them through a registry. It said nothing about the rail's
 *shape*, and the shape it inherited has not aged well.
 
@@ -85,6 +85,6 @@ pack item with nothing under it, which is exactly what it asked for.
 opening the pack page is what enrols them, and the shell fetched its list before that. It appears on
 the next navigation, and the pack page itself is unaffected.
 
-This refines [ADR-0009](0009-per-pack-presentation-is-declarative.md) rather than superseding it.
+This refines [ADR-0009](https://maestro.fps4.nl/artifacts/art-p6bqf3xb15) rather than superseding it.
 Declarative presentation, the registry, and the two gates all stand; what changed is where the items
 sit and that one of them is no longer an item.

@@ -25,7 +25,7 @@ sees and what submitting does.
 
 Written work waiting for a coach. It is **deliberately not graded by the runtime**: judging
 free-form writing is exactly what the runtime does not do
-([ADR-0001](../../architecture/decisions/0001-runtime-not-agent.md)).
+([ADR-0001](https://maestro.fps4.nl/artifacts/art-k1rxg0twaw)).
 
 ```jsonc
 {
@@ -58,7 +58,7 @@ Four things, in order, and each is load-bearing:
 
 Submitting is gated on the **block's owner**: work submitted against somebody else's lesson would
 file evidence against their programme and enrol the writer in a block they cannot open
-([ADR-0015](../../architecture/decisions/0015-a-block-may-be-owned-by-a-learner.md)).
+([ADR-0015](https://maestro.fps4.nl/artifacts/art-brx6m1sth4)).
 
 ## Statuses
 
@@ -93,7 +93,7 @@ A correction, authored on the far side of `/coach/v1`:
 
 **`categories` is the judgement, and it is the only judgement.** Every counter downstream — the error
 log, the re-drill list, the next block's focus, the quiz's weighting — is arithmetic over those
-category names ([ADR-0014](../../architecture/decisions/0014-an-authored-answer-key-may-write-the-error-log.md)).
+category names ([ADR-0014](https://maestro.fps4.nl/artifacts/art-xs9jprraf6)).
 A category must be one the pack declares; the runtime never invents one and never interprets one.
 
 Posting a correction writes one error-log occurrence per category per item, through the **same

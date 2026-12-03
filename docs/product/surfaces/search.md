@@ -1,7 +1,7 @@
 # Search
 
 Find the guide section or the card that explains something, from any page
-([ADR-0030](../../architecture/decisions/0030-search-is-lexical-and-held-by-the-api.md)).
+([ADR-0030](https://maestro.fps4.nl/artifacts/art-sj157j8ncc)).
 
 | | |
 |---|---|

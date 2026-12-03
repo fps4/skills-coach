@@ -7,7 +7,7 @@ never uses it.
 ## Content
 
 **Skill** — what a learner sees and practises: the learner-facing name for a **pack**
-([ADR-0021](docs/architecture/decisions/0021-the-menu-is-folders-of-skills.md)). Interface text says
+([ADR-0021](https://maestro.fps4.nl/artifacts/art-qvnk9275y0)). Interface text says
 *skill* (Dutch: *vaardigheid*); code, the API and the archive format keep saying *pack*, because
 `packId` is the reference every exported file carries. Skills are small and narrowly focused — a word
 trainer, one set of verbs, a reading list.
@@ -16,12 +16,12 @@ trainer, one set of verbs, a reading list.
 order, and for each skill which folder it is in and whether it is **hidden**. Belongs to the learner,
 never to a pack. A hidden skill keeps its progress and waits on the "All my skills" page, which also
 lists every skill not added yet — adding one is what starts it — and the start page shows exactly
-the menu's shown skills ([ADR-0024](docs/architecture/decisions/0024-a-skill-is-added-from-the-library-and-the-start-page-is-the-menu.md)).
+the menu's shown skills ([ADR-0024](https://maestro.fps4.nl/artifacts/art-th01aavge1)).
 
 **Pack** — a complete training program for one skill, e.g. Dutch conversation B1→B2. A pack declares
 its own **content language**, its competency **framework**, its **error categories** and its section
 map. A skill is written in one language: every title, description and label it carries is one string,
-never one per language ([ADR-0026](docs/architecture/decisions/0026-a-skill-is-written-in-one-language.md)). Everything skill-specific enters the platform through a pack; nothing about a skill is hardcoded
+never one per language ([ADR-0026](https://maestro.fps4.nl/artifacts/art-qedcq2y777)). Everything skill-specific enters the platform through a pack; nothing about a skill is hardcoded
 in the runtime.
 
 **Method** — a pack's declared teaching method: the lesson arc, its authoring rules, and its
@@ -49,18 +49,18 @@ options, its answer key, an explanation, and the error categories it tests).
 concept, its meaning), practised in both directions. Optionally a **cue** (`hint`), a section label
 (`group`), an example, and details shown after answering — an analogy (*map onto what you know*),
 code, a source, and a word's forms, synonyms and note. A word and a concept are the same thing to the
-runtime ([ADR-0027](docs/architecture/decisions/0027-flashcards-are-one-engine-with-two-ways-of-answering.md)).
+runtime ([ADR-0027](https://maestro.fps4.nl/artifacts/art-ayah48kv09)).
 The learner-facing surface is called *Flashcards*; the Woordtrainer is a skill that is one deck of them.
 
 **Topic** — what a card is about: its `group`. One per card, so a deck's topics partition it and a
 deck can be practised, studied and tracked one topic at a time — the overview shows a tile per topic
-([ADR-0031](docs/architecture/decisions/0031-a-deck-is-practised-by-topic.md)). Cards without one are
+([ADR-0031](https://maestro.fps4.nl/artifacts/art-x96hvpj8sa)). Cards without one are
 the topic `_none`, listed last; a deck where no card has one has no topics. A skill may **declare** its
 topics in its manifest — id, title, a line on what is in it, and the guides it is practised from — and
 then every published card names one by id
-([ADR-0032](docs/architecture/decisions/0032-a-skill-declares-its-topics.md)). A learner files their own
+([ADR-0032](https://maestro.fps4.nl/artifacts/art-wv9jymw50p)). A learner files their own
 words under any topic, declared or their own
-([ADR-0033](docs/architecture/decisions/0033-a-learner-files-their-own-words-by-topic.md)).
+([ADR-0033](https://maestro.fps4.nl/artifacts/art-7rt63cqhhk)).
 
 **Grading mode** — how a pack's cards are answered, declared in its manifest
 (`flashcards.grading`). **Typed**: the learner types the back and the server matches it tolerantly,
@@ -74,7 +74,7 @@ has committed to an answer, because they asked for it.
 **Answer key** — the `correct` options an `mcq` carries. Held on the server and revealed only after
 the learner commits. Because the key is authored in advance, a wrong answer records an error-log
 occurrence with no coach involved — see
-[ADR-0014](docs/architecture/decisions/0014-an-authored-answer-key-may-write-the-error-log.md).
+[ADR-0014](https://maestro.fps4.nl/artifacts/art-xs9jprraf6).
 
 **Multiple response** — an `mcq` whose key names more than one option. Scored all-or-nothing: every
 correct option and no incorrect one. There is no partial credit and no override.
@@ -86,17 +86,17 @@ Its score and per-category breakdown are derived on read, never stored.
 **Word request** — a learner asking for a word's card to be filled in: its translation, forms,
 example, synonyms and a note. A coach proposes a **suggestion**; the learner edits it, leaves lines
 out, and accepts it into their deck as an own word — or asks again, or discards it
-([ADR-0023](docs/architecture/decisions/0023-a-coach-fills-in-a-word-the-learner-asked-for.md)).
+([ADR-0023](https://maestro.fps4.nl/artifacts/art-n783dnmv51)).
 
 **Own word** — a `term` item a learner added themselves rather than one that arrived with the pack.
 It practises identically and lives in the same deck, but only its owner can see it and a republish of
-the block never removes it. See [ADR-0012](docs/architecture/decisions/0012-a-learner-may-add-to-their-own-deck.md).
+the block never removes it. See [ADR-0012](https://maestro.fps4.nl/artifacts/art-3e10mq73dt).
 
 **Article** — a piece of long-form reading loaded into **one learner's** library. Not part of a
 pack's curriculum: it is the learner's own domain brought into the pack, so nobody else ever sees it.
 An article is **parallel text** — one **variant** per language — and is identified by its slug, so
 re-loading it corrects it in place. See
-[ADR-0017](docs/architecture/decisions/0017-reading-is-personalized-parallel-text.md).
+[ADR-0017](https://maestro.fps4.nl/artifacts/art-vt9f6r3q03).
 
 **Variant** — one language's rendering of an article: a language tag, a title, and markdown. An
 article opens in the pack's content language; the learner can open another variant by name from the
@@ -113,9 +113,9 @@ facet.
 
 **Content language** — the language a pack's material is written in. Distinct from the language of
 the interface chrome, which is English and only English
-([ADR-0025](docs/architecture/decisions/0025-the-interface-is-english-only.md)). A Dutch pack renders
+([ADR-0025](https://maestro.fps4.nl/artifacts/art-dbxsm38th5)). A Dutch pack renders
 as Dutch inside the English interface. See
-[ADR-0005](docs/architecture/decisions/0005-ui-language-vs-content-language.md).
+[ADR-0005](https://maestro.fps4.nl/artifacts/art-t0zfejgy5e).
 
 ## Learner state
 

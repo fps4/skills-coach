@@ -11,7 +11,7 @@ status: built
 | **Surface key** | `lessons` |
 | **Routes** | `/blocks/{blockId}` (the block's lesson list) · `/lessons/{lessonId}` |
 | **Capability** | `lesson:read` to read · `submission:write` to hand work in |
-| **Appears when** | the block has at least one lesson, and the pack has not opted out ([ADR-0019](../../architecture/decisions/0019-a-surface-appears-when-the-pack-has-material-for-it.md)) |
+| **Appears when** | the block has at least one lesson, and the pack has not opted out ([ADR-0019](https://maestro.fps4.nl/artifacts/art-tvhp7jkdn0)) |
 | **Decides** | `submissions` — nothing else. Reading a lesson writes nothing. |
 
 A lesson is read top to bottom, section by section, and ends in a submission: the learner's written
@@ -20,7 +20,7 @@ work, handed to the coaching loop.
 ## The one structural idea
 
 **A lesson is an ordered array of typed sections, and there is one renderer per kind**
-([ADR-0004](../../architecture/decisions/0004-pack-contract-and-typed-sections.md)). That is what
+([ADR-0004](https://maestro.fps4.nl/artifacts/art-k3kayyraxs)). That is what
 lets the surface display *any* pack correctly the day it is imported — a new pack needs content, not
 a new component.
 
@@ -123,7 +123,7 @@ Behaviour the rebuild must keep:
 
 - **`lang={contentLanguage}` on every piece of pack material**, including the answer boxes. A Dutch
   passage is announced as Dutch by a screen reader and spellchecked as Dutch even when the interface
-  is English — which is [ADR-0005](../../architecture/decisions/0005-ui-language-vs-content-language.md)
+  is English — which is [ADR-0005](https://maestro.fps4.nl/artifacts/art-t0zfejgy5e)
   holding on the page.
 - **Drafts are kept in `localStorage`**, keyed `sc.draft.{lessonId}`, debounced 400 ms, restored on
   mount only, and cleared on a successful submit. Losing a page of carefully written Dutch to a stray

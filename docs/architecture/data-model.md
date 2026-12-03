@@ -6,7 +6,7 @@ date: 2026-08-01
 
 # Data model
 
-One MongoDB database ([ADR-0003](decisions/0003-mongodb-single-store.md)). Indexes are declared in
+One MongoDB database ([ADR-0003](https://maestro.fps4.nl/artifacts/art-r0zn05qxrp)). Indexes are declared in
 `api/src/db/client.ts` and applied at boot — there is no migration runner, because `createIndex` is
 idempotent.
 
@@ -36,8 +36,8 @@ drill item whose text has not changed keeps the learner progress attached to it 
 every republish would silently reset everyone's streaks.
 
 The owner is hashed rather than embedded, because these ids travel in URLs and do not need to name
-anybody ([ADR-0012](decisions/0012-a-learner-may-add-to-their-own-deck.md),
-[ADR-0015](decisions/0015-a-block-may-be-owned-by-a-learner.md)).
+anybody ([ADR-0012](https://maestro.fps4.nl/artifacts/art-3e10mq73dt),
+[ADR-0015](https://maestro.fps4.nl/artifacts/art-brx6m1sth4)).
 
 **An existing id is reused, never recomputed.** Everything above hangs off a block id, so giving a
 block an owner by re-deriving its id would orphan every streak, submission and review under it.
@@ -70,7 +70,7 @@ index the codebase has had to replace rather than simply declare — `ensureInde
 one and drops the superseded `block_order_unique`, idempotently, on every boot.
 
 A `lesson` holds `sections: Section[]` — an ordered array of the nine kinds
-([ADR-0004](decisions/0004-pack-contract-and-typed-sections.md)). Nesting stays nested; this is the
+([ADR-0004](https://maestro.fps4.nl/artifacts/art-k3kayyraxs)). Nesting stays nested; this is the
 shape that would have needed a table per section kind in a relational store.
 
 `drillItems` are held separately from lesson prose because the two are read differently: prose is
@@ -79,7 +79,7 @@ lesson *and* contributes term items — and because ids are content-derived, a t
 places collapses to one item.
 
 `articles` is content, but content owned by one learner
-([ADR-0017](decisions/0017-reading-is-personalized-parallel-text.md)): every read is scoped by
+([ADR-0017](https://maestro.fps4.nl/artifacts/art-vt9f6r3q03)): every read is scoped by
 `learnerId` in the query filter itself, so another learner's article is *not found* rather than
 forbidden. An article holds `bodies: ArticleBody[]` — one authored variant per language, which is
 what makes it parallel text — plus free `labels` and an optional `source` (`url`, `site`, `author`,
@@ -102,9 +102,9 @@ the text is most of the document and none of it is shown on a library screen.
 | `readingState` | derived | `(learnerId, articleId)` unique · `(learnerId, packId)` |
 
 `learners` is keyed on the token's `sub` and holds no credentials
-([ADR-0002](decisions/0002-identity-service-as-authentication-engine.md)): display name
+([ADR-0002](https://maestro.fps4.nl/artifacts/art-0k4nzt24qm)): display name
 and a `profile` — the working world their blocks are written about
-([ADR-0015](decisions/0015-a-block-may-be-owned-by-a-learner.md)). Free text, carried to an author
+([ADR-0015](https://maestro.fps4.nl/artifacts/art-brx6m1sth4)). Free text, carried to an author
 and interpreted by nothing. The unique index on `subject` is what makes lazy creation safe under
 concurrent first requests.
 
@@ -133,7 +133,7 @@ article unread again deletes the row rather than writing a flag.
 | `quizSessions` | random | `(learnerId, startedAt)` · `(learnerId, blockId, startedAt)` |
 | `auditEvents` | random | `at` **TTL** · `(actor.subject, at)` |
 
-`errorLog` now has **two** writers ([ADR-0014](decisions/0014-an-authored-answer-key-may-write-the-error-log.md)):
+`errorLog` now has **two** writers ([ADR-0014](https://maestro.fps4.nl/artifacts/art-xs9jprraf6)):
 a coach's correction, and a wrong answer against a question's published key. Both go through
 `services/error-log.ts::recordOccurrences`, so there is one implementation of the arithmetic and not
 two that can drift.
