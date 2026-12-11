@@ -225,6 +225,19 @@ Four things to get right:
 - **Translate, do not summarize.** A parallel text only works when the two sides say the same thing;
   a Dutch précis beside an English original teaches the learner to read the English.
 
+### Loading a textbook
+
+A learner's textbook is a folder of chapter files, `NN-<slug>.<lang>.md`, loaded with `--book` instead of `--source`:
+
+```sh
+cd api && npm run import:reading -- \
+  --book ~/books/my-textbook --pack <reading-skill> --learner "$LEARNER" --dry-run
+```
+
+The folder lives outside the repository, and the importer prints no chapter text. How a book is laid out, what stops
+a load, and what a second load keeps are in
+[the reading surface](../product/surfaces/reading.md#loading-a-textbook).
+
 ## A prompt that works
 
 When driving this with a language model, the shape that holds up:

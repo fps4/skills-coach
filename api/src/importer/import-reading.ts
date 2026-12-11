@@ -1,5 +1,6 @@
 /**
  * `npm run import:reading -- --source <dir> --pack <packId> --learner <learnerId> [--dry-run]`
+ * `npm run import:reading -- --book <dir> --pack <packId> --learner <learnerId> [--dry-run]`
  *
  * Loads a directory of markdown articles into one learner's reading library through the coach API
  * (ADR-0017). Content lives wherever it was scraped, converted and translated — never in this
@@ -10,10 +11,15 @@
  * the `upsert_reading` tool instead. That is the point — this script is the bulk door for material
  * that has already been prepared, not a second way of deciding what a library holds.
  *
+ * `--book` loads a folder of chapter files as a textbook (US-0033, `book-source.ts`): the same load,
+ * every chapter an article that names the book and its place in it. The folder stays outside this
+ * repository and the output carries no chapter text — only files, slugs, orders and counts.
+ *
  * Batched, because a translated article is tens of kilobytes and forty of them in one request is a
  * body no proxy should be asked to hold.
  */
 
+import { loadBook } from './book-source.js';
 import { loadReading } from './reading-source.js';
 import type { ArticleInput } from '../domain/schemas.js';
 
@@ -21,6 +27,9 @@ const BATCH_SIZE = 5;
 
 interface Args {
   source: string;
+  /** Set when the source is a book's folder (US-0033): the book's slug, if the operator named one. */
+  book: boolean;
+  bookSlug?: string;
   packId: string;
   learnerId: string;
   only?: string;
@@ -44,19 +53,26 @@ function parseArgs(argv: string[]): Args {
     }
   }
 
-  const source = args.source ?? args.s;
+  const book = args.book;
+  const source = book !== undefined ? book : (args.source ?? args.s);
+  if (book !== undefined && args.source !== undefined) {
+    throw new Error('import:reading takes --source (articles) or --book (a textbook), not both');
+  }
   const packId = args.pack ?? args.packId;
   const learnerId = args.learner ?? args.learnerId;
 
   if (typeof source !== 'string' || typeof packId !== 'string' || typeof learnerId !== 'string') {
     throw new Error(
       'usage: import:reading --source <dir> --pack <packId> --learner <learnerId> ' +
-        '[--only <slug>] [--dry-run] [--api-url <url>] [--token <token>]',
+        '[--only <slug>] [--dry-run] [--api-url <url>] [--token <token>]\n' +
+        '   or: import:reading --book <dir> --pack <packId> --learner <learnerId> [--book-slug <slug>] [--dry-run]',
     );
   }
 
   return {
     source,
+    book: book !== undefined,
+    bookSlug: typeof args['book-slug'] === 'string' ? args['book-slug'] : undefined,
     packId,
     learnerId,
     only: typeof args.only === 'string' ? args.only : undefined,
@@ -86,6 +102,12 @@ function describe(article: ArticleInput): string {
   return `${article.slug} — ${languages}, ~${words} words${labels}`;
 }
 
+/** A chapter by its place, slug and sizes — never its title, topic or words. */
+function describeChapter(article: ArticleInput): string {
+  const languages = article.bodies.map((body) => body.language).join('+');
+  return `${String(article.order).padStart(2, '0')} ${article.slug} — ${languages}, ${article.words?.length ?? 0} words listed`;
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
 
@@ -93,22 +115,29 @@ async function main(): Promise<void> {
     process.stdout.write(`${message}\n`);
   };
 
-  const { articles, warnings } = await loadReading({ source: args.source, only: args.only });
+  // A book is read whole before anything else happens: a bad chapter throws, naming its file.
+  const loaded = args.book
+    ? await loadBook({ directory: args.source, bookSlug: args.bookSlug })
+    : { ...(await loadReading({ source: args.source, only: args.only })), book: undefined };
+  const { warnings } = loaded;
+  const articles = 'chapters' in loaded ? loaded.chapters : loaded.articles;
 
   log(`pack     ${args.packId}`);
   log(`learner  ${args.learnerId}`);
-  log(`articles ${articles.length}`);
-  for (const article of articles) log(`  · ${describe(article)}`);
+  if (loaded.book) log(`book     ${loaded.book}`);
+  log(`${loaded.book ? 'chapters' : 'articles'} ${articles.length}`);
+  for (const article of articles) log(`  · ${loaded.book ? describeChapter(article) : describe(article)}`);
 
   // An article with one variant is loadable and useful — but there is no other variant to compare it
-  // with, which is the whole point of the surface, so it is called out rather than assumed.
-  const single = articles.filter((article) => article.bodies.length === 1);
+  // with, which is the whole point of the surface, so it is called out rather than assumed. A
+  // textbook is read in one language, so it is not called out there.
+  const single = loaded.book ? [] : articles.filter((article) => article.bodies.length === 1);
   if (single.length > 0) {
     log(`\n${single.length} article(s) carry only one language — there is nothing to compare them with:`);
     for (const article of single) log(`  · ${article.slug} (${article.bodies[0]?.language})`);
   }
 
-  const unattributed = articles.filter((article) => !article.source?.url);
+  const unattributed = loaded.book ? [] : articles.filter((article) => !article.source?.url);
   if (unattributed.length > 0) {
     log(`\n${unattributed.length} article(s) carry no source url:`);
     for (const article of unattributed) log(`  · ${article.slug}`);

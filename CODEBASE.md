@@ -127,6 +127,8 @@ api/src/
                       as the deployment's operator tasks
                      `reading-source.ts` / `import-reading.ts` are the same idea for a
                       library: `<slug>.<lang>.md` files → articles → coach API
+                     `book-source.ts` is the same for a textbook (`--book`): a folder of
+                      `<order>-<slug>.<lang>.md` chapter files → chapters of one book → coach API
 ```
 
 **The important line is `domain/`.** Everything that decides whether an answer is right, whether a
