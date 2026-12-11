@@ -1,0 +1,110 @@
+/**
+ * A learner's drills for today (ADR-0036 §7).
+ *
+ * `domain/todays-drills.ts` holds the rule; this reads what it needs: where the learner's fine
+ * categories stand, their drills that fix a mistake, and the answers they gave. Nothing is stored for
+ * it. What is due is worked out from those each time it is read, so an answer given a moment ago is
+ * already in it, and nothing here can drift from the attempts it is made of.
+ */
+
+import { promptFor, type DrillPrompt } from '../domain/grading.js';
+import { selectTodaysDrills, type CategoryStanding, type DrillHistory } from '../domain/todays-drills.js';
+import type { FineCategoryStatus } from '../domain/fine-category-state.js';
+import { listDrillItems } from './content.js';
+import { seedFrom } from './drills.js';
+import { listFineCategoryStates } from './fine-categories.js';
+import type { ServiceContext } from './context.js';
+
+/** The category a drill is for, as the learner reads it beside the drill. */
+export interface TodaysDrillCategory {
+  packId: string;
+  familyId: string;
+  fineCategory: string;
+  name: string;
+  status: FineCategoryStatus;
+}
+
+/** One drill to practise today: a prompt, never its key. It is answered at `POST /drills/:id/attempts`. */
+export interface TodaysDrill {
+  drillItemId: string;
+  stage: 1;
+  prompt: DrillPrompt;
+  category: TodaysDrillCategory;
+}
+
+export interface TodaysDrillsReading {
+  items: TodaysDrill[];
+  /** How many were due, of which `items` is the first twenty. */
+  due: number;
+}
+
+const categoryKey = (packId: string, fineCategory: string): string => `${packId}:${fineCategory}`;
+
+export async function todaysDrills(
+  ctx: ServiceContext,
+  learnerId: string,
+  now: Date,
+  packId?: string,
+): Promise<TodaysDrillsReading> {
+  const readings = await listFineCategoryStates(ctx, learnerId, packId);
+  const needingWork = readings.filter((reading) => reading.status === 'open' || reading.status === 'practising');
+  if (needingWork.length === 0) return { items: [], due: 0 };
+
+  const categories: CategoryStanding[] = needingWork.map((reading) => ({
+    key: categoryKey(reading.packId, reading.fineCategory),
+    status: reading.status,
+    since: reading.since,
+  }));
+  const readingOf = new Map(needingWork.map((reading) => [categoryKey(reading.packId, reading.fineCategory), reading]));
+
+  // The learner's own deck: published drills and those of a block written for them, never another's.
+  const candidates = await listDrillItems(ctx, { learnerId, packId, kind: 'fix' });
+  const items = candidates.flatMap((item) =>
+    item.payload.kind === 'fix' && readingOf.has(categoryKey(item.packId, item.payload.fineCategory))
+      ? [{ item, key: categoryKey(item.packId, item.payload.fineCategory) }]
+      : [],
+  );
+  if (items.length === 0) return { items: [], due: 0 };
+
+  const attempts = await ctx.store.collections.attempts
+    .find({ learnerId, drillItemId: { $in: items.map(({ item }) => item.drillItemId) } })
+    .project<{ drillItemId: string; correct: boolean; at: Date }>({ drillItemId: 1, correct: 1, at: 1 })
+    .toArray();
+  const answersOf = new Map<string, { correct: boolean; at: Date }[]>();
+  for (const attempt of attempts) {
+    answersOf.set(attempt.drillItemId, [
+      ...(answersOf.get(attempt.drillItemId) ?? []),
+      { correct: attempt.correct, at: attempt.at },
+    ]);
+  }
+
+  const histories: DrillHistory[] = items.map(({ item, key }) => ({
+    drillItemId: item.drillItemId,
+    categoryKey: key,
+    answers: answersOf.get(item.drillItemId) ?? [],
+  }));
+  const itemOf = new Map(items.map(({ item }) => [item.drillItemId, item]));
+
+  const picked = selectTodaysDrills({ now, categories, drills: histories });
+
+  return {
+    due: picked.due,
+    items: picked.drills.map((drill) => {
+      const item = itemOf.get(drill.drillItemId)!;
+      const reading = readingOf.get(drill.categoryKey)!;
+      return {
+        drillItemId: item.drillItemId,
+        stage: 1,
+        // Seeded from the item id, as a deck's prompts are, so a reload shows the same bank.
+        prompt: promptFor(item, 1, seedFrom(item.drillItemId)),
+        category: {
+          packId: reading.packId,
+          familyId: reading.familyId,
+          fineCategory: reading.fineCategory,
+          name: reading.name,
+          status: reading.status,
+        },
+      };
+    }),
+  };
+}
