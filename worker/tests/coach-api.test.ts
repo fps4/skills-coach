@@ -51,3 +51,40 @@ describe('the drill-request queue through /coach/v1', () => {
     expect(error).toMatchObject({ status: 409, detail: undefined });
   });
 });
+
+describe('the recordings queue through /coach/v1', () => {
+  it('reads the pending ones, and the audio of one as bytes, never as JSON', async () => {
+    const list = apiWith(json(200, { recordings: [{ recordingId: 'rec/1' }] }));
+    expect(await list.api.listRecordings(200)).toEqual([{ recordingId: 'rec/1' }]);
+    expect(list.calls[0]?.url).toBe('http://api.test/coach/v1/recordings?status=pending&limit=200');
+
+    const audio = apiWith(new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+    expect(await audio.api.recordingAudio('rec/1')).toEqual(new Uint8Array([1, 2, 3]));
+    expect(audio.calls[0]).toMatchObject({ method: 'GET', url: 'http://api.test/coach/v1/recordings/rec%2F1/audio' });
+  });
+
+  it('posts the transcript and then the correction to the recording’s own paths', async () => {
+    const transcript = apiWith(json(201, { stored: 'transcript' }));
+    await transcript.api.postTranscript('rec/1', { text: 'ik ga' });
+    expect(transcript.calls[0]).toMatchObject({
+      method: 'POST',
+      url: 'http://api.test/coach/v1/recordings/rec%2F1/transcript',
+      body: JSON.stringify({ text: 'ik ga' }),
+    });
+
+    const correction = apiWith(json(201, { stored: 'correction' }));
+    await correction.api.postRecordingCorrection('rec/1', { items: [{ kind: 'slip', original: 'eh' }] });
+    expect(correction.calls[0]).toMatchObject({
+      method: 'POST',
+      url: 'http://api.test/coach/v1/recordings/rec%2F1/correction',
+    });
+  });
+
+  it('says a second post is a 409 and a recording or its audio that is gone is a 404', async () => {
+    for (const status of [404, 409]) {
+      const { api } = apiWith(json(status, { error: { message: 'x' } }));
+      expect(await api.postTranscript('r', { text: 'x' }).catch((e: unknown) => e)).toMatchObject({ status });
+      expect(await api.recordingAudio('r').catch((e: unknown) => e)).toMatchObject({ status });
+    }
+  });
+});

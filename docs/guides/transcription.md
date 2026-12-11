@@ -18,11 +18,40 @@ transcription client, key or price: only the worker's image does.
 - **The cost is posted with the answer.** Text, words, seconds of audio and cost, worked out from a price
   table the way `worker/src/prices.ts` does it for a model.
 
+## In the worker's loop
+
+With a service configured, the worker works the recordings queue (`GET /coach/v1/recordings`), one recording at a
+time, oldest first, in `worker/src/speech-turn.ts` and `RecordingWorker` ([ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §4 steps 2 and 3):
+
+1. It fetches the audio from the runtime and has it transcribed through the port: the audio, its type and its length go
+   to the service, nothing else.
+2. It posts the transcript as the service heard it, with the seconds of audio and the call's cost
+   (`POST …/transcript`, usage model `<service>/<model>`). The transcript is never tidied: the corrector corrects, the
+   transcriber does not.
+3. It corrects the transcript with the same corrector as for writing, told that the text was spoken. A restart or a
+   filler comes back as a *slip*, a wrong word or order as a *mistake* with its fine category, and both are posted
+   as the api's correction takes them (`POST …/correction`), with the model's cost. The api counts the mistakes and
+   no slip.
+
+A recording whose transcript is already posted is only corrected, from the transcript the queue hands back, so a pass
+after a failed one posts nothing twice and sends the service nothing again. One whose correction is posted is left alone:
+its spoken reply is the next step and is not made yet, so it stays pending in the queue.
+
+| What happens | What the worker does |
+|---|---|
+| The port returns `retry` (a timeout, a busy service, a refused key or an empty account) | Nothing is posted; the recording stays pending and is tried again after one minute, then two, doubling to an hour, as ADR-0034 set. A refused key or an empty account also backs the whole pass off, as a refused model key does. |
+| The port returns `give-up` (the service will not take this audio), or the audio holds no speech | Nothing is posted. The recording is left pending in the queue, logged once with the reason and without any of the learner's words, and not asked about again by this process (a restart asks once more). The api's 90-day backstop then deletes its audio. |
+| The api answers `409` (someone posted that step first) or `404` (gone) | Let go, not an error; the first post stands. |
+| The model fails or declines | The transcript stays posted; the correction is retried with the same waits. |
+
+Nothing logged carries a transcript, audio, or anything naming a learner: a line names the recording's own opaque id,
+counts, seconds, the model and the cost.
+
 ## Configuration
 
 | Variable | Kind | What |
 |---|---|---|
-| `WORKER_TRANSCRIBE` | config | `openai`, `deepgram` or `elevenlabs`. Not set: the recordings queue idles, and the start log says `recordings queue idles: WORKER_TRANSCRIBE is not set`. Set to something that cannot be used (an unknown name, no key, no price): it idles too, and the log says which. |
+| `WORKER_TRANSCRIBE` | config | `openai`, `deepgram` or `elevenlabs`. Not set: the recordings queue idles (it is not read at all), and the start log says once `recordings queue idles: WORKER_TRANSCRIBE is not set`. Set to something that cannot be used (an unknown name, no key, no price): it idles too, and the log says which. |
 | `OPENAI_API_KEY`, `DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY` | secret | The key of the service named, held by name as a deployment secret. Only the named service's is read; none is ever logged. |
 | `WORKER_TRANSCRIBE_MODEL` | config | Replaces the adapter's model: `gpt-transcribe`, `nova-3`, `scribe_v2`. |
 | `WORKER_TRANSCRIBE_TIMEOUT_SECONDS` | config | 90. A call that takes longer comes back as `retry`. |
