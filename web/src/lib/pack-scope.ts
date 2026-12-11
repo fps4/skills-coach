@@ -23,6 +23,7 @@ import {
   FileText,
   LayoutDashboard,
   ListChecks,
+  Target,
   Newspaper,
   Puzzle,
   ShieldCheck,
@@ -49,7 +50,7 @@ export const PACK_HEADER = 'x-sc-pack';
  * the pack itself lands on. The api still accepts it in a manifest's `surfaces` so packs published
  * before that change keep publishing — it simply moves nothing.
  */
-export type RailSurface = Exclude<PackSurface, 'progress'> | 'guides';
+export type RailSurface = Exclude<PackSurface, 'progress'> | 'guides' | 'drills:fix';
 
 /**
  * Every surface the platform can render, in the order the rail shows them.
@@ -58,7 +59,15 @@ export type RailSurface = Exclude<PackSurface, 'progress'> | 'guides';
  * the pack's. Declaring surfaces is how a pack opts *out* of one, which is why omitting the key
  * means all of them.
  */
-export const DEFAULT_SURFACES: RailSurface[] = ['lessons', 'guides', 'reading', 'drills:terms', 'drills:word-order', 'quiz'];
+export const DEFAULT_SURFACES: RailSurface[] = [
+  'lessons',
+  'guides',
+  'reading',
+  'drills:terms',
+  'drills:word-order',
+  'drills:fix',
+  'quiz',
+];
 
 /**
  * What a pack *has*, counted across the whole pack rather than the block in front of the learner
@@ -78,6 +87,8 @@ export interface PackMaterial {
   reading: number;
   /** Reference guides committed beside the skill's manifest (ADR-0029); the same for every learner. */
   guides: number;
+  /** Drills of this learner's that fix a mistake of theirs (ADR-0036 §4). */
+  fix: number;
 }
 
 /** Where a surface opens from. Only ever built inside a pack, so `packId` is known. */
@@ -160,6 +171,19 @@ export const SURFACES: Record<RailSurface, SurfaceDef> = {
     has: ({ wordOrder }) => wordOrder > 0,
     href: ({ currentBlockId }) => (currentBlockId ? `/drills/sentences?blockId=${currentBlockId}` : null),
   },
+  /**
+   * Today's drills (ADR-0036 §7): the drills that fix this learner's own mistakes.
+   *
+   * Like the guides it is not a key a manifest declares: a skill whose learner has such drills shows
+   * them. It is pack-scoped, not block-scoped — the drills belong to a fine category of the skill —
+   * so it opens whether or not the learner has a current block.
+   */
+  'drills:fix': {
+    icon: Target,
+    labelKey: 'todays',
+    has: ({ fix }) => fix > 0,
+    href: ({ packId }) => `/drills/today?packId=${encodeURIComponent(packId)}`,
+  },
   quiz: {
     icon: ListChecks,
     labelKey: 'quiz',
@@ -193,7 +217,9 @@ export function packLanding(packId: string): string {
  */
 export function visibleSurfaces(declared: PackSurface[] | undefined, material: PackMaterial): RailSurface[] {
   const offered: readonly string[] = declared ?? DEFAULT_SURFACES;
-  return DEFAULT_SURFACES.filter((id) => (id === 'guides' || offered.includes(id)) && SURFACES[id].has(material));
+  return DEFAULT_SURFACES.filter(
+    (id) => (id === 'guides' || id === 'drills:fix' || offered.includes(id)) && SURFACES[id].has(material),
+  );
 }
 
 /** One tab along the top of a skill's page (ADR-0021). */
@@ -248,6 +274,7 @@ export function activeTab(pathname: string): SkillTab['id'] | null {
   // `/drills/words` is the flashcards' old address; it redirects, but a tab must not flicker off on the way.
   if (head === 'flashcards' || (head === 'drills' && tail === 'words')) return 'drills:terms';
   if (head === 'drills' && tail === 'sentences') return 'drills:word-order';
+  if (head === 'drills' && tail === 'today') return 'drills:fix';
   return null;
 }
 
@@ -287,6 +314,8 @@ export function packIdFromUrl(pathname: string, search?: URLSearchParams | null)
   // A pack's landing page (ADR-0018). It names the pack in the query, because progress belongs to a
   // pack without belonging to any block of it.
   if (head === 'progress') return search?.get('packId') ?? null;
+  // Today's drills belong to a skill, not to a block, so they name the pack itself.
+  if (head === 'drills' && tail === 'today') return search?.get('packId') ?? null;
   // Both of these name their block in the query rather than the path, so that is where the pack is.
   if (head === 'drills' || head === 'quiz' || head === 'flashcards') {
     const blockId = search?.get('blockId');

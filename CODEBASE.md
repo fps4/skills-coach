@@ -193,6 +193,8 @@ web/src/
     quiz-runner.tsx  the practice-test surface: practice / exam modes, an optional clock
     quiz-results.tsx score, per-category breakdown, and every question back for review
     ui/option-list.tsx  radio or checkbox options, and the per-question strip
+    fix-drills.tsx   today's drills: one at a time, a gap, a choice, an order or a rewrite, then the key and
+                     why (ADR-0036 §4, §7). The keyboard map and the verdict line are pure, in lib/fix-drills.ts
   middleware.ts      old /nl/ and /en/ URLs redirected + session renewal + auth gate, before render
 ```
 

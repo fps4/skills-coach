@@ -31,6 +31,8 @@ export interface PackProgress {
     terms: DeckSummary;
     wordOrder: DeckSummary;
     quiz: DeckSummary;
+    /** The drills that fix a mistake, the learner's own: what the Today's drills tab is present on (ADR-0019, ADR-0036 §7). */
+    fix: DeckSummary;
     /**
      * The topics of the deck the Flashcards tab opens — the current block's — each with its counts
      * (ADR-0031). Empty when that deck's cards have no topic, or there is no current block.
@@ -83,6 +85,7 @@ export async function packProgress(ctx: ServiceContext, learnerId: string, packI
       terms: await deckSummary(ctx, learnerId, { packId, kind: 'term' }),
       wordOrder: await deckSummary(ctx, learnerId, { packId, kind: 'word-order' }),
       quiz: await deckSummary(ctx, learnerId, { packId, kind: 'mcq' }),
+      fix: await deckSummary(ctx, learnerId, { packId, kind: 'fix' }),
       topics: current
         ? await topicSummaries(ctx, learnerId, { blockId: current.block.blockId }, pack.flashcards?.topics)
         : [],

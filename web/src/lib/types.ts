@@ -533,7 +533,7 @@ export interface PackProgress {
   blockProgress: BlockProgress | null;
   blocks: { block: Block; progress: BlockProgress }[];
   /** `topics` are the current block's deck's — the one the Flashcards tab opens (ADR-0031). */
-  decks: { terms: DeckSummary; wordOrder: DeckSummary; quiz: DeckSummary; topics: TopicSummary[] };
+  decks: { terms: DeckSummary; wordOrder: DeckSummary; quiz: DeckSummary; fix: DeckSummary; topics: TopicSummary[] };
   reading: ReadingCounts;
   /** Words this learner asked to have filled in: waiting on a coach, and waiting on them (ADR-0023). */
   wordRequests: { waiting: number; ready: number };
@@ -580,4 +580,58 @@ export interface ArchiveImportReport {
 
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
+}
+
+// --- today's drills (ADR-0036 §4, §7) ----------------------------------------
+
+/** The four forms of a drill that fixes one mistake. */
+export type FixForm = 'gap' | 'choose' | 'order' | 'rewrite';
+
+/** What the learner is shown of a `fix` drill. The key, the variants and the reason stay on the server. */
+export interface FixDrillPrompt {
+  kind: 'fix';
+  stage: Stage;
+  form: FixForm;
+  prompt: string;
+  fineCategory: string;
+  /** `choose`: the options, in a fixed shuffled order. */
+  options?: string[];
+  /** `order`: the words, in a fixed shuffled order. */
+  bank?: string[];
+}
+
+export interface TodaysDrillCategory {
+  packId: string;
+  familyId: string;
+  fineCategory: string;
+  name: string;
+  status: 'open' | 'practising';
+}
+
+export interface TodaysDrill {
+  drillItemId: string;
+  stage: 1;
+  prompt: FixDrillPrompt;
+  category: TodaysDrillCategory;
+}
+
+export interface TodaysDrillsReading {
+  items: TodaysDrill[];
+  /** How many were due, of which `items` is the first twenty. */
+  due: number;
+}
+
+/** The verdict on a `fix` drill: the shared one, with the line of why and where the mistake came from. */
+export interface FixAttemptResult extends AttemptResult {
+  explanation?: string;
+  fineCategory?: string;
+  source?: { original: string; corrected: string };
+}
+
+/** One of the learner's fine categories, as far as the empty page needs it: whether any still needs work. */
+export interface CategoryStanding {
+  packId: string;
+  fineCategory: string;
+  name: string;
+  status: 'open' | 'practising' | 'resting' | 'closed';
 }
