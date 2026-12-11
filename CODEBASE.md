@@ -51,6 +51,8 @@ api/src/
     error-log.ts       counter and status-transition rules
     fine-category-state.ts  where one fine category stands — Open, Practising, Resting, Closed — and the
                        transitions on a drill answered and a piece corrected (ADR-0036 §6, §9)
+    todays-drills.ts   which drills a learner is given today: Open and Practising categories only, the category
+                       most recently wrong first, at most twenty, one, three, seven days after a right answer (ADR-0036 §7)
     progression.ts     next lesson, block completion, answer references
     ramp.ts            position on a pack's competency ramp
     menu.ts            the learner's folders of skills: every started skill placed exactly once (ADR-0021)
@@ -73,6 +75,8 @@ api/src/
                        untouched by a republish (ADR-0012)
     fine-categories.ts a fine category's state, stored per learner and moved by `drills.ts` and
                        `corrections.ts` through the rules above; read for the learner (ADR-0036 §6)
+    todays-drills.ts   a learner's drills for today, derived on read from their category states and attempts
+                       (ADR-0036 §7)
     error-log.ts       the ONE place counters are written — a coach's correction and a
                        wrong answer against a key both go through it (ADR-0014)
     written-answers.ts the written-answer queue: a learner's answers to an article's questions, what the
