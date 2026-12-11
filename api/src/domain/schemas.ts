@@ -723,6 +723,14 @@ export const requestTermsSchema = z.object({
   terms: z.array(z.string().max(500)).min(1).max(500),
 });
 
+/**
+ * A learner adding a chapter's words (US-0032). The deck they join is the skill's own block when it
+ * has only one; otherwise the learner names it.
+ */
+export const requestChapterWordsSchema = z.object({
+  blockId: nonEmpty.max(200).optional(),
+});
+
 /** What a coach proposes for one requested word. */
 export const termSuggestionSchema = z.object({
   translation: nonEmpty.max(200),

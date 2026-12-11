@@ -14,13 +14,14 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { BookOpenCheck, Clock, ExternalLink, Newspaper } from 'lucide-react';
+import { BookOpen, BookOpenCheck, Clock, ExternalLink, Newspaper } from 'lucide-react';
 
 import { PageShell, Pill } from '@/components/atoms';
 import { Card, CardContent } from '@/components/ui/card';
 import { api, query } from '@/lib/api';
+import { bookHref, libraryEntries, type LibraryEntry } from '@/lib/books';
 import { formatDate } from '@/lib/text';
-import { getDictionary } from '@/i18n/dictionaries';
+import { getDictionary, type Dictionary } from '@/i18n/dictionaries';
 import { cn } from '@/lib/utils';
 import type { ArticleSummary, Library } from '@/lib/types';
 
@@ -116,6 +117,35 @@ function ArticleCard({ article, readLabel, minutesLabel }: { article: ArticleSum
   );
 }
 
+/**
+ * A book as one entry (US-0031): its name, how many of its chapters are read, and the way in. The
+ * chapters themselves are on its page, so the list stays a list of things to read next.
+ */
+function BookCard({ entry, dictionary }: { entry: Extract<LibraryEntry, { kind: 'book' }>; dictionary: Dictionary }) {
+  const t = dictionary.books;
+  const finished = entry.read === entry.chapters;
+  return (
+    <Link href={bookHref(entry.packId, entry.book)} className="block" aria-label={`${t.openBook}: ${entry.book}`}>
+      <Card className={cn('transition-colors hover:border-primary/50', finished ? 'opacity-60' : undefined)}>
+        <CardContent className="space-y-2 p-4">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="font-medium leading-snug">{entry.book}</h2>
+            <Pill className="shrink-0">
+              <BookOpen className="mr-1 h-3 w-3" aria-hidden />
+              {t.book}
+            </Pill>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {(entry.chapters === 1 ? t.chaptersReadOne : t.chaptersRead)
+              .replace('{read}', String(entry.read))
+              .replace('{total}', String(entry.chapters))}
+          </p>
+        </CardContent>
+      </Card>
+    </Link>
+  );
+}
+
 export default async function ReadingPage({ searchParams }: { searchParams: Promise<Search> }) {
   const search = await searchParams;
   // The library belongs to a pack, so without one there is nothing to show — back to the packs.
@@ -135,6 +165,15 @@ export default async function ReadingPage({ searchParams }: { searchParams: Prom
   );
 
   const unreadOnly = search.unread !== 'false';
+
+  // A book is one entry, and how many of its chapters are read is the book's own count, so when the
+  // view is filtered and holds a chapter the whole library is read for it (summaries, no text).
+  const hasChapters = library.articles.some((article) => article.book !== undefined);
+  const whole =
+    hasChapters && (unreadOnly || search.labels || search.sources)
+      ? (await api<Library>(`/api/v1/packs/${search.packId}/reading${query({ unread: 'false' })}`)).articles
+      : library.articles;
+  const entries = libraryEntries(library.articles, whole);
 
   return (
     <PageShell
@@ -225,15 +264,18 @@ export default async function ReadingPage({ searchParams }: { searchParams: Prom
             </Card>
           ) : (
             <div className="space-y-2">
-              {library.articles.map((article) => (
-                <ArticleCard
-                  key={article.articleId}
-                  article={article}
-
-                  readLabel={t.read}
-                  minutesLabel={t.readingTime}
-                />
-              ))}
+              {entries.map((entry) =>
+                entry.kind === 'book' ? (
+                  <BookCard key={`book:${entry.book}`} entry={entry} dictionary={dictionary} />
+                ) : (
+                  <ArticleCard
+                    key={entry.article.articleId}
+                    article={entry.article}
+                    readLabel={t.read}
+                    minutesLabel={t.readingTime}
+                  />
+                ),
+              )}
             </div>
           )}
         </>
