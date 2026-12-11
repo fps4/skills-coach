@@ -125,6 +125,11 @@ export async function ensureIndexes(db: Db, auditRetentionDays: number): Promise
     { unique: true, partialFilterExpression: { status: 'requested' }, name: 'drill_request_open_unique' },
   );
 
+  // Disputed keys (ADR-0036 §8): one per learner and drill, which is what makes disputing twice one
+  // dispute; and a skill's, newest first, for the coach's list and its share.
+  await c.drillDisputes.createIndex({ learnerId: 1, drillItemId: 1 }, { unique: true, name: 'drill_dispute_unique' });
+  await c.drillDisputes.createIndex({ packId: 1, at: -1 }, { name: 'drill_dispute_by_pack' });
+
   // Model spend (ADR-0035 §7): a learner's week is read to give them their figure and to decide
   // whether their items wait; a week across learners is read to find who is past the limit.
   await c.usage.createIndex({ learnerId: 1, week: 1 }, { name: 'usage_by_learner_week' });

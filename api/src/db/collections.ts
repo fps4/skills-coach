@@ -19,6 +19,7 @@ import type {
   DrillItem,
   Enrollment,
   ErrorLogEntry,
+  FixPayload,
   Learner,
   Lesson,
   PackManifest,
@@ -52,6 +53,7 @@ export const COLLECTIONS = {
   bookState: 'bookState',
   termRequests: 'termRequests',
   drillRequests: 'drillRequests',
+  drillDisputes: 'drillDisputes',
   usage: 'usage',
   auditEvents: 'auditEvents',
 } as const;
@@ -78,6 +80,12 @@ export type FineCategoryStateDoc = FineCategoryState & {
   packId: string;
   fineCategory: string;
   familyId: string;
+  /**
+   * When a correction last named it: where the answers that count toward Open and Practising begin.
+   * What the state is worked out again from when a drill is disputed (`replayDrillAnswers`). Absent on
+   * a state written before it was kept, which then reads from `since`.
+   */
+  openedAt?: Date;
   updatedAt: Date;
   /** Counts writes. A write names the revision it read, so two at once cannot both win (`services/fine-categories.ts`). */
   rev: number;
@@ -128,6 +136,24 @@ export interface DrillRequestDoc {
   mistake: Mistake;
   requestedAt: Date;
   answeredAt?: Date;
+}
+
+/**
+ * A learner's dispute of one drill's key (ADR-0036 §8). One per learner and drill: the drill is
+ * withdrawn from the moment it is filed. `_id` is random and is what a coach reads it by, because a
+ * drill's own id carries a tag derived from its owner. The drill is kept as it was disputed, so the
+ * coach can read the key after a republish has swept the drill away.
+ */
+export interface DrillDisputeDoc {
+  _id: string;
+  learnerId: string;
+  drillItemId: string;
+  packId: string;
+  fineCategory: string;
+  familyId?: string;
+  reason: string;
+  drill: Pick<FixPayload, 'form' | 'prompt' | 'options' | 'parts' | 'key' | 'variants' | 'why'>;
+  at: Date;
 }
 
 /**
@@ -192,6 +218,7 @@ export interface Collections {
   bookState: Collection<BookStateDoc>;
   termRequests: Collection<TermRequestDoc>;
   drillRequests: Collection<DrillRequestDoc>;
+  drillDisputes: Collection<DrillDisputeDoc>;
   usage: Collection<UsageDoc>;
   auditEvents: Collection<AuditEventDoc>;
 }
@@ -229,6 +256,7 @@ export function collections(db: Db): Collections {
     bookState: db.collection<BookStateDoc>(COLLECTIONS.bookState),
     termRequests: db.collection<TermRequestDoc>(COLLECTIONS.termRequests),
     drillRequests: db.collection<DrillRequestDoc>(COLLECTIONS.drillRequests),
+    drillDisputes: db.collection<DrillDisputeDoc>(COLLECTIONS.drillDisputes),
     usage: db.collection<UsageDoc>(COLLECTIONS.usage),
     auditEvents: db.collection<AuditEventDoc>(COLLECTIONS.auditEvents),
   };
