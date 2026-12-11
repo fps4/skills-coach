@@ -429,6 +429,10 @@ export interface DeckPage {
   summary: DeckSummary;
   /** The whole deck's topics, whichever is chosen (ADR-0031). Empty when its cards have none. */
   topics: TopicSummary[];
+  /** The topic the deck opened on because the chapter the learner is on leads it (US-0030). */
+  openedOn?: string;
+  /** The topic listed first because that chapter is on it, whether or not the deck opened on it. */
+  leading?: string;
 }
 
 export interface AttemptResult {

@@ -5,11 +5,21 @@
  * categories stand, their drills that fix a mistake, and the answers they gave. Nothing is stored for
  * it. What is due is worked out from those each time it is read, so an answer given a moment ago is
  * already in it, and nothing here can drift from the attempts it is made of.
+ *
+ * The chapter the learner is on leads (US-0030): a drill whose source sentence is one corrected in
+ * their written answers to that chapter is offered before the others. That link is read from what is
+ * already kept — the answer's article, its correction, the drill's own source — not from a new record.
  */
 
 import { promptFor, type DrillPrompt } from '../domain/grading.js';
-import { selectTodaysDrills, type CategoryStanding, type DrillHistory } from '../domain/todays-drills.js';
+import {
+  selectTodaysDrills,
+  sourcedFromChapter,
+  type CategoryStanding,
+  type DrillHistory,
+} from '../domain/todays-drills.js';
 import type { FineCategoryStatus } from '../domain/fine-category-state.js';
+import { currentChapters } from './books.js';
 import { listDrillItems } from './content.js';
 import { disputedAmong } from './drill-disputes.js';
 import { seedFrom } from './drills.js';
@@ -86,10 +96,15 @@ export async function todaysDrills(
     ]);
   }
 
+  const chapterMistakes = await mistakesInCurrentChapters(ctx, learnerId, packId);
+
   const histories: DrillHistory[] = items.map(({ item, key }) => ({
     drillItemId: item.drillItemId,
     categoryKey: key,
     answers: answersOf.get(item.drillItemId) ?? [],
+    ...(item.payload.kind === 'fix' && sourcedFromChapter(item.payload.source.original, chapterMistakes)
+      ? { fromChapter: true }
+      : {}),
   }));
   const itemOf = new Map(items.map(({ item }) => [item.drillItemId, item]));
 
@@ -115,4 +130,25 @@ export async function todaysDrills(
       };
     }),
   };
+}
+
+/**
+ * The sentences the learner wrote in answer to the chapters they are on, as their corrections kept
+ * them. Only their own submissions are looked at; none when they have no book.
+ */
+async function mistakesInCurrentChapters(ctx: ServiceContext, learnerId: string, packId?: string): Promise<string[]> {
+  const chapters = await currentChapters(ctx, learnerId, packId);
+  if (chapters.length === 0) return [];
+  const c = ctx.store.collections;
+  const answers = await c.submissions
+    .find(
+      { learnerId, 'source.kind': 'article', 'source.id': { $in: chapters.map((chapter) => chapter.articleId) } },
+      { projection: { _id: 1 } },
+    )
+    .toArray();
+  if (answers.length === 0) return [];
+  const corrections = await c.corrections
+    .find({ learnerId, submissionId: { $in: answers.map((answer) => answer._id) } }, { projection: { items: 1 } })
+    .toArray();
+  return corrections.flatMap((correction) => correction.items.map((item) => item.original));
 }

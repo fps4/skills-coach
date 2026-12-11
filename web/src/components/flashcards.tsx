@@ -42,7 +42,16 @@ import {
   type FlashcardPhase,
   type KeyContext,
 } from '@/lib/flashcards';
-import { cardTopicTitle, topicHref, topicTitle, type DeclaredTopic } from '@/lib/topics';
+import {
+  ALL_TOPICS,
+  allTopicsHref,
+  cardTopicTitle,
+  selectedTopic,
+  topicHref,
+  topicParams,
+  topicTitle,
+  type DeclaredTopic,
+} from '@/lib/topics';
 import { cn } from '@/lib/utils';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type {
@@ -280,7 +289,7 @@ export function Flashcards({
     try {
       // The API's maximum, so a batch is the whole rotation wherever the deck fits in one.
       const page = await clientApi<DeckPage>(
-        `/v1/drills${query({ blockId, kind: 'term', stage, limit: 100, mode: mode === 'learn' ? 'learn' : undefined, topic })}`,
+        `/v1/drills${query({ blockId, kind: 'term', stage, limit: 100, mode: mode === 'learn' ? 'learn' : undefined, ...topicParams(topic, initialMode === 'learn') })}`,
       );
       setDeck(page);
       setSummary(page.summary);
@@ -293,7 +302,7 @@ export function Flashcards({
     } finally {
       setLoading(false);
     }
-  }, [blockId, stage, mode, topic, fail]);
+  }, [blockId, stage, mode, topic, initialMode, fail]);
 
   useEffect(() => {
     void load();
@@ -374,7 +383,12 @@ export function Flashcards({
   // The topic lives in the address, so a tile on the overview and this picker are the same link and
   // either can be bookmarked. The mode travels with it; the direction is this sitting's own.
   const switchTopic = (value: string): void =>
-    router.push(topicHref(blockId, value || undefined, mode === 'learn' ? 'learn' : undefined));
+    router.push(
+      // The whole deck is named only where a chapter would otherwise lead it again (US-0030).
+      !value && deck?.leading
+        ? allTopicsHref(blockId, mode === 'learn' ? 'learn' : undefined)
+        : topicHref(blockId, value || undefined, mode === 'learn' ? 'learn' : undefined),
+    );
   const toggleDirection = (): void => setStage(shownDirection === 2 ? 1 : 2);
 
   // --- the keyboard ---------------------------------------------------------
@@ -481,7 +495,7 @@ export function Flashcards({
 
   const emptyState = (): ReactNode => {
     // A topic link that no longer matches — renamed since it was bookmarked — is not an empty deck.
-    if (topic && summary?.total === 0) {
+    if (topic && topic !== ALL_TOPICS && summary?.total === 0) {
       return (
         <>
           <p className="text-sm font-medium">{t.topicEmpty}</p>
@@ -555,7 +569,7 @@ export function Flashcards({
             </label>
             <select
               id="flashcards-topic"
-              value={topic ?? ''}
+              value={selectedTopic(topic, deck?.openedOn)}
               onChange={(event) => switchTopic(event.target.value)}
               className="h-9 max-w-64 rounded-md border border-border bg-background px-2 text-sm"
             >

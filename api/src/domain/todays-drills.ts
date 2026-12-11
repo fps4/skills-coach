@@ -13,6 +13,7 @@
  */
 
 import { dayOf, type FineCategoryStatus } from './fine-category-state.js';
+import { normalize } from './matching.js';
 
 /** The most drills one day offers. */
 export const DAILY_LIMIT = 20;
@@ -41,6 +42,8 @@ export interface DrillHistory {
   drillItemId: string;
   categoryKey: string;
   answers: readonly DrillAnswer[];
+  /** The mistake it fixes came from an answer to the learner's current chapter (`sourcedFromChapter`). */
+  fromChapter?: boolean;
 }
 
 export interface TodaysDrillsInput {
@@ -103,13 +106,25 @@ function lastWrong(category: CategoryStanding, drills: readonly DrillHistory[]):
   return wrong.length > 0 ? Math.max(...wrong) : category.since.getTime();
 }
 
+/**
+ * Whether a drill's source sentence is one the learner wrote in answer to the chapter: the same
+ * sentence as one of the originals corrected in those answers, compared as a drill's free text is
+ * (`matching.ts::normalize`, nothing looser). A drill with no source sentence is from no chapter.
+ */
+export function sourcedFromChapter(sourceOriginal: string | undefined, chapterOriginals: readonly string[]): boolean {
+  if (!sourceOriginal || normalize(sourceOriginal) === '') return false;
+  const wanted = normalize(sourceOriginal);
+  return chapterOriginals.some((original) => normalize(original) === wanted);
+}
+
 const lastAnswered = (history: DrillHistory): number =>
   history.answers.reduce((latest, answer) => Math.max(latest, answer.at.getTime()), Number.NEGATIVE_INFINITY);
 
 /**
  * The drills to give today. Open and Practising categories only; the due drills of the category most
  * recently wrong first, and within one the drill left longest (never answered, first), then by id so the
- * same answers give the same day.
+ * same answers give the same day. The drills from the current chapter's answers come first, in that same
+ * order among themselves, and only then the rest — before the limit cuts the list.
  */
 export function selectTodaysDrills(input: TodaysDrillsInput): TodaysDrills {
   const byCategory = new Map<string, DrillHistory[]>();
@@ -132,5 +147,7 @@ export function selectTodaysDrills(input: TodaysDrillsInput): TodaysDrills {
       .sort((a, b) => lastAnswered(a) - lastAnswered(b) || a.drillItemId.localeCompare(b.drillItemId)),
   );
 
-  return { drills: due.slice(0, DAILY_LIMIT), due: due.length };
+  const ordered = [...due.filter((drill) => drill.fromChapter), ...due.filter((drill) => !drill.fromChapter)];
+
+  return { drills: ordered.slice(0, DAILY_LIMIT), due: ordered.length };
 }
