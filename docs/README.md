@@ -36,6 +36,8 @@ each.
 - [`guides/authoring-with-an-agent.md`](guides/authoring-with-an-agent.md) — the same loop over MCP,
   written for the model doing the authoring
 - [`guides/deployment.md`](guides/deployment.md) — the ds1 pipeline and what it needs
+- [`guides/transcription.md`](guides/transcription.md) — the worker's transcription port, its adapters and the
+  test that chooses the first service
 
 ## Conventions
 
