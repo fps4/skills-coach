@@ -75,7 +75,7 @@ export const failed = (
   reason: FailureReason,
   message: string,
   retryAfterSeconds?: number,
-): TranscribeOutcome => ({
+): { ok: false; failure: TranscribeFailure } => ({
   ok: false,
   failure: { kind, reason, message, ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }) },
 });

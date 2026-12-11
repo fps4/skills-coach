@@ -177,9 +177,19 @@ worker/src/
   corrector.ts   a model call: an answer's article, questions, answers, categories and profile in, mistakes
                  out, with the tokens it used and what they cost; `correctSpoken` is the same corrector for
                  a transcript, not a second one
-  speech-turn.ts  one recording's turn: audio from the api, through the transcription port, the transcript
-                 posted with its audio seconds and cost, corrected, the correction posted with the model's cost;
-                 a recording with its transcript already posted is only corrected (ADR-0035 §4 steps 2 and 3)
+  speech-turn.ts  one recording's turn, from the step it has got to: audio from the api, through the transcription
+                 port, the transcript posted with its audio seconds and cost, corrected, the correction posted with
+                 the model's cost, then — with a speech service set up — its short reply written, spoken and posted;
+                 a step already posted is never done again (ADR-0035 §4 steps 2 to 4)
+  reply.ts       what the reply asks of the model (the prompt, the language, the transcript and the profile's three
+                 fields in delimited blocks, the transcript as data), what a reply must be (at most three sentences,
+                 ending in one question) and the reply post with the api's limits checked before it is sent — pure
+  reply-writer.ts  a model call: a transcript in, the reply's text out; a reply that breaks its rules is asked for once
+                 more with what was wrong, and the cost of both calls is posted (ADR-0035 §4 step 4, §6)
+  speak.ts       the speech port: a text and a language in, audio (WAV, its length read from the file), characters
+                 and cost out, or a failure that says retry or give up — never a throw; the listening texts' audio
+                 goes through the same port (ADR-0035 §4, §5)
+  speak-prices.ts  the price table for speech, per thousand characters (`WORKER_SPEECH_PRICES`)
   drills.ts      what a request for drills asks of the model and what may be posted: the prompt (the mistake
                  and the category's rule in delimited blocks, the first drill from the mistake's sentence), the
                  answer's shape, `toDrill`, and the four forms' rules copied from the api's `fix-drill.ts` and
@@ -190,19 +200,21 @@ worker/src/
   coach-api.ts   `/coach/v1` with a client-credentials token — its only way in (ADR-0001)
   config.ts      the client it signs in as: `WORKER_CLIENT_*`, the old `COACH_CLIENT_*` read for one release;
                  each task's model: `WORKER_MODEL` for words, `WORKER_MODEL_CORRECT` for corrections, `WORKER_MODEL_DRILLS`
-                 for drills (ADR-0035 §6)
+                 for drills, `WORKER_MODEL_REPLY` for the spoken reply (ADR-0035 §6)
   transcribe.ts  the transcription port: audio in, text, words, seconds and cost out, or a failure that says retry
                  or give up — never a throw; Dutch and verbatim wherever a service offers it (ADR-0035 §4, §5)
   transcribe-prices.ts  the price table for transcription, per minute or per token (`WORKER_TRANSCRIBE_PRICES`)
-  adapters/      one adapter per service behind the port (openai, deepgram, elevenlabs), chosen by
-                 `WORKER_TRANSCRIBE`, each key held by name; the HTTP call is injected so tests stub it
+  adapters/      one adapter per service behind the transcription port (openai, deepgram, elevenlabs), chosen by
+                 `WORKER_TRANSCRIBE`, and behind the speech port (deepgram, elevenlabs: `*-speak.ts`), chosen by
+                 `WORKER_SPEECH`, each key held by name; the HTTP call is injected so tests stub it
   transcribe-check.ts  the test that chooses the first service: which known mistakes a transcript kept;
                  run by `worker/scripts/transcribe-check.ts` on a folder outside the repository
                  (`docs/guides/transcription.md`)
   worker.ts      one pass per queue (words, written answers, requests for drills, recordings), oldest first, each
                  with its own growing wait for an item that fails; a 409 or 404 is let go; a 400 on drills asks the
-                 model once more with the api's message; a recording the transcription service gives up on is left
-                 queued
+                 model once more with the api's message; a recording the transcription or the speech service gives up
+                 on is left queued; a recording is taken from whichever step it has got to (transcript, correction,
+                 reply) and a corrected one waits for a reply only when no speech service is set up
   index.ts       the loop; without ANTHROPIC_API_KEY it idles and says so rather than crash-looping
 ```
 
