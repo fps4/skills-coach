@@ -11,6 +11,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireAnyCapability, requireCapability } from '../auth/plugin.js';
+import { postDrillsSchema } from '../domain/drill-request.js';
 import {
   learnerProfileSchema,
   packManifestSchema,
@@ -24,6 +25,7 @@ import * as audit from '../services/audit.js';
 import * as brief from '../services/brief.js';
 import * as content from '../services/content.js';
 import * as corrections from '../services/corrections.js';
+import * as drillRequests from '../services/drill-requests.js';
 import * as learners from '../services/learners.js';
 import * as reading from '../services/reading.js';
 import * as submissions from '../services/submissions.js';
@@ -196,6 +198,38 @@ export function registerCoachRoutes(app: FastifyInstance, ctx: ServiceContext): 
         ...HTTP,
         categories: Object.keys(result.categoryTally),
       },
+    });
+
+    return reply.status(201).send(result);
+  });
+
+  // --- drill requests (ADR-0036 §5) -------------------------------------------
+  //
+  // A correction naming a fine category queues a request; the worker or a coach writes six drills for
+  // it. The queue names the work and never the learner — see services/drill-requests.ts.
+
+  app.get('/coach/v1/drill-requests', async (request) => {
+    requireCapability(request, 'queue:work');
+    const query = z
+      .object({
+        status: z.enum(['requested', 'answered']).default('requested'),
+        limit: z.coerce.number().int().positive().max(200).default(50),
+      })
+      .parse(request.query);
+    return { drillRequests: await drillRequests.listQueue(ctx, query) };
+  });
+
+  /** Six drills for a request. Checked whole before any is stored; a request answered is a `409`. */
+  app.post('/coach/v1/drill-requests/:requestId/drills', async (request, reply) => {
+    const auth = requireCapability(request, 'queue:work');
+    const { requestId } = request.params as { requestId: string };
+    const result = await drillRequests.postDrills(ctx, requestId, postDrillsSchema.parse(request.body));
+
+    await audit.record(ctx, {
+      principal: auth.principal,
+      action: 'drills.post',
+      resource: `drill-request/${requestId}`,
+      meta: { ...HTTP, stored: result.stored },
     });
 
     return reply.status(201).send(result);

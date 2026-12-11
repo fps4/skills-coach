@@ -18,6 +18,7 @@ import { postCorrectionSchema, type PostCorrectionInput } from '../domain/schema
 import type { Correction, ErrorLogEntry } from '../domain/types.js';
 import type { CorrectionDoc, ErrorLogDoc } from '../db/collections.js';
 import { getPack } from './content.js';
+import { queueDrillRequests } from './drill-requests.js';
 import { groupByCategory, recordOccurrences } from './error-log.js';
 import { recordCorrectedPiece, wordsOfPiece } from './fine-categories.js';
 import { getSubmission, occurrencePlace } from './submissions.js';
@@ -109,11 +110,21 @@ export async function postCorrection(
   });
 
   // Where each fine category stands moves with the piece: named ones reopen, resting ones may close.
-  await recordCorrectedPiece(ctx, {
+  const opened = await recordCorrectedPiece(ctx, {
     learnerId: submission.learnerId,
     packId: submission.packId,
     categories: items.flatMap((item) => item.categories),
     words: wordsOfPiece(submission.answers),
+    now,
+  });
+
+  // Each category it named asks for drills, unless six wait already (ADR-0036 §5). The runtime asks,
+  // never whoever corrected.
+  await queueDrillRequests(ctx, {
+    learnerId: submission.learnerId,
+    packId: submission.packId,
+    categories: opened,
+    items,
     now,
   });
 

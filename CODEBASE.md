@@ -38,6 +38,9 @@ api/src/
                        ones a skill declares in its manifest (ADR-0031, ADR-0032)
     word-order.ts      order checking, alternative orders, per-chunk marks
     mcq.ts             answer keys: set-equality grading, deterministic option shuffle
+    drill-request.ts   when a correction asks for drills (fewer than six unanswered wait) and what the six posted
+                       for a request must be: `fix` drills for its category, each fitting its form, none a repeat
+                       (ADR-0036 §5)
     fix-drill.ts       a drill for one fine category in four forms (gap, choose, order, rewrite): the rules
                        its key must satisfy, and how an answer is checked against it (ADR-0036 §4)
     reading.ts         which language variant a learner is shown, and the library's three filters
@@ -75,6 +78,9 @@ api/src/
                        `corrections.ts` through the rules above; read for the learner (ADR-0036 §6)
     error-log.ts       the ONE place counters are written — a coach's correction and a
                        wrong answer against a key both go through it (ADR-0014)
+    drill-requests.ts  requests for drills: queued from a correction by `corrections.ts`, the queue the worker or a
+                       coach reads (the work, never the learner), and the six drills posted for one, filed in the
+                       learner's own drill block (ADR-0036 §5)
     written-answers.ts the written-answer queue: a learner's answers to an article's questions, what the
                        worker or a coach is handed (the work, never the learner), and their correction
                        through `postCorrection` (ADR-0035 §1)

@@ -190,6 +190,12 @@ names it again returns it to Open, whatever its state. Advisory, like every stat
 a count, and a status of `new` → `recurring` → `improving` → `mastered`. This is the memory that
 makes adaptation possible.
 
+**Drill request** — the runtime's ask for drills: queued for one learner and fine category when a correction
+names it, unless six unanswered drills of it already wait. The worker or a coach reads the queue (the category, the
+mistake's two sentences, the learner's working world and the skill's language — never the learner), writes six `fix`
+drills and posts them; the runtime checks each against its form and files them in the learner's own drill block, and
+the request is answered ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §5).
+
 **Usage** — what the calls behind one answer cost: model, input and output tokens, audio seconds and
 cost in USD at list price, posted by the worker beside the answer. The runtime keeps each post as
 evidence against the learner the item belongs to and adds a **week** (ISO, UTC) up when it is read; a
