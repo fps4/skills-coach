@@ -418,7 +418,7 @@ Idempotent: finishing twice keeps the first `finishedAt`.
 ([US-0036](https://maestro.fps4.nl/artifacts/art-64atr78kn1), on ADR-0035 §1, §4 and ADR-0014.) The skill's `practiceExam` (see below) says
 how a sitting is laid out; the runtime draws it, keeps the clock and works out the result. It calls no model.
 
-**Starting.** `POST /practice-exams { "packId": "…" }` draws each declared part, in order, and starts the **first part's clock** in the runtime.
+**Starting.** One sitting of a skill at a time: while you have one with a part not yet closed (a part not started counts as not closed; one whose time ran out counts as closed), a start is a `409` naming it. Decided in the store, so two starts at once leave one sitting. `POST /practice-exams { "packId": "…" }` draws each declared part, in order, and starts the **first part's clock** in the runtime.
 The sitting copies each part's declaration, so a republish does not change one under way. The draw takes whole groups from what is loaded for you:
 a **reading** part from the `mcq` questions of the skill's published blocks (not a drill you disputed, and not the drafts your listening
 questions and drills are filed in); a **listening** part from the questions on your listening texts **whose audio has arrived** (a text with no
@@ -465,8 +465,8 @@ judged is not decided, so the result lists its corrections and their mistakes by
 and its transcript and reply on `GET /recordings/:id`).
 
 **Stored:** the draw, the answers and the clock — no score, and no field one could be read from. **In the archive:** no. A sitting is bound to this
-runtime's clock and to a draw made from what is loaded here, so it is not part of what a learner takes away; the written answers and recordings
-handed in during one are, as any are. Removing a skill with its history removes its sittings.
+runtime's clock and to a draw made from what is loaded here, so it is not part of what a learner takes away; the recordings handed in during one
+are, as any are; its written answers are not, since an article's written answers are not carried in the file (ADR-0035 §1). Removing a skill with its history removes its sittings.
 
 ### `POST /blocks/:blockId/terms`
 

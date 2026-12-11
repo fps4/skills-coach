@@ -278,6 +278,13 @@ export interface PracticeExamDoc {
   createdAt: Date;
   /** In the order sat. Each part holds its own declaration as it was when the sitting began. */
   parts: SittingPart[];
+  /**
+   * Set while the sitting may be under way, so that a learner holds at most one such sitting of a skill:
+   * a unique index on it is what makes two starts at once leave one. It is a lock and says nothing of the
+   * learner: it is cleared, when the next start finds the sitting over (`sittingOver`), and until then may
+   * outlast the sitting, so nothing reads it as a state.
+   */
+  underway?: true;
 }
 
 /** Append-only. Bounded by a TTL index rather than by pruning logic (ADR-0003). */

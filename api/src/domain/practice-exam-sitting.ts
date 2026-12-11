@@ -287,6 +287,18 @@ export function openAfter(minutes: number, now: Date): Date {
   return new Date(now.getTime() - minutes * 60_000);
 }
 
+/**
+ * Whether a sitting is over: every part has been started and is closed, by its time or by the learner. A
+ * sitting not over holds its learner's place in the skill: a second is not started beside it, because the
+ * result of one part, read with the key, would answer the questions of another drawn from the same material.
+ */
+export function sittingOver(
+  parts: readonly Pick<SittingPart, 'startedAt' | 'closedAt' | 'minutes'>[],
+  now: Date,
+): boolean {
+  return parts.every((part) => partStatus(part, now) === 'closed');
+}
+
 export type NextPart = { ok: true; index: number } | { ok: false; reason: 'finished' | 'under-way' };
 
 /**

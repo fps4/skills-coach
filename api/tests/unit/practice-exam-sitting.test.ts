@@ -24,6 +24,7 @@ import {
   partStatus,
   randomFrom,
   secondsLeft,
+  sittingOver,
   sumTallies,
   type KeyedSource,
   type KeyedTask,
@@ -417,5 +418,26 @@ describe('the mistakes of several corrections', () => {
 
   it('are none when no correction has arrived', () => {
     expect(sumTallies([])).toEqual({});
+  });
+});
+
+describe('whether a sitting is over', () => {
+  const part = (over: Partial<SittingPart> = {}): Pick<SittingPart, 'startedAt' | 'closedAt' | 'minutes'> => ({
+    minutes: 10,
+    ...over,
+  });
+
+  it('is not while a part is open or one has not been started', () => {
+    expect(sittingOver([part({ startedAt: T0 })], after(599))).toBe(false);
+    expect(sittingOver([part({ startedAt: T0, closedAt: after(5) }), part()], after(9_999))).toBe(false);
+  });
+
+  it('is once every part has been started and has closed, by its time or by the learner', () => {
+    expect(
+      sittingOver([part({ startedAt: T0 }), part({ startedAt: after(600), closedAt: after(700) })], after(600)),
+    ).toBe(false);
+    expect(
+      sittingOver([part({ startedAt: T0 }), part({ startedAt: after(600), closedAt: after(700) })], after(1_200)),
+    ).toBe(true);
   });
 });

@@ -41,6 +41,7 @@ import {
   randomFrom,
   REFUSALS,
   secondsLeft,
+  sittingOver,
   sumTallies,
   type AnswerRefusal,
   type KeyedPartResult,
@@ -142,9 +143,30 @@ export async function startExam(ctx: ServiceContext, learnerId: string, packId: 
     source: pack.practiceExam.source,
     createdAt: now,
     parts: draw.parts,
+    underway: true,
   };
-  await ctx.store.collections.practiceExams.insertOne(doc);
-  return view(doc, now);
+
+  // One sitting of a skill at a time, decided by the store: the unique index on a learner's sitting that
+  // may be under way refuses the second of two starts at once. A sitting found over has its place given
+  // up, and the start tried again.
+  const c = ctx.store.collections.practiceExams;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await c.insertOne(doc);
+      return view(doc, now);
+    } catch (error) {
+      if ((error as { code?: number }).code !== 11000) throw error;
+    }
+    const held = await c.findOne({ learnerId, packId, underway: true });
+    if (!held) continue;
+    if (!sittingOver(held.parts, now)) {
+      throw conflict(
+        `practice exam ${held._id} of this skill is still under way: finish its parts or let their time run out before starting another`,
+      );
+    }
+    await c.updateOne({ _id: held._id, underway: true }, { $unset: { underway: '' } });
+  }
+  throw conflict('another practice exam of this skill is being started; try again');
 }
 
 // ---------------------------------------------------------------------------
@@ -248,7 +270,7 @@ export function view(doc: PracticeExamDoc, now: Date): SittingView {
     parts,
     current: open?.part ?? null,
     next: next.ok ? next.index + 1 : null,
-    finished: parts.every((part) => part.status === 'closed'),
+    finished: sittingOver(doc.parts, now),
   };
 }
 

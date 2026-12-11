@@ -140,6 +140,15 @@ describeIfMongo('sitting a practice exam', () => {
 
   const stored = () => harness.store.collections.practiceExams.find({}).toArray();
 
+  /** Sit a sitting to its end: every part started when asked and left to run out, as a learner who does not close them would. */
+  const endSitting = async (id: string): Promise<void> => {
+    for (let i = 0; i < 4; i += 1) {
+      clock = new Date(clock.getTime() + 2 * 60 * MINUTE);
+      await next(id);
+    }
+    clock = new Date(clock.getTime() + 2 * 60 * MINUTE);
+  };
+
   /** Every task of the part, answered with the option given. */
   const answerAll = async (id: string, part: Part, chosen: string[]): Promise<void> => {
     for (const task of part.tasks ?? []) {
@@ -230,10 +239,57 @@ describeIfMongo('sitting a practice exam', () => {
       await loadEverything();
       const firsts = new Set<string>();
       for (let i = 0; i < 6; i += 1) {
-        const stems = (sittingOf(await start()).parts[0]?.tasks ?? []).map((task) => task.stem).join('|');
-        firsts.add(stems);
+        const sitting = sittingOf(await start());
+        firsts.add((sitting.parts[0]?.tasks ?? []).map((task) => task.stem).join('|'));
+        await endSitting(sitting.practiceExamId);
       }
       expect(firsts.size).toBeGreaterThan(1);
+    });
+
+    it('refuses a second start while a sitting of the skill has a part not yet closed, naming it', async () => {
+      await loadEverything();
+      const first = sittingOf(await start());
+      const second = await start();
+      expect(second.statusCode).toBe(409);
+      expect(second.json().error.message).toContain(first.practiceExamId);
+      expect(await stored()).toHaveLength(1);
+
+      // The first part closed and its result readable is no reason to allow another: later parts are still to sit.
+      clock = later(11);
+      expect(sittingOf(await get(first.practiceExamId)).parts[0]?.status).toBe('closed');
+      expect((await start()).statusCode).toBe(409);
+      expect(await stored()).toHaveLength(1);
+    });
+
+    it('leaves one sitting when starts arrive at once', async () => {
+      await loadEverything();
+      const responses = await Promise.all(Array.from({ length: 6 }, () => start()));
+      expect(responses.map((response) => response.statusCode).sort()).toEqual([201, 409, 409, 409, 409, 409]);
+      expect(await stored()).toHaveLength(1);
+    });
+
+    it('allows a start once every part’s time has run out, with nobody having closed them', async () => {
+      await loadEverything();
+      const first = sittingOf(await start());
+      await endSitting(first.practiceExamId);
+      const again = await start();
+      expect(again.statusCode).toBe(201);
+      expect(await stored()).toHaveLength(2);
+      // The new one holds the place now.
+      expect((await start()).statusCode).toBe(409);
+    });
+
+    it('holds a place per learner and per skill', async () => {
+      await loadEverything();
+      expect((await start()).statusCode).toBe(201);
+      const otherId = (await call('GET', '/api/v1/me', 'other-token')).json().learner.learnerId as string;
+      await call('POST', `/coach/v1/packs/${PACK.packId}/reading`, 'coach-token', {
+        learnerId: otherId,
+        articles: [readingText('eigen')],
+      });
+      // Another learner is not held by this one's sitting (their own start fails only for want of material).
+      const theirs = await start('other-token');
+      expect(theirs.json().error?.message ?? '').not.toContain('still under way');
     });
 
     it('is a 409 naming the part that cannot be filled, and stores nothing', async () => {
@@ -576,7 +632,15 @@ describeIfMongo('sitting a practice exam', () => {
       await result(id);
 
       const [doc] = await stored();
-      expect(Object.keys(doc ?? {}).sort()).toEqual(['_id', 'createdAt', 'learnerId', 'packId', 'parts', 'source']);
+      expect(Object.keys(doc ?? {}).sort()).toEqual([
+        '_id',
+        'createdAt',
+        'learnerId',
+        'packId',
+        'parts',
+        'source',
+        'underway',
+      ]);
       for (const part of doc?.parts ?? []) {
         expect(
           Object.keys(part).every((key) =>
@@ -880,6 +944,7 @@ describeIfMongo('sitting a practice exam', () => {
       });
       for (let i = 0; i < 5; i += 1) {
         const mine = sittingOf(await start());
+        await endSitting(mine.practiceExamId);
         const stored = (await harness.store.collections.practiceExams.findOne({ _id: mine.practiceExamId }))!;
         const articleIds = stored.parts.flatMap((part) =>
           part.tasks.flatMap((task) => ('articleId' in task && task.articleId ? [task.articleId] : [])),
@@ -920,7 +985,8 @@ describeIfMongo('sitting a practice exam', () => {
       clock = later(17);
       await next(id);
       await answer(id, 3, { taskId: 'p3t1', text: 'Een antwoord.' });
-      await start();
+      await endSitting(id);
+      expect((await start()).statusCode).toBe(201);
 
       const footprint = await countPackFootprint(ctx, PACK.packId);
       expect(footprint.practiceExams).toBe(2);

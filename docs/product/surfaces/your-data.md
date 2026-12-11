@@ -48,7 +48,7 @@ wrong one ([ADR-0018](../../architecture/decisions/0018-the-rail-is-packs-one-le
 **Out**, and none is an oversight:
 
 - **A sitting of a practice exam** (US-0036). It is bound to the runtime's clock and to a draw made from what is loaded on this system, so
-  there is nothing to re-attach on another one. The written answers and recordings handed in during a sitting travel as any are.
+  there is nothing to re-attach on another one. The recordings handed in during a sitting travel as any are; the written answers do not, because an article's written answers are not carried in the file (ADR-0035 §1) and a sitting's are article answers.
 - **The pack's material.** No lessons, no vocabulary, no questions. That is the coach's, republished
   from `skills/`, and copying it into a personal file would put content where it does not belong
   ([ADR-0006](https://maestro.fps4.nl/artifacts/art-69vqf82kdw)).
