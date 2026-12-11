@@ -87,3 +87,15 @@ export function requireCapabilityOn(auth: RequestAuth, capability: Capability): 
 export function requireCapability(request: FastifyRequest, capability: Capability): RequestAuth {
   return requireCapabilityOn(requireAuth(request), capability);
 }
+
+/**
+ * Assert that the caller holds at least one of several capabilities. For a route two roles reach
+ * through different capabilities, so neither role has to be granted the other's.
+ */
+export function requireAnyCapability(request: FastifyRequest, capabilities: readonly Capability[]): RequestAuth {
+  const auth = requireAuth(request);
+  if (!capabilities.some((capability) => auth.capabilities.has(capability))) {
+    throw new ApiError('forbidden', `this operation requires one of the ${capabilities.join(', ')} capabilities`);
+  }
+  return auth;
+}

@@ -32,14 +32,19 @@ export const CAPABILITIES = [
   // Proposing a card for a word a learner asked to have filled in (ADR-0023). A coach's, and separate
   // from `pack:publish`: it writes a suggestion into one learner's queue, not content into a pack.
   'term:suggest',
+  // Working the queues the worker serves, today the word queue (ADR-0035 §10). Held by the
+  // `worker` role and nothing else: each later queue story adds its own capability to that role, so
+  // the worker never holds what it does not use. It is no coach capability, so `/mcp` stays shut.
+  'queue:work',
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
 
 /**
- * Two disjoint sets: a learner works through material, a coach authors it and corrects it. Neither
- * can do the other's job — a learner cannot read another learner's submissions, and a coach's
- * machine credential cannot practise.
+ * Three sets: a learner works through material, a coach authors it and corrects it, and the worker
+ * works the queues. None can do another's job — a learner cannot read another learner's
+ * submissions, a coach's machine credential cannot practise, and the worker can neither publish,
+ * correct nor read a submission (ADR-0035 §10).
  */
 export const ROLE_CAPABILITIES: Record<string, readonly Capability[]> = {
   learner: [
@@ -52,6 +57,9 @@ export const ROLE_CAPABILITIES: Record<string, readonly Capability[]> = {
     'progress:restore',
   ],
   coach: ['lesson:read', 'pack:publish', 'submission:read-all', 'correction:write', 'review:write', 'term:suggest'],
+  // The word queue's two calls and nothing else. `lesson:read` is left out on purpose: the worker
+  // reads no pack and no block, only the queue it is handed.
+  worker: ['queue:work', 'term:suggest'],
 };
 
 /**

@@ -2,11 +2,12 @@
  * The word worker (ADR-0034): polls the word-request queue and fills each word in through
  * `/coach/v1`, as a coach would over MCP.
  *
- * A worker started without its secrets (the Anthropic key, the coach client secret) does not
+ * A worker started without its secrets (the Anthropic key, the worker client secret) does not
  * crash-loop: it says once which are missing and waits to be stopped, so a deploy can bring it up
  * before they are put in place.
  */
 import { CoachApi } from './coach-api.js';
+import { workerClient } from './config.js';
 import { WordWorker, type Logger } from './worker.js';
 import { ClaudeCardWriter } from './writer.js';
 
@@ -30,6 +31,7 @@ function write(level: number, msg: string, fields: Record<string, unknown> = {})
 const POLL_MS = Number(env('WORKER_POLL_SECONDS', '5')) * 1000;
 const MODEL = env('WORKER_MODEL', 'claude-opus-5-5');
 const API_KEY = process.env.ANTHROPIC_API_KEY?.trim() ?? '';
+const CLIENT = workerClient(process.env);
 
 let stopping = false;
 let wake: (() => void) | undefined;
@@ -50,10 +52,7 @@ const sleep = (ms: number) =>
   });
 
 async function main(): Promise<void> {
-  const missing = [
-    ...(API_KEY ? [] : ['ANTHROPIC_API_KEY']),
-    ...(process.env.COACH_CLIENT_SECRET?.trim() ? [] : ['COACH_CLIENT_SECRET']),
-  ];
+  const missing = [...(API_KEY ? [] : ['ANTHROPIC_API_KEY']), ...(CLIENT.clientSecret ? [] : ['WORKER_CLIENT_SECRET'])];
   if (missing.length > 0) {
     log.warn('not configured; waiting idle — set these and recreate the container', { missing });
     while (!stopping) await sleep(60 * 60_000);
@@ -63,9 +62,15 @@ async function main(): Promise<void> {
   const api = new CoachApi({
     apiUrl: env('COACH_API_URL', 'http://api:8000'),
     tokenUrl: env('COACH_TOKEN_URL'),
-    clientId: env('COACH_CLIENT_ID', 'skills-coach-coach'),
-    clientSecret: env('COACH_CLIENT_SECRET'),
+    clientId: CLIENT.clientId,
+    clientSecret: CLIENT.clientSecret as string,
   });
+  log.info('signing in as', { clientId: CLIENT.clientId });
+  if (CLIENT.usedLegacyName) {
+    log.warn(
+      'COACH_CLIENT_ID and COACH_CLIENT_SECRET are read for one more release; set WORKER_CLIENT_ID and WORKER_CLIENT_SECRET',
+    );
+  }
   const writer = new ClaudeCardWriter(API_KEY, MODEL);
   const worker = new WordWorker(api, log);
   log.info('word worker started', { model: MODEL, pollSeconds: POLL_MS / 1000 });
