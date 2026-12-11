@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   acceptedTerm,
+  chapterWordPlan,
   MAX_REQUESTED_TERMS,
   nextStatus,
   requestedTerms,
@@ -171,5 +172,71 @@ describe('acceptedTerm with a topic (ADR-0031)', () => {
     expect(acceptedTerm('de vergadering', suggestion, { group: 'Projects' }).group).toBe('Projects');
     expect(acceptedTerm('de vergadering', suggestion, {}, ['group'])).not.toHaveProperty('group');
     expect(acceptedTerm('de vergadering', suggestion, { group: '  ' })).not.toHaveProperty('group');
+  });
+});
+
+describe('acceptedTerm with the topic of the chapter it came from (US-0032)', () => {
+  const suggestion = { translation: 'the meeting', group: 'work' };
+
+  it('files the word under the chapter’s topic, over the one the coach suggested', () => {
+    expect(acceptedTerm('de vergadering', suggestion, {}, [], 'Chapter topic').group).toBe('Chapter topic');
+  });
+
+  it('files it there when the coach suggested no topic at all', () => {
+    expect(acceptedTerm('de vergadering', { translation: 'the meeting' }, {}, [], 'Chapter topic').group).toBe(
+      'Chapter topic',
+    );
+  });
+
+  it('lets the learner’s own edit win over the chapter’s topic, and lets them leave it off', () => {
+    expect(acceptedTerm('de vergadering', suggestion, { group: 'Projects' }, [], 'Chapter topic').group).toBe(
+      'Projects',
+    );
+    expect(acceptedTerm('de vergadering', suggestion, {}, ['group'], 'Chapter topic')).not.toHaveProperty('group');
+  });
+
+  it('keeps the suggestion’s topic when the request came from no chapter', () => {
+    expect(acceptedTerm('de vergadering', suggestion, {}, [], undefined).group).toBe('work');
+  });
+
+  it('cuts a topic to what a card can hold', () => {
+    expect(acceptedTerm('de vergadering', { translation: 'x' }, {}, [], 'a'.repeat(200)).group).toHaveLength(120);
+  });
+});
+
+describe('chapterWordPlan', () => {
+  it('requests each word that is neither in the deck nor already requested, and counts the rest as skipped', () => {
+    const plan = chapterWordPlan(['een', 'twee', 'drie', 'vier'], ['Twee'], ['VIER']);
+    expect(plan).toEqual({ fresh: ['een', 'drie'], skipped: 2, remaining: 0 });
+  });
+
+  it('cleans the list as a pasted one is: spaces collapsed, blanks dropped, a word once', () => {
+    const plan = chapterWordPlan(['  een ', '', 'de   twee', 'EEN'], [], []);
+    expect(plan.fresh).toEqual(['een', 'de twee']);
+    expect(plan.skipped).toBe(0);
+  });
+
+  it('matches a word in the deck whatever its spacing or capitals', () => {
+    expect(chapterWordPlan(['de  gewoonte'], ['De gewoonte'], []).skipped).toBe(1);
+  });
+
+  it('asks for fifty at a time and says how many are left for the next call', () => {
+    const words = Array.from({ length: MAX_REQUESTED_TERMS + 7 }, (_, index) => `woord${index}`);
+    const plan = chapterWordPlan(words, [], []);
+    expect(plan.fresh).toHaveLength(MAX_REQUESTED_TERMS);
+    expect(plan.remaining).toBe(7);
+    expect(plan.fresh[0]).toBe('woord0');
+  });
+
+  it('does not count a skipped word against the fifty', () => {
+    const words = Array.from({ length: MAX_REQUESTED_TERMS + 3 }, (_, index) => `woord${index}`);
+    const plan = chapterWordPlan(words, ['woord0', 'woord1', 'woord2'], []);
+    expect(plan.fresh).toHaveLength(MAX_REQUESTED_TERMS);
+    expect(plan.skipped).toBe(3);
+    expect(plan.remaining).toBe(0);
+  });
+
+  it('has nothing to ask for when every word is already there', () => {
+    expect(chapterWordPlan(['een'], ['een'], [])).toEqual({ fresh: [], skipped: 1, remaining: 0 });
   });
 });
