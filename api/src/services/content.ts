@@ -22,6 +22,7 @@ import { usableAlternative } from '../domain/word-order.js';
 import { termPayload } from '../domain/flashcards.js';
 import { normalizeBlockText, normalizeLessonText, normalizePackText } from '../domain/pack-text.js';
 import { blockIdFor, drillIdFor, lessonIdFor, type ServiceContext } from './context.js';
+import { withheldQuestionIds } from './listening-audio.js';
 
 // ---------------------------------------------------------------------------
 // Reading
@@ -164,7 +165,9 @@ export async function listDrillItems(ctx: ServiceContext, query: DrillQuery): Pr
   filter.$or = query.learnerId ? [{ learnerId: { $exists: false } }, { learnerId: query.learnerId }] : FROM_PACK.$or;
 
   const docs = await ctx.store.collections.drillItems.find(filter).sort({ lessonOrder: 1, _id: 1 }).toArray();
-  return docs.map(toDrillItem);
+  // A listening question waits for its text's audio, wherever a learner meets drills (US-0028).
+  const withheld = query.learnerId ? await withheldQuestionIds(ctx, query.learnerId) : new Set<string>();
+  return docs.filter((doc) => !withheld.has(doc._id)).map(toDrillItem);
 }
 
 export async function getDrillItem(ctx: ServiceContext, drillItemId: string): Promise<DrillItem> {

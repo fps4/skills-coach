@@ -15,6 +15,7 @@ import { registerErrorHandler } from './http/errors.js';
 import { registerCoachRoutes } from './http/coach.js';
 import { registerFineCategoryRoutes } from './http/fine-categories.js';
 import { registerLearnerRoutes } from './http/learner.js';
+import { registerListeningAudioRoutes } from './http/listening-audio.js';
 import { registerRecordingRoutes } from './http/recordings.js';
 import { registerTodaysDrillRoutes } from './http/todays-drills.js';
 import { PUBLIC_PATHS, registerOpsRoutes } from './http/ops.js';
@@ -85,6 +86,7 @@ export async function buildApp(options: BuildOptions): Promise<FastifyInstance> 
   registerTodaysDrillRoutes(app, ctx);
   registerCoachRoutes(app, ctx);
   await registerRecordingRoutes(app, ctx);
+  await registerListeningAudioRoutes(app, ctx);
   // The daily deletion of audio thirty days after its analysis (ADR-0035 §9).
   const retention = createAudioRetention({ ctx, log: app.log, runAtStart: config.env !== 'test' });
   retention.start();

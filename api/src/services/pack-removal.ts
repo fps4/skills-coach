@@ -15,6 +15,7 @@
  */
 
 import type { ServiceContext } from './context.js';
+import { removeForPack as removeListeningAudioOfPack } from './listening-audio.js';
 import { deleteRecordingsOfPack } from './recordings.js';
 
 export type RemovalCounts = Record<string, number>;
@@ -42,6 +43,7 @@ export async function countPackFootprint(ctx: ServiceContext, packId: string): P
     readingState: await c.readingState.countDocuments({ packId }),
     bookState: await c.bookState.countDocuments({ packId }),
     recordings: await c.recordings.countDocuments({ packId }),
+    listeningAudio: await c.listeningAudio.countDocuments({ packId }),
   };
 }
 
@@ -67,6 +69,8 @@ export async function removePackWithHistory(ctx: ServiceContext, packId: string)
     bookState: (await c.bookState.deleteMany({ packId })).deletedCount,
     // The audio too, from GridFS: a pack's removal is its people's history gone, and a voice is theirs.
     recordings: await deleteRecordingsOfPack(ctx, packId),
+    // The audio made for its listening texts goes with them: it is kept only while the text is.
+    listeningAudio: await removeListeningAudioOfPack(ctx, packId),
     articles: (await c.articles.deleteMany({ packId })).deletedCount,
     enrollments: (await c.enrollments.deleteMany({ packId })).deletedCount,
     drillItems: (await c.drillItems.deleteMany({ packId })).deletedCount,

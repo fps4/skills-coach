@@ -57,6 +57,7 @@ export const COLLECTIONS = {
   drillDisputes: 'drillDisputes',
   usage: 'usage',
   recordings: 'recordings',
+  listeningAudio: 'listeningAudio',
   auditEvents: 'auditEvents',
 } as const;
 
@@ -182,7 +183,10 @@ export interface UsageDoc {
   audioSeconds: number;
   costUsd: number;
   /** The post it came with: a word suggestion, the correction of a submission or of a recording, or a recording's transcript or reply. */
-  source: { kind: 'term-suggestion' | 'correction' | 'drills' | 'transcript' | 'reply'; id: string };
+  source: {
+    kind: 'term-suggestion' | 'correction' | 'drills' | 'transcript' | 'reply' | 'listening-audio';
+    id: string;
+  };
 }
 
 /** Per learner, per drill item: the spaced-repetition state. */
@@ -231,6 +235,33 @@ export interface RecordingDoc {
   reply?: { text: string; fileId: ObjectId; mediaType: string; bytes: number; durationSeconds: number; at: Date };
 }
 
+/**
+ * One request for the audio of a listening text (US-0028, ADR-0035 §1). Its id is random and opaque: the
+ * queue hands it to the worker, so it is derived from neither the learner nor the article. The audio is a
+ * file in the `listening-audio` GridFS bucket, `fileId`, once `status` is `ready`.
+ *
+ * `pending` waits for audio; `receiving` has been claimed by the post that is writing it; `ready` holds it.
+ * An article holds at most one `ready` document — the arrival of newer audio replaces it — and the
+ * wording's digest, with the article, is unique, which is what makes a re-load ask once.
+ */
+export interface ListeningAudioDoc {
+  _id: string;
+  learnerId: string;
+  packId: string;
+  articleId: string;
+  /** Digest of the wording and its language (`domain/listening-audio.ts`). */
+  digest: string;
+  /** What is to be spoken, copied at the time, and its language. */
+  text: string;
+  language: string;
+  status: 'pending' | 'receiving' | 'ready';
+  createdAt: Date;
+  fileId?: ObjectId;
+  mediaType?: string;
+  bytes?: number;
+  storedAt?: Date;
+}
+
 /** Append-only. Bounded by a TTL index rather than by pruning logic (ADR-0003). */
 export interface AuditEventDoc {
   _id: string;
@@ -264,6 +295,7 @@ export interface Collections {
   drillDisputes: Collection<DrillDisputeDoc>;
   usage: Collection<UsageDoc>;
   recordings: Collection<RecordingDoc>;
+  listeningAudio: Collection<ListeningAudioDoc>;
   auditEvents: Collection<AuditEventDoc>;
 }
 
@@ -303,6 +335,7 @@ export function collections(db: Db): Collections {
     drillDisputes: db.collection<DrillDisputeDoc>(COLLECTIONS.drillDisputes),
     usage: db.collection<UsageDoc>(COLLECTIONS.usage),
     recordings: db.collection<RecordingDoc>(COLLECTIONS.recordings),
+    listeningAudio: db.collection<ListeningAudioDoc>(COLLECTIONS.listeningAudio),
     auditEvents: db.collection<AuditEventDoc>(COLLECTIONS.auditEvents),
   };
 }
