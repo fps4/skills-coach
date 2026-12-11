@@ -60,6 +60,8 @@ async function railPacks(): Promise<{ packs: RailPack[]; palettes: Record<string
           reading: entry.reading?.total ?? 0,
           // Committed beside the manifest, so counted from disk rather than asked of the api (ADR-0029).
           guides: guideList(entry.pack.packId).length,
+          // The learner's own drills that fix a mistake (ADR-0036 §4): the Today's drills tab is there for those who have them.
+          fix: entry.decks.fix?.total ?? 0,
         },
       })),
       palettes: Object.fromEntries(packs.map((entry) => [entry.pack.packId, entry.pack.presentation?.palette])),

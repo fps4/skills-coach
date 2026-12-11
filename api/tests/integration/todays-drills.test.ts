@@ -238,6 +238,22 @@ describeIfMongo('today’s drills', () => {
     expect((await today('learner-token', '?packId=another-skill')).items).toEqual([]);
   });
 
+  it('counts a learner’s drills that fix a mistake in the skill’s progress, so the tab is there only for those who have them', async () => {
+    const decksOf = async (token: string) => {
+      const response = await harness.app.inject({
+        method: 'GET',
+        url: `/api/v1/progress?packId=${PACK.packId}`,
+        headers: auth(token),
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json().decks as { fix: { total: number } };
+    };
+
+    await publish(mine, [gap('verb-last', 1), gap('verb-last', 2)]);
+    expect((await decksOf('learner-token')).fix.total).toBe(2);
+    expect((await decksOf('other-token')).fix.total).toBe(0);
+  });
+
   it('is for a learner: a coach and a caller with no token are refused', async () => {
     const coach = await harness.app.inject({
       method: 'GET',

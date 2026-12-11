@@ -40,6 +40,8 @@ const material = (overrides: Partial<PackMaterial> = {}): PackMaterial => ({
   // Zero unless a test is about them: guides bypass a manifest's `surfaces`, so a non-zero default
   // would show up in every opt-out assertion below.
   guides: 0,
+  // Likewise: today's drills bypass `surfaces` too, so they are absent until a test gives the learner some.
+  fix: 0,
   ...overrides,
 });
 
@@ -63,6 +65,12 @@ describe('packIdFromUrl', () => {
     expect(packIdFromUrl('/reading', search('packId=demo-conversation-nl'))).toBe('demo-conversation-nl');
     expect(packIdFromUrl('/reading/demo-conversation-nl.rab12cd34.failover')).toBe('demo-conversation-nl');
     expect(packIdFromUrl('/reading', search(''))).toBeNull();
+  });
+
+  // Today's drills belong to a skill rather than to a block, so the query names the pack itself.
+  it('reads it off today’s drills, which name their pack and no block', () => {
+    expect(packIdFromUrl('/drills/today', search('packId=demo-conversation-nl'))).toBe('demo-conversation-nl');
+    expect(packIdFromUrl('/drills/today', search(''))).toBeNull();
   });
 
   it('reads it off the pack landing page, which names its pack in the query', () => {
@@ -105,7 +113,7 @@ describe('resolvePalette', () => {
 
 describe('surfaces', () => {
   it('offers every surface by default — a pack opts out, never in', () => {
-    expect(DEFAULT_SURFACES).toEqual(['lessons', 'guides', 'reading', 'drills:terms', 'drills:word-order', 'quiz']);
+    expect(DEFAULT_SURFACES).toEqual(['lessons', 'guides', 'reading', 'drills:terms', 'drills:word-order', 'drills:fix', 'quiz']);
     expect(Object.keys(SURFACES).sort()).toEqual([...DEFAULT_SURFACES].sort());
   });
 
@@ -119,7 +127,7 @@ describe('surfaces', () => {
   // new entry here, never a branch in the rail (ADR-0019).
   it('asks each surface whether the pack has any of it', () => {
     for (const id of DEFAULT_SURFACES) {
-      expect(SURFACES[id].has(material({ guides: 2 }))).toBe(true);
+      expect(SURFACES[id].has(material({ guides: 2, fix: 2 }))).toBe(true);
     }
 
     expect(SURFACES.quiz.has(material({ quiz: 0 }))).toBe(false);
@@ -128,6 +136,7 @@ describe('surfaces', () => {
     expect(SURFACES.reading.has(material({ reading: 0 }))).toBe(false);
     expect(SURFACES.lessons.has(material({ blocks: 0 }))).toBe(false);
     expect(SURFACES.guides.has(material({ guides: 0 }))).toBe(false);
+    expect(SURFACES['drills:fix'].has(material({ fix: 0 }))).toBe(false);
   });
 
   it('disables everything block-scoped before the learner has a block', () => {
@@ -149,7 +158,7 @@ describe('surfaces', () => {
 
 describe('visibleSurfaces', () => {
   it('shows everything a pack offers and has when it declares nothing', () => {
-    expect(visibleSurfaces(undefined, material({ guides: 2 }))).toEqual(DEFAULT_SURFACES);
+    expect(visibleSurfaces(undefined, material({ guides: 2, fix: 2 }))).toEqual(DEFAULT_SURFACES);
   });
 
   it('honours a pack that opts out of one', () => {
@@ -173,9 +182,9 @@ describe('visibleSurfaces', () => {
   });
 
   it('leaves a pack with nothing in it yet with nothing under it', () => {
-    expect(visibleSurfaces(undefined, material({ blocks: 0, terms: 0, wordOrder: 0, quiz: 0, reading: 0, guides: 0 }))).toEqual(
-      [],
-    );
+    expect(
+      visibleSurfaces(undefined, material({ blocks: 0, terms: 0, wordOrder: 0, quiz: 0, reading: 0, guides: 0, fix: 0 })),
+    ).toEqual([]);
   });
 
   // Packs published against ADR-0009 name it, and the api still accepts it. It moves nothing now
@@ -197,7 +206,7 @@ describe('skillTabs', () => {
   const skill = (overrides: Partial<Parameters<typeof skillTabs>[0]> = {}) => ({
     packId: 'demo',
     currentBlockId: 'demo.b1',
-    material: material({ guides: 2 }),
+    material: material({ guides: 2, fix: 2 }),
     ...overrides,
   });
 
@@ -207,7 +216,7 @@ describe('skillTabs', () => {
   });
 
   it('leaves out a surface the skill has no material for, as the rail did (ADR-0019)', () => {
-    const tabs = skillTabs(skill({ material: material({ quiz: 0, wordOrder: 0, blocks: 0, reading: 0, guides: 0 }) }));
+    const tabs = skillTabs(skill({ material: material({ quiz: 0, wordOrder: 0, blocks: 0, reading: 0, guides: 0, fix: 0 }) }));
     expect(tabs.map((tab) => tab.id)).toEqual(['overview', 'drills:terms']);
   });
 
@@ -227,6 +236,7 @@ describe('activeTab', () => {
     expect(activeTab('/drills/words')).toBe('drills:terms');
     expect(activeTab('/flashcards')).toBe('drills:terms');
     expect(activeTab('/drills/sentences')).toBe('drills:word-order');
+    expect(activeTab('/drills/today')).toBe('drills:fix');
     expect(activeTab('/quiz')).toBe('quiz');
   });
 
@@ -245,5 +255,16 @@ describe('guides', () => {
     expect(SURFACES.guides.href(context())).toBe('/guides/demo');
     expect(packIdFromUrl('/guides/demo/some-guide')).toBe('demo');
     expect(activeTab('/guides/demo/some-guide')).toBe('guides');
+  });
+});
+
+describe("today's drills", () => {
+  it('is a tab only for a skill whose learner has drills that fix a mistake, whatever the manifest declares', () => {
+    expect(visibleSurfaces(['quiz'], material({ fix: 3 }))).toEqual(['drills:fix', 'quiz']);
+    expect(visibleSurfaces(undefined, material({ fix: 0 })).includes('drills:fix')).toBe(false);
+  });
+
+  it('opens on the skill, and needs no block to open', () => {
+    expect(SURFACES['drills:fix'].href(context({ currentBlockId: null, packId: 'demo' }))).toBe('/drills/today?packId=demo');
   });
 });
