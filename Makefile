@@ -8,7 +8,7 @@ COMPOSE := docker compose -f infra/docker/compose.yml -p skills-coach
 PACK    ?= skills/demo-conversation-nl
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev up down logs ps seed import import-errorlog import-reading validate test test-unit lint format typecheck check clean
+.PHONY: help install dev up down logs ps seed import import-errorlog import-reading import-book validate test test-unit lint format typecheck check clean
 
 help: ## List available targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -58,6 +58,9 @@ import-errorlog: ## Backfill a learner's error log: make import-errorlog SOURCE=
 
 import-reading: ## Load a reading library: make import-reading SOURCE=... PACKID=... LEARNER=...
 	cd api && npm run import:reading -- --source $(SOURCE) --pack $(PACKID) --learner $(LEARNER)
+
+import-book: ## Load a textbook's folder of chapters: make import-book BOOK=... PACKID=... LEARNER=... [BOOKSLUG=...] [DRYRUN=1]
+	cd api && npm run import:reading -- --book $(BOOK) --pack $(PACKID) --learner $(LEARNER) $(if $(BOOKSLUG),--book-slug $(BOOKSLUG)) $(if $(DRYRUN),--dry-run)
 
 validate: ## Parse and lint every skills/*/skill.yaml in the tree
 	cd api && npm run validate:manifests
