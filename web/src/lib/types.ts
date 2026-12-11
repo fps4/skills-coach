@@ -170,6 +170,10 @@ export interface ArticleSummary {
   labels: string[];
   source?: { url?: string; site?: string; author?: string; publishedAt?: string };
   estimatedMinutes?: number;
+  /** The book this is a chapter of, with its place in it and its topic (US-0034). Absent for an article in none. */
+  book?: string;
+  order?: number;
+  topic?: string;
   addedAt: string;
   /** Null means unread. */
   readAt: string | null;
@@ -654,4 +658,44 @@ export interface FixAttemptResult extends AttemptResult {
   explanation?: string;
   fineCategory?: string;
   source?: { original: string; corrected: string };
+}
+
+// --- books -----------------------------------------------------------------
+
+/** One chapter of a book, `GET /api/v1/packs/:packId/books/:book` (US-0034). */
+export interface BookChapter {
+  articleId: string;
+  slug: string;
+  order: number;
+  /** The chapter's title in the resolved language. */
+  title: string;
+  topic: string | null;
+  /** How many words its list holds. */
+  wordCount: number;
+  /** Null means unread. */
+  readAt: string | null;
+}
+
+export interface BookView {
+  packId: string;
+  book: string;
+  /** In the order of the book. */
+  chapters: BookChapter[];
+  /** The chapter the learner is on; null once every chapter is read and none is set. */
+  current: string | null;
+  /** True when the learner set it; false when it is the first unread, derived. */
+  currentSet: boolean;
+  counts: { total: number; unread: number };
+}
+
+/**
+ * What adding a chapter's words answers, `POST /api/v1/reading/:articleId/words` (US-0032): the word
+ * requests made now (each says its deck), how many that is, how many words were skipped because they
+ * were in the deck or already requested, and how many new ones were left over the fifty a call asks for.
+ */
+export interface ChapterWordsResult {
+  requests: { requestId: string; blockId: string; term: string }[];
+  made: number;
+  skipped: number;
+  remaining: number;
 }

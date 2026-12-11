@@ -64,4 +64,56 @@ describe('ReadToggle', () => {
     await waitFor(() => expect(screen.getByText(dictionary.common.error)).toBeTruthy());
     expect(push).not.toHaveBeenCalled();
   });
+
+  describe('on a book’s page', () => {
+    it('stays on the page once the chapter is done', async () => {
+      render(<ReadToggle articleId="art-1" readAt={null} library={LIBRARY} dictionary={dictionary} stay />);
+      fireEvent.click(screen.getByRole('button'));
+
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it('hands the current chapter over to the next one when the chapter done was the one set', async () => {
+      render(
+        <ReadToggle
+          articleId="art-1"
+          readAt={null}
+          library={LIBRARY}
+          dictionary={dictionary}
+          stay
+          handOver={{ packId: 'demo', book: 'a-book', articleId: 'art-2' }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button'));
+
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(clientApi.mock.calls).toEqual([
+        ['/v1/reading/art-1/read', { method: 'POST', body: { read: true } }],
+        ['/v1/packs/demo/books/a-book/current', { method: 'PUT', body: { articleId: 'art-2' } }],
+      ]);
+    });
+
+    it('does not touch the current chapter when the mark is put back', async () => {
+      render(
+        <ReadToggle
+          articleId="art-1"
+          readAt="2026-08-01T10:00:00.000Z"
+          library={LIBRARY}
+          dictionary={dictionary}
+          stay
+          handOver={{ packId: 'demo', book: 'a-book', articleId: 'art-2' }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button'));
+
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(clientApi).toHaveBeenCalledTimes(1);
+    });
+
+    it('names its chapter to a screen reader', () => {
+      render(<ReadToggle articleId="art-1" readAt={null} library={LIBRARY} dictionary={dictionary} stay subject="Chapter one" />);
+      expect(screen.getByRole('button', { name: `${dictionary.reading.markRead}: Chapter one` })).toBeTruthy();
+    });
+  });
 });
