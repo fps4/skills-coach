@@ -18,7 +18,7 @@
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ArrowRight, Check, Eraser, Undo2, X } from 'lucide-react';
+import { ArrowRight, Check, Eraser, Flag, Undo2, X } from 'lucide-react';
 
 import { Pill, PageShell } from '@/components/atoms';
 import { Button } from '@/components/ui/button';
@@ -32,7 +32,9 @@ import {
   emptyState,
   givenFor,
   keyAction,
-  leftAfterThis,
+  reasonReady,
+  roundCounts,
+  DISPUTE_REASON_MAX,
   optionVerdict,
   splitAtGap,
   verdictLine,
@@ -41,7 +43,7 @@ import {
 } from '@/lib/fix-drills';
 import { cn } from '@/lib/utils';
 import type { Dictionary } from '@/i18n/dictionaries';
-import type { CategoryStanding, FixAttemptResult, FixForm, Pack, TodaysDrill, TodaysDrillsReading } from '@/lib/types';
+import type { FineCategoryReading, FixAttemptResult, FixForm, Pack, TodaysDrill, TodaysDrillsReading } from '@/lib/types';
 
 interface Props {
   /** Only this skill's drills. Every skill's without it. */
@@ -74,6 +76,7 @@ export function FixDrills({ packId, dictionary }: Props) {
   const [languages, setLanguages] = useState<Record<string, string>>({});
   const [needingWork, setNeedingWork] = useState(0);
   const [answeredNow, setAnsweredNow] = useState(0);
+  const [withdrawn, setWithdrawn] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
@@ -116,7 +119,7 @@ export function FixDrills({ packId, dictionary }: Props) {
       // Only an empty page needs to know whether drills are coming.
       if (next.items.length === 0) {
         try {
-          const { categories } = await clientApi<{ categories: CategoryStanding[] }>(
+          const { categories } = await clientApi<{ categories: FineCategoryReading[] }>(
             `/v1/error-log/categories${query({ packId })}`,
           );
           setNeedingWork(categories.filter((entry) => entry.status === 'open' || entry.status === 'practising').length);
@@ -127,6 +130,7 @@ export function FixDrills({ packId, dictionary }: Props) {
       }
 
       setReading(next);
+      setWithdrawn(new Set());
       setIndex(0);
     } catch (cause) {
       fail(cause);
@@ -179,12 +183,18 @@ export function FixDrills({ packId, dictionary }: Props) {
               // A new drill is a new card: its own answer, its own verdict.
               key={current.drillItemId}
               drill={current}
-              index={index}
-              total={items.length}
-              due={reading.due}
+              {...roundCounts({
+                listed: items.length,
+                index,
+                withdrawn: withdrawn.size,
+                shownWithdrawn: withdrawn.has(current.drillItemId),
+              })}
+              more={Math.max(0, reading.due - items.length)}
               contentLanguage={languages[current.category.packId]}
               dictionary={dictionary}
               onAnswered={() => setAnsweredNow((value) => value + 1)}
+              // Out of the round at once: the count follows, and the page moves on when the learner does.
+              onWithdrawn={() => setWithdrawn((previous) => new Set(previous).add(current.drillItemId))}
               onNext={advance}
               onFail={fail}
             />
@@ -219,17 +229,32 @@ export function FixDrills({ packId, dictionary }: Props) {
 
 interface CardProps {
   drill: TodaysDrill;
-  index: number;
+  position: number;
   total: number;
-  due: number;
+  left: number;
+  /** How many more were due than the page offers. */
+  more: number;
   contentLanguage?: string;
   dictionary: Dictionary;
   onAnswered: () => void;
+  onWithdrawn: () => void;
   onNext: () => void;
   onFail: (cause: unknown) => void;
 }
 
-function DrillCard({ drill, index, total, due, contentLanguage, dictionary, onAnswered, onNext, onFail }: CardProps) {
+function DrillCard({
+  drill,
+  position,
+  total,
+  left,
+  more,
+  contentLanguage,
+  dictionary,
+  onAnswered,
+  onWithdrawn,
+  onNext,
+  onFail,
+}: CardProps) {
   const t = dictionary.fixDrills;
   const { prompt } = drill;
   const form = prompt.form;
@@ -242,6 +267,15 @@ function DrillCard({ drill, index, total, due, contentLanguage, dictionary, onAn
   const [built, setBuilt] = useState<Chunk[]>([]);
   const [result, setResult] = useState<FixAttemptResult | null>(null);
   const [sending, setSending] = useState(false);
+  // Marking the key wrong: the form, what is typed in it (kept when a call fails), and where it stands.
+  const [disputing, setDisputing] = useState(false);
+  const [reason, setReason] = useState('');
+  const [disputeSending, setDisputeSending] = useState(false);
+  const [disputeFailed, setDisputeFailed] = useState(false);
+  const [withdrawnHere, setWithdrawnHere] = useState(false);
+  const reasonRef = useRef<HTMLInputElement>(null);
+  const disputeButtonRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -270,6 +304,54 @@ function DrillCard({ drill, index, total, due, contentLanguage, dictionary, onAn
       setSending(false);
     }
   };
+
+  const openDispute = (): void => {
+    if (!result || withdrawnHere) return;
+    setDisputing(true);
+    setDisputeFailed(false);
+  };
+
+  const closeDispute = (): void => {
+    setDisputing(false);
+    setDisputeFailed(false);
+    // Back to the button that opened it, so the keyboard does not lose its place.
+    requestAnimationFrame(() => disputeButtonRef.current?.focus());
+  };
+
+  const dispute = async (): Promise<void> => {
+    if (!result || disputeSending || !reasonReady(reason)) return;
+    setDisputeSending(true);
+    setDisputeFailed(false);
+    try {
+      await clientApi(`/v1/drills/${drill.drillItemId}/dispute`, { method: 'POST', body: { reason: reason.trim() } });
+      setWithdrawnHere(true);
+      setDisputing(false);
+      onWithdrawn();
+      // The outcome is announced in the live region; focus goes to the way on.
+      requestAnimationFrame(() => nextRef.current?.focus());
+    } catch (cause) {
+      // Nothing typed is lost: the form stays open with its reason, and says so.
+      if (isSessionExpired(cause)) onFail(cause);
+      setDisputeFailed(true);
+    } finally {
+      setDisputeSending(false);
+    }
+  };
+
+  const onReasonKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeDispute();
+      return;
+    }
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    void dispute();
+  };
+
+  useEffect(() => {
+    if (disputing) reasonRef.current?.focus();
+  }, [disputing]);
 
   const take = (chunk: Chunk): void => {
     if (result) return;
@@ -302,6 +384,7 @@ function DrillCard({ drill, index, total, due, contentLanguage, dictionary, onAn
     canCheck: ready,
     choices: form === 'order' ? bank.length : options.length,
     built: built.length,
+    canDispute: result !== null && !withdrawnHere && !disputing,
   };
 
   const perform = (action: FixAction): void => {
@@ -310,6 +393,8 @@ function DrillCard({ drill, index, total, due, contentLanguage, dictionary, onAn
         return void check();
       case 'next':
         return onNext();
+      case 'dispute':
+        return openDispute();
       case 'undo':
         return undo();
       case 'clear':
@@ -352,19 +437,18 @@ function DrillCard({ drill, index, total, due, contentLanguage, dictionary, onAn
 
   const gap = form === 'gap' ? splitAtGap(prompt.prompt) : null;
   const line = result ? verdictLine(result) : null;
-  const left = leftAfterThis(total, index);
 
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          <span className="tabular-nums">{t.position.replace('{n}', String(index + 1)).replace('{total}', String(total))}</span>
+          <span className="tabular-nums">{t.position.replace('{n}', String(position)).replace('{total}', String(total))}</span>
           {' · '}
           <span className="tabular-nums">{left === 0 ? t.lastOne : t.left.replace('{n}', String(left))}</span>
-          {due > total ? (
+          {more > 0 ? (
             <>
               {' · '}
-              <span className="tabular-nums">{t.moreDue.replace('{n}', String(due - total))}</span>
+              <span className="tabular-nums">{t.moreDue.replace('{n}', String(more))}</span>
             </>
           ) : null}
         </p>
@@ -607,17 +691,59 @@ function DrillCard({ drill, index, total, due, contentLanguage, dictionary, onAn
                 </p>
               </div>
             ) : null}
+
+            {withdrawnHere ? <p className="text-sm font-medium">{t.withdrawn}</p> : null}
           </>
         ) : null}
       </div>
 
+      {result && disputing ? (
+        <div className="mt-4 space-y-2 rounded-md border border-border p-3">
+          <label htmlFor={`${ids}-reason`} className="text-sm font-medium">
+            {t.disputeLabel}
+          </label>
+          <Input
+            id={`${ids}-reason`}
+            ref={reasonRef}
+            value={reason}
+            maxLength={DISPUTE_REASON_MAX}
+            autoComplete="off"
+            onChange={(event) => setReason(event.target.value)}
+            onKeyDown={onReasonKeyDown}
+            aria-describedby={`${ids}-reason-hint${disputeFailed ? ` ${ids}-reason-error` : ''}`}
+            aria-invalid={disputeFailed || undefined}
+          />
+          <p id={`${ids}-reason-hint`} className="text-xs text-muted-foreground">
+            {t.disputeHint}
+          </p>
+          {disputeFailed ? (
+            <p id={`${ids}-reason-error`} className="text-sm text-destructive" role="alert">
+              {t.disputeFailed}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => void dispute()} disabled={!reasonReady(reason) || disputeSending} aria-keyshortcuts="Enter">
+              {disputeSending ? t.disputeWorking : t.disputeSubmit}
+            </Button>
+            <Button variant="ghost" onClick={closeDispute} aria-keyshortcuts="Escape">
+              {t.disputeCancel}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {result ? (
         <div className="mt-4 flex flex-wrap gap-2">
-          {/* The dispute of a key (US-0013) goes beside this button. */}
-          <Button onClick={onNext} autoFocus aria-keyshortcuts="N Enter">
+          <Button ref={nextRef} onClick={onNext} autoFocus aria-keyshortcuts="N Enter">
             {t.next} <ArrowRight className="h-4 w-4" />
             <Kbd>{FIX_SHORTCUTS.next.badge}</Kbd>
           </Button>
+          {!withdrawnHere ? (
+            <Button ref={disputeButtonRef} variant="ghost" onClick={openDispute} aria-expanded={disputing} aria-keyshortcuts="D">
+              <Flag className="h-4 w-4" /> {t.dispute}
+              <Kbd>{FIX_SHORTCUTS.dispute.badge}</Kbd>
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </div>

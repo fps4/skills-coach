@@ -13,15 +13,18 @@
  * Everything here is advisory: a sequencing signal, never a grade.
  */
 
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { BarChart3, FileText, ListChecks, Newspaper, Puzzle, Sparkles } from 'lucide-react';
 
 import { Meter, PageShell, Pill, Stat } from '@/components/atoms';
+import { FineCategoryRows } from '@/components/fine-category-rows';
 import { WeekUsageCard } from '@/components/week-usage';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/lib/api';
+import { fineByFamily } from '@/lib/fine-progress';
 import { guideList, type GuideMeta } from '@/lib/guides';
 import { formatDate, statusLabel, statusTone } from '@/lib/text';
 import { topicHref, topicTitle, type TopicSummary } from '@/lib/topics';
@@ -141,6 +144,10 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
   const recurring = entry.errorLog.entries.filter((row) => row.status === 'recurring').length;
   const tracksErrors = entry.pack.errorCategories.length > 0;
   const hasDecks = entry.decks.terms.total + entry.decks.wordOrder.total + entry.decks.quiz.total > 0;
+  const fineOf = fineByFamily(entry.errorLog.fine);
+  // A family whose own entry is missing still shows its fine categories, so none is left unread.
+  const loggedFamilies = new Set(entry.errorLog.entries.map((row) => row.category));
+  const unlistedFamilies = [...fineOf.keys()].filter((familyId) => !loggedFamilies.has(familyId));
   const guides = entry.decks.topics.some((topic) => topic.guides?.length) ? guideList(packId) : [];
 
   return (
@@ -302,26 +309,49 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                       {entry.errorLog.entries.map((row) => {
                         const example = row.examples.at(-1);
                         return (
-                          <tr key={row.category} className="border-b border-border/60 align-top last:border-0">
-                            {/* The category id is pack-authored content — rendered as written. */}
-                            <td className="py-2 pr-4 font-medium">{row.category}</td>
-                            <td className="py-2 pr-4 text-muted-foreground" lang={entry.pack.contentLanguage}>
-                              {example ? (
-                                <>
-                                  <span className="line-through decoration-destructive/60">{example.wrong}</span>
-                                  {' → '}
-                                  <span className="text-success">{example.right}</span>
-                                </>
-                              ) : null}
-                            </td>
-                            <td className="py-2 pr-4 text-right tabular-nums">{row.count}</td>
-                            <td className="py-2 pr-4 text-muted-foreground">{formatDate(row.lastSeen)}</td>
-                            <td className="py-2">
-                              <Pill tone={statusTone(row.status)}>{statusLabel(row.status, dictionary)}</Pill>
-                            </td>
-                          </tr>
+                          <Fragment key={row.category}>
+                            <tr className="border-b border-border/60 align-top last:border-0">
+                              {/* The category id is pack-authored content — rendered as written. */}
+                              <td className="py-2 pr-4 font-medium">{row.category}</td>
+                              <td className="py-2 pr-4 text-muted-foreground" lang={entry.pack.contentLanguage}>
+                                {example ? (
+                                  <>
+                                    <span className="line-through decoration-destructive/60">{example.wrong}</span>
+                                    {' → '}
+                                    <span className="text-success">{example.right}</span>
+                                  </>
+                                ) : null}
+                              </td>
+                              <td className="py-2 pr-4 text-right tabular-nums">{row.count}</td>
+                              <td className="py-2 pr-4 text-muted-foreground">{formatDate(row.lastSeen)}</td>
+                              <td className="py-2">
+                                <Pill tone={statusTone(row.status)}>{statusLabel(row.status, dictionary)}</Pill>
+                              </td>
+                            </tr>
+                            <FineCategoryRows
+                              pack={entry.pack}
+                              familyId={row.category}
+                              readings={fineOf.get(row.category) ?? []}
+                              dictionary={dictionary}
+                            />
+                          </Fragment>
                         );
                       })}
+                      {unlistedFamilies.map((familyId) => (
+                        <Fragment key={familyId}>
+                          <tr className="border-b border-border/60 align-top">
+                            <td className="py-2 pr-4 font-medium" colSpan={5}>
+                              {entry.pack.errorCategories.find((family) => family.id === familyId)?.label ?? familyId}
+                            </td>
+                          </tr>
+                          <FineCategoryRows
+                            pack={entry.pack}
+                            familyId={familyId}
+                            readings={fineOf.get(familyId) ?? []}
+                            dictionary={dictionary}
+                          />
+                        </Fragment>
+                      ))}
                     </tbody>
                   </table>
                 </div>

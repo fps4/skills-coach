@@ -38,6 +38,9 @@ api/src/
                        ones a skill declares in its manifest (ADR-0031, ADR-0032)
     word-order.ts      order checking, alternative orders, per-chunk marks
     mcq.ts             answer keys: set-equality grading, deterministic option shuffle
+    drill-request.ts   when a correction asks for drills (fewer than six unanswered wait) and what the six posted
+                       for a request must be: `fix` drills for its category, each fitting its form, none a repeat
+                       (ADR-0036 §5)
     fix-drill.ts       a drill for one fine category in four forms (gap, choose, order, rewrite): the rules
                        its key must satisfy, and how an answer is checked against it (ADR-0036 §4)
     reading.ts         which language variant a learner is shown, and the library's three filters
@@ -50,7 +53,10 @@ api/src/
                        overridden or self-graded — and what the learner is told
     error-log.ts       counter and status-transition rules
     fine-category-state.ts  where one fine category stands — Open, Practising, Resting, Closed — and the
-                       transitions on a drill answered and a piece corrected (ADR-0036 §6, §9)
+                       transitions on a drill answered and a piece corrected, and the state worked out again from the answers
+                       that count once a drill's key is disputed (ADR-0036 §6, §8, §9)
+    drill-dispute.ts   a learner disputes a drill's key: the line of why it carries, and the share of a skill's
+                       drills disputed out of those answered (ADR-0036 §8)
     todays-drills.ts   which drills a learner is given today: Open and Practising categories only, the category
                        most recently wrong first, at most twenty, one, three, seven days after a right answer (ADR-0036 §7)
     progression.ts     next lesson, block completion, answer references
@@ -75,10 +81,16 @@ api/src/
                        untouched by a republish (ADR-0012)
     fine-categories.ts a fine category's state, stored per learner and moved by `drills.ts` and
                        `corrections.ts` through the rules above; read for the learner (ADR-0036 §6)
+    drill-disputes.ts  disputed drills: which of a learner's are withdrawn, and the coach's list of a skill's with
+                       the disputed share — the drill and the reason, never the learner. Filed by `drills.ts`,
+                       which has the category's state worked out again without the withdrawn answers (ADR-0036 §8)
     todays-drills.ts   a learner's drills for today, derived on read from their category states and attempts
                        (ADR-0036 §7)
     error-log.ts       the ONE place counters are written — a coach's correction and a
                        wrong answer against a key both go through it (ADR-0014)
+    drill-requests.ts  requests for drills: queued from a correction by `corrections.ts`, the queue the worker or a
+                       coach reads (the work, never the learner), and the six drills posted for one, filed in the
+                       learner's own drill block (ADR-0036 §5)
     written-answers.ts the written-answer queue: a learner's answers to an article's questions, what the
                        worker or a coach is handed (the work, never the learner), and their correction
                        through `postCorrection` (ADR-0035 §1)
@@ -134,12 +146,20 @@ worker/src/
                  clips and files an undeclared category under its family's `.other` — pure (ADR-0035 §1, §8)
   corrector.ts   a model call: an answer's article, questions, answers, categories and profile in, mistakes
                  out, with the tokens it used and what they cost
+  drills.ts      what a request for drills asks of the model and what may be posted: the prompt (the mistake
+                 and the category's rule in delimited blocks, the first drill from the mistake's sentence), the
+                 answer's shape, `toDrill`, and the four forms' rules copied from the api's `fix-drill.ts` and
+                 pinned to its cases by `tests/drills.test.ts` — pure (ADR-0036 §4, §5)
+  drill-writer.ts  a model call: a request in, six drills out; a drill that breaks its form is asked for once more
+                 with the rule it broke, and the cost of both calls is posted (ADR-0036 §5, ADR-0035 §7)
   prices.ts      the price table (`WORKER_PRICES` over documented defaults) and the cost of a call (ADR-0035 §7)
   coach-api.ts   `/coach/v1` with a client-credentials token — its only way in (ADR-0001)
   config.ts      the client it signs in as: `WORKER_CLIENT_*`, the old `COACH_CLIENT_*` read for one release;
-                 each task's model: `WORKER_MODEL` for words, `WORKER_MODEL_CORRECT` for corrections (ADR-0035 §6)
-  worker.ts      one pass per queue (words, written answers), oldest first, each with its own growing wait
-                 for an item that fails; a 409 on a correction is let go
+                 each task's model: `WORKER_MODEL` for words, `WORKER_MODEL_CORRECT` for corrections, `WORKER_MODEL_DRILLS`
+                 for drills (ADR-0035 §6)
+  worker.ts      one pass per queue (words, written answers, requests for drills), oldest first, each with its
+                 own growing wait for an item that fails; a 409 or 404 is let go; a 400 on drills asks the
+                 model once more with the api's message
   index.ts       the loop; without ANTHROPIC_API_KEY it idles and says so rather than crash-looping
 ```
 

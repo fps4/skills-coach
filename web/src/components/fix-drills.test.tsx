@@ -104,7 +104,12 @@ function verdict(drillItemId: string, extra: Partial<FixAttemptResult>): FixAtte
 function respond(
   items: TodaysDrill[],
   attempt: (id: string, body: { given: string | string[] }) => FixAttemptResult,
-  extra: { due?: number; categories?: { status: string }[]; after?: TodaysDrill[] } = {},
+  extra: {
+    due?: number;
+    categories?: { status: string }[];
+    after?: TodaysDrill[];
+    dispute?: (id: string, body: { reason: string }) => unknown;
+  } = {},
 ) {
   let reads = 0;
   clientApi.mockImplementation(async (path: string, init?: { body?: { given: string | string[] } }) => {
@@ -114,6 +119,12 @@ function respond(
     }
     if (path.startsWith('/v1/packs/')) return { pack: { packId: 'demo', contentLanguage: 'nl' } };
     if (path.startsWith('/v1/error-log/categories')) return { categories: extra.categories ?? [] };
+    if (path.endsWith('/dispute')) {
+      const id = path.split('/')[3] as string;
+      return extra.dispute
+        ? extra.dispute(id, init!.body as unknown as { reason: string })
+        : { drillItemId: id, withdrawn: true };
+    }
     if (path.endsWith('/attempts')) {
       const id = path.split('/')[3] as string;
       return attempt(id, init!.body!);
@@ -315,14 +326,152 @@ describe('Today’s drills', () => {
       expect(screen.getByText(t.lastOne)).toBeTruthy();
     });
 
-    it('leaves a dispute of the key to its own story: nothing on the page offers one', async () => {
+    it('offers no "accept anyway": the key was fixed when the drill was written', async () => {
       respond([GAP], (id) => verdict(id, {}));
       mount();
       const input = await screen.findByLabelText(t.gapLabel);
       fireEvent.change(input, { target: { value: 'zijn' } });
       fireEvent.keyDown(input, { key: 'Enter' });
       await screen.findByText(t.wrong);
-      expect(screen.queryByRole('button', { name: /accept anyway|mark|withdraw/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /accept anyway/i })).toBeNull();
+    });
+  });
+
+  describe('marking the key wrong', () => {
+    const disputes = () => clientApi.mock.calls.filter(([path]) => String(path).endsWith('/dispute'));
+
+    /** Answers the first drill, wrongly, and lands on its verdict. */
+    async function toVerdict(items: TodaysDrill[], extra: Parameters<typeof respond>[2] = {}) {
+      respond(items, (id) => verdict(id, { correct: false }), extra);
+      mount();
+      const input = await screen.findByLabelText(t.gapLabel);
+      fireEvent.change(input, { target: { value: 'zijn' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await screen.findByText(t.wrong);
+    }
+
+    it('is offered only after a verdict, beside Next', async () => {
+      respond([GAP], (id) => verdict(id, {}));
+      mount();
+      await screen.findByLabelText(t.gapLabel);
+      expect(screen.queryByRole('button', { name: new RegExp(t.dispute) })).toBeNull();
+      key('d');
+      expect(screen.queryByLabelText(t.disputeLabel)).toBeNull();
+    });
+
+    it('opens a labelled reason field on the button or on D, with the cursor in it', async () => {
+      await toVerdict([GAP]);
+      key('d');
+      const reason = await screen.findByLabelText(t.disputeLabel);
+      expect(document.activeElement).toBe(reason);
+      expect(screen.getByRole('button', { name: new RegExp(t.dispute) }).getAttribute('aria-expanded')).toBe('true');
+      expect(reason.getAttribute('aria-describedby')).toBeTruthy();
+    });
+
+    it('sends the reason on Enter, and says the drill is withdrawn and will not be counted', async () => {
+      await toVerdict([GAP]);
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(t.dispute) }));
+      const reason = await screen.findByLabelText(t.disputeLabel);
+      fireEvent.change(reason, { target: { value: '  zijn is also fine here ' } });
+      fireEvent.keyDown(reason, { key: 'Enter' });
+
+      await waitFor(() => expect(screen.getByRole('status').textContent).toContain(t.withdrawn));
+      expect(disputes()[0]).toEqual([
+        '/v1/drills/demo.d1/dispute',
+        { method: 'POST', body: { reason: 'zijn is also fine here' } },
+      ]);
+      // Done: no form, no second dispute, and the way on has the cursor.
+      expect(screen.queryByLabelText(t.disputeLabel)).toBeNull();
+      expect(screen.queryByRole('button', { name: new RegExp(t.dispute) })).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: new RegExp(t.next) })));
+    });
+
+    it('does not send an empty reason', async () => {
+      await toVerdict([GAP]);
+      key('d');
+      const reason = await screen.findByLabelText(t.disputeLabel);
+      fireEvent.change(reason, { target: { value: '   ' } });
+      fireEvent.keyDown(reason, { key: 'Enter' });
+      expect((screen.getByRole('button', { name: t.disputeSubmit }) as HTMLButtonElement).disabled).toBe(true);
+      expect(disputes()).toHaveLength(0);
+    });
+
+    it('closes on Escape and gives the focus back to its button, sending nothing', async () => {
+      await toVerdict([GAP]);
+      key('d');
+      const reason = await screen.findByLabelText(t.disputeLabel);
+      fireEvent.change(reason, { target: { value: 'because' } });
+      fireEvent.keyDown(reason, { key: 'Escape' });
+      expect(screen.queryByLabelText(t.disputeLabel)).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: new RegExp(t.dispute) })));
+      expect(disputes()).toHaveLength(0);
+    });
+
+    it('says when the call fails and keeps what was typed, so it can be sent again', async () => {
+      let tries = 0;
+      await toVerdict([GAP], {
+        dispute: (id) => {
+          tries += 1;
+          if (tries === 1) throw { status: 500 };
+          return { drillItemId: id, withdrawn: true };
+        },
+      });
+      key('d');
+      const reason = (await screen.findByLabelText(t.disputeLabel)) as HTMLInputElement;
+      fireEvent.change(reason, { target: { value: 'the key is wrong' } });
+      fireEvent.keyDown(reason, { key: 'Enter' });
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(t.disputeFailed);
+      expect((screen.getByLabelText(t.disputeLabel) as HTMLInputElement).value).toBe('the key is wrong');
+      expect(screen.getByRole('status').textContent).not.toContain(t.withdrawn);
+
+      fireEvent.keyDown(screen.getByLabelText(t.disputeLabel), { key: 'Enter' });
+      await waitFor(() => expect(screen.getByRole('status').textContent).toContain(t.withdrawn));
+      expect(disputes()).toHaveLength(2);
+    });
+
+    it('takes the drill out of the round at once: the total falls, and the next is where the learner goes', async () => {
+      await toVerdict([GAP, CHOOSE, ORDER]);
+      expect(screen.getByText('Drill 1 of 3')).toBeTruthy();
+      key('d');
+      const reason = await screen.findByLabelText(t.disputeLabel);
+      fireEvent.change(reason, { target: { value: 'wrong key' } });
+      fireEvent.keyDown(reason, { key: 'Enter' });
+      await waitFor(() => expect(screen.getByRole('status').textContent).toContain(t.withdrawn));
+      expect(screen.getByText('Drill 1 of 2')).toBeTruthy();
+      expect(screen.getByText('2 left after this one')).toBeTruthy();
+
+      key('n');
+      // The second is now the first of two, and the page asked for no other read to know it.
+      await screen.findByText('Drill 1 of 2');
+      expect(screen.getByRole('group', { name: new RegExp(t.chooseLegend) })).toBeTruthy();
+      expect(clientApi.mock.calls.filter(([path]) => String(path).startsWith('/v1/drills/today'))).toHaveLength(1);
+    });
+
+    it('asks again after the last one, and the withdrawn drill is no longer in what comes back', async () => {
+      await toVerdict([GAP], { after: [] });
+      key('d');
+      const reason = await screen.findByLabelText(t.disputeLabel);
+      fireEvent.change(reason, { target: { value: 'wrong key' } });
+      fireEvent.keyDown(reason, { key: 'Enter' });
+      await waitFor(() => expect(screen.getByRole('status').textContent).toContain(t.withdrawn));
+      key('n');
+      await screen.findByText(t.finishedTitle);
+    });
+
+    it('asks the learner to sign in again when the session has gone, and keeps the reason', async () => {
+      await toVerdict([GAP], {
+        dispute: () => {
+          throw { status: 401 };
+        },
+      });
+      key('d');
+      const reason = await screen.findByLabelText(t.disputeLabel);
+      fireEvent.change(reason, { target: { value: 'wrong key' } });
+      fireEvent.keyDown(reason, { key: 'Enter' });
+      await screen.findByText(dictionary.common.sessionExpired);
+      expect((screen.getByLabelText(t.disputeLabel) as HTMLInputElement).value).toBe('wrong key');
     });
   });
 

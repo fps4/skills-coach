@@ -43,8 +43,21 @@ An empty answer is not sent: Check stays off until there is text, an option or a
 - **No drills waiting**: it says so and whether drills are on their way: *on their way* while any of
   the learner's categories is Open or Practising (read from `GET /error-log/categories`), and *none
   coming* when none needs work.
-- **No override here.** A drill's key is fixed when it is written; there is no "accept anyway". Disputing a
-  key is a story of its own and sits beside *Next drill*.
+- **No override here.** A drill's key is fixed when it is written; there is no "accept anyway". What
+  the learner can do is say the key is wrong (below).
+
+## Marking a key wrong
+
+After a verdict, *The key is wrong* sits beside *Next drill*. It opens one labelled line, *Why is the key
+wrong?* (1 to 300 characters; Check stays off while it is empty), and *Withdraw this drill* sends it to
+`POST /drills/:drillItemId/dispute` ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §8).
+
+- **It is withdrawn at once.** The page says *Withdrawn. This drill will not be counted…* in the live
+  region, the round's total drops by one, and *Next drill* (which takes the focus) goes on to the next. A
+  drill the api no longer offers is not in the next read.
+- **A failed call says so** in an alert on the field, and keeps what was typed, so it can be sent again.
+  A session that ended is the sign-in prompt of the page, with the reason kept.
+- It is a record for the coach, not a score of anyone.
 
 ## Keyboard and assistive technology
 
@@ -57,6 +70,8 @@ Every action works by keyboard alone, and every action has a key, shown on its b
 | `Backspace`, `U` | sends the last word of the sentence back | `order` |
 | `C` | clears the sentence | `order` |
 | `N`, `Enter` | next drill | after a verdict |
+| `D` | opens the form that marks the key wrong | after a verdict, until it is withdrawn |
+| `Enter`, `Escape` | sends the reason, closes the form | in the reason field |
 
 The words are buttons too, so `Tab` and `Enter` or `Space` build a sentence without the digits; a word
 in the sentence is a button that sends it back. A key is ignored while a text field is being typed in,

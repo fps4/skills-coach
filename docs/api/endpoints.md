@@ -67,7 +67,8 @@ reach another's work.
 | GET | `/submissions/:id` | `submission:write` | The session log. `403` for another learner's |
 | GET | `/drills` | `drill:practice` | Due items as **prompts**. Requires `blockId` or `packId`. `?mode=learn` adds each card's back and records nothing. `?topic=` narrows a deck to one topic |
 | GET | `/drills/today` | `drill:practice` | Today's drills: the waiting drills of your Open and Practising fine categories as prompts, most recently wrong first, at most twenty. `?packId`. See below |
-| POST | `/drills/:drillItemId/attempts` | `drill:practice` | Grade an attempt — typed, or `{ self: got\|missed }` on a self-graded skill |
+| POST | `/drills/:drillItemId/attempts` | `drill:practice` | Grade an attempt — typed, or `{ self: got\|missed }` on a self-graded skill. A drill whose key was disputed is withdrawn: `409` |
+| POST | `/drills/:drillItemId/dispute` | `drill:practice` | `{ reason }` — mark the key of one of your drills as wrong. The drill is withdrawn and its answers are left out of its category's state → `201`; again, `200`. See below |
 | POST | `/drills/:drillItemId/reveal` | `drill:practice` | `{ stage }` — the back of a card on a self-graded skill. Records nothing |
 | POST | `/drills/reset` | `drill:practice` | Clear progress for a scope. Refuses an unscoped reset |
 | POST | `/quiz/sessions` | `drill:practice` | Start a sitting → `201` |
@@ -90,7 +91,7 @@ reach another's work.
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
 | GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits, and `waitsForWeeklyLimit` → `{ handIns: [{ submission, correction, waitsForWeeklyLimit }] }`. `404` for another learner's article |
-| GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic; `decks.fix` counts your drills that fix a mistake |
+| GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic; `errorLog.fine` is the pack's fine categories as `GET /error-log/categories` lists them, under the families in `errorLog.entries`; `decks.fix` counts your drills that fix a mistake |
 | GET | `/error-log/categories` | `progress:read` | Where each of your fine categories stands: Open, Practising, Resting or Closed. `?packId`. See below |
 | GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment |
 | POST | `/archive/import` | `progress:restore` | Put an archive back. `?dryRun=true` reports and writes nothing |
@@ -224,6 +225,24 @@ cleared is a `400`, and a typed skill's card is a `400` — it is revealed by an
 `otherValidOrder: true` with `correct: false` means the learner built the *other* correct order —
 good material, wrong round. Requesting stage 2 before stage 1 is cleared is a `400`.
 
+### `POST /drills/:drillItemId/dispute`
+
+`{ "reason": "…" }` — one line (1 to 300 characters, trimmed), and nothing else in the body.
+
+A learner marks the key of a drill that fixes a mistake as wrong ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §8).
+The drill is **withdrawn in the same write**: it is no longer in `GET /drills/today` or in `GET /drills`, and an
+attempt at it is a `409`. Its answers are **left out of its category's state**, which is worked out again from the
+answers that remain, since the correction that last named the category, each by the rule it was given by: a wrong
+answer left out lets the run it broke carry on; a right one left out takes itself from the run and its day from the
+days; with none left the category is Open again. A Resting category moves back only if the answers that remain no
+longer rest it, and a Closed one stays. A drill disputed is also not one of the six waiting, so the next correction of
+its category asks for new drills in its place.
+
+`201 { drillItemId, withdrawn: true, reason, at }`. Disputing a drill again is the same dispute: `200`, the same body,
+and the first reason stands; two at once file one. Someone else's drill, or one that is not there, is a `404`. A drill
+that does not fix a mistake (a card, a question) has no generated key to dispute: `400`, as is a missing, blank or
+over-long reason. Nothing is scored: the dispute is a record for the coach and the share below.
+
 ### `GET /drills/today`
 
 `?packId`
@@ -260,6 +279,8 @@ work come first (Open, Practising), then Resting and Closed, then by pack, famil
   "run": 3, "daysRight": 2,        // right drill answers in a row, and the days they fall on
   "cleanPieces": 0,                // long clean pieces since it began resting
   "since": "2026-03-02T10:00:00.000Z",
+  "implied": false,                // true on a family's `.other`
+  "count": 4, "lastSeen": "2026-03-09T10:00:00.000Z",   // times named, and when last (0 and null if never logged)
   "closing": { "run": 5, "days": 3, "cleanPieces": 2, "minWords": 80 }   // the skill's numbers
 }] }
 ```
@@ -553,6 +574,9 @@ pack's `contentLanguage`, else the first value.
 | GET | `/learners` | `submission:read-all` | Learner ids and display names. No email |
 | GET | `/written-answers` | `queue:work` | Written answers to articles' questions, oldest first. `?status=pending\|corrected`, `?limit`. No learner. See below |
 | POST | `/written-answers/:answerId/correction` | `queue:work` | Post a correction → `201`; a second is `409` and the first stands. See below |
+| GET | `/packs/:packId/disputed-drills` | `submission:read-all` | The drills learners disputed in a skill, newest first, and the share disputed out of those answered. `?limit`. No learner. See below |
+| GET | `/drill-requests` | `queue:work` | Requests for drills a correction queued, oldest first. `?status=requested\|answered`, `?limit`. No learner. See below |
+| POST | `/drill-requests/:requestId/drills` | `queue:work` | Answer a request with six drills → `201`; a second answer is `409`. May carry `usage`. See below |
 | GET | `/term-requests` | `queue:work` or `term:suggest` | Words waiting to be filled in, oldest first. `?status=requested\|suggested`, `?limit`. No learner |
 | PUT | `/term-requests/:requestId/suggestion` | `term:suggest` | Propose the card for one word. May carry `usage` — see below |
 
@@ -571,7 +595,7 @@ The cost is at list price, worked out by the one who made the calls — the runt
 stored as evidence against the learner the item belongs to and the ISO week it was posted in, only once the
 post itself succeeded (a `409` files nothing), and is never stored on the suggestion or the correction the
 learner reads. What goes back to the worker is unchanged: no learner, no figure. A learner past
-`WEEKLY_MODEL_LIMIT_USD` has their items left out of `GET /term-requests` and `GET /written-answers`.
+`WEEKLY_MODEL_LIMIT_USD` has their items left out of `GET /term-requests`, `GET /written-answers` and `GET /drill-requests`.
 
 ### `GET /coach/v1/written-answers` and `POST /coach/v1/written-answers/:answerId/correction`
 
@@ -597,6 +621,67 @@ counts on itself and its family; a family id with fine categories is filed under
 `GET /packs/:packId/unfiled` then shows), and the occurrences are counted on the error log as a lesson's are. An article's answer has no block, so it is
 counted in the block the learner is on when it is corrected (the first when they have none started).
 `404` for an id that is not a written answer.
+
+### `GET /coach/v1/drill-requests` and `POST /coach/v1/drill-requests/:requestId/drills`
+
+For the worker and for a coach ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §5). The runtime queues a
+request when a correction names a fine category — a lesson's or a written answer's, by a coach or by the worker —
+for that learner and category, unless six unanswered drills of it already wait (a request still open counts as
+the six it will bring, so one correction after another asks once). Whoever corrects does not ask. Each item is the
+work and never the learner:
+
+```jsonc
+{ "drillRequests": [{
+  "requestId": "…",                                 // random and opaque; the path of the answer
+  "status": "requested", "requestedAt": "…", "contentLanguage": "nl",
+  "drills": 6,                                      // how many to post
+  "fineCategory": { "id": "word-order.verb-last", "familyId": "word-order", "name": "…", "rule": "…", "example": { "wrong": "…", "right": "…" }, "implied": false },
+  "mistake": { "original": "…", "corrected": "…" },  // the first drill is made from it
+  "profile": { "domain": "…" }                      // the learner's working world, or null
+}] }
+```
+
+No learner id, name or email is in an item, and nothing derived from one. A request whose skill no longer declares
+the category is left out. An implied `<family>.other` is a category like any other, with no `rule`.
+
+The post is `{ "drills": [six drills], "usage"? }`, each drill written as `POST /packs/:packId/blocks` takes a
+`fix` drill (`form`, `prompt`, `key`, `variants`, `options` or `parts`, `why`, `fineCategory`, `source`). Every drill is
+checked before any is stored: it must be a `fix` drill for the request's category, its key must fit its form
+(`400` naming the rule), and no two may share a form and prompt, since that is a drill's identity. A post that
+fails any check is refused whole with `400` naming the drill (`drills[2]: …`), and the request still waits. Fewer or more
+than six is a `400`. On success `201 { requestId, status: "answered", stored, at }` and nothing else: no learner, no
+drill id, no figure. The drills are filed in the learner's own drill block of the skill, a draft that is created
+on first use and is not listed among the skill's blocks; a drill the learner already has (same form and prompt) is left as it
+was, with its progress, and not counted in `stored`. `usage` is filed against the learner once the post
+succeeded. A request already answered is `409` and the first answer stands; two posts at once give one `201` and a `409`.
+`404` for an id that is not a request.
+
+### `GET /coach/v1/packs/:packId/disputed-drills`
+
+For a coach ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §8; the worker holds only the queues and is refused), `?limit` (default 50,
+at most 200). A learner who finds a drill's key wrong disputes it (`POST /api/v1/drills/:drillItemId/dispute`) and the
+drill is withdrawn; this is where a coach reads them, to see whether a key was wrong and what to write instead:
+
+```jsonc
+{
+  "packId": "…",
+  "disputed": 3, "answered": 40, "share": 0.075,    // share is null while nothing has been answered
+  "drills": [{
+    "disputeId": "…",                                // random and opaque: names the dispute, not the drill or the learner
+    "at": "…", "reason": "the learner's line of why",
+    "form": "gap", "prompt": "…", "options": ["…"], "parts": ["…"],   // options for choose, parts for order
+    "key": "…", "variants": ["…"], "why": "…",
+    "category": { "fineCategory": "word-order.verb-last", "familyId": "word-order", "name": "…" }
+  }]
+}
+```
+
+`share` is the drills disputed out of the drills answered in the skill: the number that reopens the decision when it
+passes one in ten. A drill disputed before it was answered counts among those answered, so the share cannot pass one,
+and a drill answered twice counts once. It is counted over every dispute, not only the page `limit` returns. The list is
+the disputes as they were filed: the drill is kept as it was, so it reads the same after a republish has swept it away.
+No learner id, name or email is in it, and nothing derived from one (a drill's own id carries a tag derived from its
+owner, so it is not here). `404` for a skill that does not exist.
 
 ### `POST /coach/v1/packs/:packId/blocks`
 
@@ -841,6 +926,9 @@ Streamable HTTP, JSON responses, no session. Mounted only when `MCP_RESOURCE_URL
 | `suggest_term` | `term:suggest` | `PUT /coach/v1/term-requests/:requestId/suggestion` |
 | `list_written_answers` | `queue:work` | `GET /coach/v1/written-answers` |
 | `post_written_answer_correction` | `queue:work` | `POST /coach/v1/written-answers/:answerId/correction` |
+| `list_drill_requests` | `queue:work` | `GET /coach/v1/drill-requests` |
+| `post_drills` | `queue:work` | `POST /coach/v1/drill-requests/:requestId/drills` |
+| `list_disputed_drills` | `submission:read-all` | `GET /coach/v1/packs/:packId/disputed-drills` |
 
 Two gates. The endpoint refuses a token holding no coach capability at all, and each tool then checks
 its own — `tools/list` shows only what the caller could actually run. There are no learner tools: a

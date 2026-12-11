@@ -10,6 +10,8 @@ import {
   givenFor,
   keyAction,
   leftAfterThis,
+  reasonReady,
+  roundCounts,
   optionVerdict,
   splitAtGap,
   verdictLine,
@@ -75,6 +77,15 @@ describe('keyAction', () => {
     expect(keyAction(press('Enter'), graded)).toEqual({ type: 'next' });
     expect(keyAction(press('1'), graded)).toBeNull();
     expect(keyAction(press('Backspace'), graded)).toBeNull();
+  });
+
+  it('opens the dispute on D after a verdict, once, and not before one or while it is open or done', () => {
+    const graded: FixKeyContext = { ...answering('gap'), phase: 'graded', canDispute: true };
+    expect(keyAction(press('d'), graded)).toEqual({ type: 'dispute' });
+    expect(keyAction(press('D'), graded)).toEqual({ type: 'dispute' });
+    expect(keyAction(press('d'), { ...graded, canDispute: false })).toBeNull();
+    expect(keyAction(press('d'), answering('gap'))).toBeNull();
+    expect(keyAction(press('d', { target: field('input') }), graded)).toBeNull();
   });
 
   it('leaves a text field alone — typing a "c" or a "1" is not a command', () => {
@@ -185,5 +196,28 @@ describe('emptyState', () => {
   it('says the learner is finished once they have worked the last one', () => {
     expect(emptyState({ answeredNow: 3, categoriesNeedingWork: 0 })).toBe('finished');
     expect(emptyState({ answeredNow: 1, categoriesNeedingWork: 2 })).toBe('finished');
+  });
+});
+
+describe('the reason for a wrong key', () => {
+  it('is ready once it has something in it besides spaces', () => {
+    expect(reasonReady('')).toBe(false);
+    expect(reasonReady('   ')).toBe(false);
+    expect(reasonReady(' The verb is fine. ')).toBe(true);
+  });
+});
+
+describe('roundCounts', () => {
+  it('leaves the numbers alone when nothing is withdrawn', () => {
+    expect(roundCounts({ listed: 5, index: 1, withdrawn: 0, shownWithdrawn: false })).toEqual({ position: 2, total: 5, left: 3 });
+  });
+
+  it('drops the total when the drill on screen is withdrawn, and keeps its place', () => {
+    expect(roundCounts({ listed: 5, index: 1, withdrawn: 1, shownWithdrawn: true })).toEqual({ position: 2, total: 4, left: 3 });
+  });
+
+  it('counts the drills after a withdrawn one from where they now stand', () => {
+    // The first was withdrawn; the second is shown: it is now the first of four.
+    expect(roundCounts({ listed: 5, index: 1, withdrawn: 1, shownWithdrawn: false })).toEqual({ position: 1, total: 4, left: 3 });
   });
 });

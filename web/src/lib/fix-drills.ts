@@ -12,6 +12,8 @@ import type { FixAttemptResult, FixForm } from './types';
 export type FixAction =
   | { type: 'check' }
   | { type: 'next' }
+  /** Open the form that marks the key wrong. */
+  | { type: 'dispute' }
   /** Take the nth word of the bank into the sentence, or pick the nth option (0-based). */
   | { type: 'pick'; index: number }
   /** Send the last word of the sentence back to the bank. */
@@ -30,6 +32,8 @@ export interface FixKeyContext {
   choices: number;
   /** Words already in the sentence (`order`). */
   built: number;
+  /** The key can still be marked wrong: a verdict is in, and the drill is not already withdrawn. */
+  canDispute?: boolean;
 }
 
 /**
@@ -39,6 +43,7 @@ export interface FixKeyContext {
 export const FIX_SHORTCUTS = {
   check: { keys: ['Enter'], badge: '↵' },
   next: { keys: ['n', 'Enter'], badge: 'N' },
+  dispute: { keys: ['d'], badge: 'D' },
   pick: { keys: ['1', '2', '3', '4', '5', '6', '7', '8', '9'], badge: '1–9' },
   undo: { keys: ['Backspace', 'u'], badge: '⌫' },
   clear: { keys: ['c'], badge: 'C' },
@@ -89,6 +94,7 @@ export function keyAction(event: KeyInput, context: FixKeyContext): FixAction | 
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
 
   if (context.phase === 'graded') {
+    if (key === 'd' && context.canDispute) return { type: 'dispute' };
     return key === 'n' || key === 'Enter' ? { type: 'next' } : null;
   }
   if (context.phase !== 'answering') return null;
@@ -190,4 +196,30 @@ export type EmptyState =
 export function emptyState(input: { answeredNow: number; categoriesNeedingWork: number }): EmptyState {
   if (input.answeredNow > 0) return 'finished';
   return input.categoriesNeedingWork > 0 ? 'on-their-way' : 'none-coming';
+}
+
+/** The reason a learner gives for a wrong key is one line of this many characters at most (`DISPUTE_REASON_MAX`). */
+export const DISPUTE_REASON_MAX = 300;
+
+/** A reason can be sent once it has something in it. The api trims it, and so does this. */
+export function reasonReady(reason: string): boolean {
+  return reason.trim() !== '';
+}
+
+/**
+ * Where the numbers on a drill stand when some have been withdrawn: a withdrawn drill leaves the round,
+ * so the total drops with it and the drills after it keep their count.
+ * `index` is the place of the drill shown in the list the api gave; `shownWithdrawn` is whether it is itself withdrawn.
+ */
+export function roundCounts(input: { listed: number; index: number; withdrawn: number; shownWithdrawn: boolean }): {
+  position: number;
+  total: number;
+  left: number;
+} {
+  const before = input.withdrawn - (input.shownWithdrawn ? 1 : 0);
+  return {
+    position: input.index + 1 - before,
+    total: input.listed - input.withdrawn,
+    left: leftAfterThis(input.listed, input.index),
+  };
 }

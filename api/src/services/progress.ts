@@ -13,6 +13,7 @@ import type { ReadingCounts } from '../domain/reading.js';
 import type { Block, ErrorLogEntry, PackManifest } from '../domain/types.js';
 import { getBlockFor, getPack, listBlocks } from './content.js';
 import { listErrorLog } from './corrections.js';
+import { listFineCategoryStates, type FineCategoryReading } from './fine-categories.js';
 import { deckSummary, topicSummaries } from './drills.js';
 import { getEnrollment, listEnrollments } from './learners.js';
 import { packBreakdown } from './quiz.js';
@@ -50,6 +51,11 @@ export interface PackProgress {
     redrill: string[];
     retire: string[];
     top: ErrorLogEntry[];
+    /**
+     * Each of the learner's fine categories in this skill and where it stands (ADR-0036 §6), beside
+     * the families above: a family's own entry is unchanged and still counts them all.
+     */
+    fine: FineCategoryReading[];
   };
 }
 
@@ -98,6 +104,7 @@ export async function packProgress(ctx: ServiceContext, learnerId: string, packI
       redrill: redrillCategories(entries),
       retire: retireCategories(entries),
       top: topRecurring(entries),
+      fine: await listFineCategoryStates(ctx, learnerId, packId),
     },
   };
 }

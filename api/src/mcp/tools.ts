@@ -18,6 +18,7 @@ import { z } from 'zod';
 import type { RequestAuth } from '../auth/plugin.js';
 import type { Capability } from '../auth/capabilities.js';
 import { invalid } from '../http/errors.js';
+import { postDrillsSchema } from '../domain/drill-request.js';
 import {
   articleSchema,
   learnerProfileSchema,
@@ -30,6 +31,8 @@ import {
 import * as brief from '../services/brief.js';
 import * as content from '../services/content.js';
 import * as corrections from '../services/corrections.js';
+import * as drillDisputes from '../services/drill-disputes.js';
+import * as drillRequests from '../services/drill-requests.js';
 import * as learners from '../services/learners.js';
 import * as reading from '../services/reading.js';
 import * as submissions from '../services/submissions.js';
@@ -353,6 +356,19 @@ export const TOOLS: ToolDef[] = [
   }),
 
   tool({
+    name: 'list_disputed_drills',
+    description:
+      'The drills a learner disputed in a pack, newest first: each with its form, prompt, key, variants and why, the ' +
+      'learner’s reason and its fine category — and never whose it was. Also the share of the pack’s drills disputed ' +
+      'out of those answered (`disputed`, `answered`, `share`): the test of whether generated keys can be trusted, ' +
+      'and the reason to reopen the decision when it passes one in ten. A disputed drill is already withdrawn.',
+    capability: 'submission:read-all',
+    input: z.object({ packId: z.string().min(1), limit: z.number().int().positive().max(200).default(50) }),
+    readOnly: true,
+    run: async (ctx, { packId, limit }) => ({ result: await drillDisputes.listDisputedDrills(ctx, packId, { limit }) }),
+  }),
+
+  tool({
     name: 'post_correction',
     description:
       'Correct a submission. Supply judgement, not counters: name the categories each mistake belongs to and the ' +
@@ -468,6 +484,44 @@ export const TOOLS: ToolDef[] = [
           resource: `written-answer/${answerId}`,
           meta: { categories: Object.keys(result.categoryTally) },
         },
+      };
+    },
+  }),
+
+  // --- drill requests (ADR-0036 §5) -------------------------------------------
+
+  tool({
+    name: 'list_drill_requests',
+    description:
+      'Requests for drills, oldest first: a fine category the runtime queued after a correction named it. Each ' +
+      'carries the category (name, rule, example), the mistake’s original and corrected sentence, the learner’s ' +
+      'domain profile and the skill’s content language — and nothing about who it is for. Answer each with ' +
+      '`post_drills`.',
+    capability: 'queue:work',
+    input: z.object({
+      status: z.enum(['requested', 'answered']).default('requested'),
+      limit: z.number().int().positive().max(200).default(50),
+    }),
+    readOnly: true,
+    run: async (ctx, query) => ({ result: { drillRequests: await drillRequests.listQueue(ctx, query) } }),
+  }),
+
+  tool({
+    name: 'post_drills',
+    description:
+      'Answer a drill request with exactly six drills of `kind: "fix"` for its category, each in one of four forms ' +
+      '(gap, choose, order, rewrite) with its key, variants, why and the mistake it came from. The first is made ' +
+      'from the request’s mistake; write them in the learner’s own working world. Every drill is checked against ' +
+      'its form before any is stored, and one that fails refuses the whole post, naming it. A request already ' +
+      'answered is refused.',
+    capability: 'queue:work',
+    input: postDrillsSchema.extend({ requestId: z.string().min(1) }),
+    readOnly: false,
+    run: async (ctx, { requestId, ...body }) => {
+      const result = await drillRequests.postDrills(ctx, requestId, body);
+      return {
+        result,
+        audit: { action: 'drills.post', resource: `drill-request/${requestId}`, meta: { stored: result.stored } },
       };
     },
   }),

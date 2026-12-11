@@ -543,6 +543,8 @@ export interface PackProgress {
     redrill: string[];
     retire: string[];
     top: ErrorLogEntry[];
+    /** The skill's fine categories the learner has, and where each stands (ADR-0036 §6). */
+    fine: FineCategoryReading[];
   };
 }
 
@@ -580,6 +582,32 @@ export interface ArchiveImportReport {
 
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
+}
+
+// --- fine categories (ADR-0036) --------------------------------------------
+
+export type FineCategoryStatus = 'open' | 'practising' | 'resting' | 'closed';
+
+/** One of a learner's fine categories: where it stands, and what is left before it moves on. */
+export interface FineCategoryReading {
+  packId: string;
+  familyId: string;
+  fineCategory: string;
+  name: string;
+  status: FineCategoryStatus;
+  /** Right drill answers in a row, and the distinct days among them. */
+  run: number;
+  daysRight: number;
+  /** Corrected pieces long enough, without it, since it began Resting. */
+  cleanPieces: number;
+  since: string;
+  /** A family's implied other: where a mistake that fits no declared category is filed. */
+  implied: boolean;
+  /** How many times it was named, and when last; 0 and null when never logged. */
+  count: number;
+  lastSeen: string | null;
+  /** The skill's numbers: what the counts above are counting towards. */
+  closing: { run: number; days: number; cleanPieces: number; minWords: number };
 }
 
 // --- today's drills (ADR-0036 §4, §7) ----------------------------------------
@@ -626,12 +654,4 @@ export interface FixAttemptResult extends AttemptResult {
   explanation?: string;
   fineCategory?: string;
   source?: { original: string; corrected: string };
-}
-
-/** One of the learner's fine categories, as far as the empty page needs it: whether any still needs work. */
-export interface CategoryStanding {
-  packId: string;
-  fineCategory: string;
-  name: string;
-  status: 'open' | 'practising' | 'resting' | 'closed';
 }

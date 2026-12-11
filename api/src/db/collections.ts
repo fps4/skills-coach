@@ -18,6 +18,7 @@ import type {
   DrillItem,
   Enrollment,
   ErrorLogEntry,
+  FixPayload,
   Learner,
   Lesson,
   PackManifest,
@@ -27,6 +28,7 @@ import type {
   SubmissionSource,
 } from '../domain/types.js';
 import type { DrillProgress } from '../domain/drill-progress.js';
+import type { DrillRequestStatus, Mistake } from '../domain/drill-request.js';
 import type { FineCategoryState } from '../domain/fine-category-state.js';
 import type { TermRequestStatus, TermSuggestion } from '../domain/term-request.js';
 
@@ -48,6 +50,8 @@ export const COLLECTIONS = {
   articles: 'articles',
   readingState: 'readingState',
   termRequests: 'termRequests',
+  drillRequests: 'drillRequests',
+  drillDisputes: 'drillDisputes',
   usage: 'usage',
   auditEvents: 'auditEvents',
 } as const;
@@ -74,6 +78,12 @@ export type FineCategoryStateDoc = FineCategoryState & {
   packId: string;
   fineCategory: string;
   familyId: string;
+  /**
+   * When a correction last named it: where the answers that count toward Open and Practising begin.
+   * What the state is worked out again from when a drill is disputed (`replayDrillAnswers`). Absent on
+   * a state written before it was kept, which then reads from `since`.
+   */
+  openedAt?: Date;
   updatedAt: Date;
   /** Counts writes. A write names the revision it read, so two at once cannot both win (`services/fine-categories.ts`). */
   rev: number;
@@ -107,6 +117,42 @@ export interface TermRequestDoc {
 }
 
 /**
+ * A request for drills for one learner's fine category, queued by the runtime from a correction and
+ * answered by the worker or a coach (ADR-0036 §5). The learner is kept here and never leaves: what the
+ * queue hands out is read through `services/drill-requests.ts`, which names no one.
+ */
+export interface DrillRequestDoc {
+  _id: string;
+  learnerId: string;
+  packId: string;
+  fineCategory: string;
+  familyId: string;
+  status: DrillRequestStatus;
+  /** The mistake the first drill is made from. */
+  mistake: Mistake;
+  requestedAt: Date;
+  answeredAt?: Date;
+}
+
+/**
+ * A learner's dispute of one drill's key (ADR-0036 §8). One per learner and drill: the drill is
+ * withdrawn from the moment it is filed. `_id` is random and is what a coach reads it by, because a
+ * drill's own id carries a tag derived from its owner. The drill is kept as it was disputed, so the
+ * coach can read the key after a republish has swept the drill away.
+ */
+export interface DrillDisputeDoc {
+  _id: string;
+  learnerId: string;
+  drillItemId: string;
+  packId: string;
+  fineCategory: string;
+  familyId?: string;
+  reason: string;
+  drill: Pick<FixPayload, 'form' | 'prompt' | 'options' | 'parts' | 'key' | 'variants' | 'why'>;
+  at: Date;
+}
+
+/**
  * What one post from the worker cost (ADR-0035 §7): evidence, appended and never edited. A week's
  * figure is added up from these when it is read — there is no counter to drift.
  *
@@ -125,7 +171,7 @@ export interface UsageDoc {
   audioSeconds: number;
   costUsd: number;
   /** The post it came with: a word suggestion, or the correction of a submission. */
-  source: { kind: 'term-suggestion' | 'correction'; id: string };
+  source: { kind: 'term-suggestion' | 'correction' | 'drills'; id: string };
 }
 
 /** Per learner, per drill item: the spaced-repetition state. */
@@ -166,6 +212,8 @@ export interface Collections {
   articles: Collection<ArticleDoc>;
   readingState: Collection<ReadingStateDoc>;
   termRequests: Collection<TermRequestDoc>;
+  drillRequests: Collection<DrillRequestDoc>;
+  drillDisputes: Collection<DrillDisputeDoc>;
   usage: Collection<UsageDoc>;
   auditEvents: Collection<AuditEventDoc>;
 }
@@ -201,6 +249,8 @@ export function collections(db: Db): Collections {
     articles: db.collection<ArticleDoc>(COLLECTIONS.articles),
     readingState: db.collection<ReadingStateDoc>(COLLECTIONS.readingState),
     termRequests: db.collection<TermRequestDoc>(COLLECTIONS.termRequests),
+    drillRequests: db.collection<DrillRequestDoc>(COLLECTIONS.drillRequests),
+    drillDisputes: db.collection<DrillDisputeDoc>(COLLECTIONS.drillDisputes),
     usage: db.collection<UsageDoc>(COLLECTIONS.usage),
     auditEvents: db.collection<AuditEventDoc>(COLLECTIONS.auditEvents),
   };

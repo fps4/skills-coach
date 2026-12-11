@@ -120,7 +120,7 @@ already making — and no branch anywhere on which pack it is.
   },
   "reading": { "total": 12, "unread": 9 },
   "quiz": { "byCategory": [ … ], "sessions": 4, "score": { … } },
-  "errorLog": { "entries": [ … ], "redrill": [ … ], "retire": [ … ], "top": [ … ] }
+  "errorLog": { "entries": [ … ], "redrill": [ … ], "retire": [ … ], "top": [ … ], "fine": [ … ] }
 }
 ```
 
@@ -220,6 +220,36 @@ disagree with the counters because it is not stored beside them.
 reinforce, and a focus list that only ever named entrenched problems would drop a learner's near-wins
 the moment they stopped being wrong.
 
+### Fine categories sit under their family
+
+The families stay: the table above is the same, and each family's count still includes every fine
+category under it ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §3). Under each family
+row come the learner's fine categories in that family (`errorLog.fine`, the rows `GET /error-log/categories`
+gives), declared ones first and the family's implied *other* last. A category nothing has named is not
+listed.
+
+| Column | A fine category's row |
+|---|---|
+| Category | its name and its rule, the skill's own words as written |
+| Example | the skill's declared wrong-and-right example, when it has one |
+| Times, Last seen | how often it was named, and when last, from the error log's own entry for it |
+| Status | its **state** — Open, Practising, Resting or Closed — as a word in a pill, with how far it has come beneath |
+
+How far it has come is read against the skill's own `closing` numbers, never fixed ones:
+
+- **Open**: "Practice is waiting".
+- **Practising**: "3 of 5 right in a row, on 2 of 3 days".
+- **Resting**: "1 of 2 clean pieces of 80 words or more".
+- **Closed**: "No longer coming back".
+
+The pill's colour only helps the eye: every state is said in words, so none is shown by colour alone.
+
+A family's implied *other* with occurrences reads as **"Not yet filed under a fine category"**, with its
+count and last seen and no state of its own: it is where mistakes wait for a coach to file them
+([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §3), not a kind of mistake to practise.
+
+The state is advisory like every status here: it says where a mistake stands, nothing about the person.
+
 ### Quiz accuracy sits beside it
 
 Per-category accuracy across every sitting in the pack, **advisory** and derived on read. This is
@@ -240,6 +270,7 @@ next block — the same numbers, so the learner and the author are looking at on
 | | |
 |---|---|
 | Error-log rules | `api/src/domain/error-log.ts` |
+| Fine category states | `api/src/domain/fine-category-state.ts`, `api/src/services/fine-categories.ts` |
 | Position and completion | `api/src/domain/progression.ts` |
 | Ramp position | `api/src/domain/ramp.ts` |
 | Assembly | `api/src/services/progress.ts` |
@@ -247,5 +278,6 @@ next block — the same numbers, so the learner and the author are looking at on
 | Menu | `web/src/components/learner-rail.tsx`, `web/src/lib/menu.ts`, `api/src/domain/menu.ts` |
 | Skill tabs | `web/src/components/skill-header.tsx`, `skillTabs` in `web/src/lib/pack-scope.ts` |
 | Organise page | `web/src/app/(app)/skills/page.tsx`, `web/src/components/menu-editor.tsx` |
+| Fine category rows | `web/src/components/fine-category-rows.tsx`, `web/src/lib/fine-progress.ts` |
 | Week's model cost | `web/src/components/week-usage.tsx`, `web/src/lib/usage.ts`, `GET /api/v1/me/usage` |
 | Screens | `web/src/app/(app)/page.tsx`, `progress/page.tsx`, `packs/[packId]/page.tsx`, `blocks/[blockId]/page.tsx` |

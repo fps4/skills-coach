@@ -10,6 +10,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireCapability } from '../auth/plugin.js';
 import { forbidden, invalid } from './errors.js';
+import { disputeInputSchema } from '../domain/drill-dispute.js';
 import {
   answerQuizSchema,
   acceptTermRequestSchema,
@@ -344,6 +345,20 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
     const learner = await caller(request, 'drill:practice');
     const { drillItemId } = request.params as { drillItemId: string };
     return drills.recordAttempt(ctx, learner.learnerId, drillItemId, postAttemptSchema.parse(request.body));
+  });
+
+  // A learner marks a drill's key as wrong (ADR-0036 §8). Withdrawn at once; a coach reads it. The id
+  // is the caller's own drill's: someone else's is a 404, like every drill route.
+  app.post('/api/v1/drills/:drillItemId/dispute', async (request, reply) => {
+    const learner = await caller(request, 'drill:practice');
+    const { drillItemId } = request.params as { drillItemId: string };
+    const { filed, ...outcome } = await drills.disputeDrill(
+      ctx,
+      learner.learnerId,
+      drillItemId,
+      disputeInputSchema.parse(request.body),
+    );
+    return reply.status(filed ? 201 : 200).send(outcome);
   });
 
   // Turning a card over on a self-graded pack. Records nothing — the learner's verdict that follows
