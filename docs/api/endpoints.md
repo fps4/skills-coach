@@ -66,6 +66,7 @@ reach another's work.
 | GET | `/submissions` | `submission:write` | Own submissions. `?lessonId`, `?blockId`, `?status` |
 | GET | `/submissions/:id` | `submission:write` | The session log. `403` for another learner's |
 | GET | `/drills` | `drill:practice` | Due items as **prompts**. Requires `blockId` or `packId`. `?mode=learn` adds each card's back and records nothing. `?topic=` narrows a deck to one topic |
+| GET | `/drills/today` | `drill:practice` | Today's drills: the waiting drills of your Open and Practising fine categories as prompts, most recently wrong first, at most twenty. `?packId`. See below |
 | POST | `/drills/:drillItemId/attempts` | `drill:practice` | Grade an attempt — typed, or `{ self: got\|missed }` on a self-graded skill |
 | POST | `/drills/:drillItemId/reveal` | `drill:practice` | `{ stage }` — the back of a card on a self-graded skill. Records nothing |
 | POST | `/drills/reset` | `drill:practice` | Clear progress for a scope. Refuses an unscoped reset |
@@ -222,6 +223,28 @@ cleared is a `400`, and a typed skill's card is a `400` — it is revealed by an
 
 `otherValidOrder: true` with `correct: false` means the learner built the *other* correct order —
 good material, wrong round. Requesting stage 2 before stage 1 is cleared is a `400`.
+
+### `GET /drills/today`
+
+`?packId`
+
+Today's drills ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §7): `{ items, due }`.
+`items` are prompts, never the key, each with the `category` it fixes (`packId`, `familyId`,
+`fineCategory`, `name`, `status`); `due` is how many were waiting before the twenty-a-day limit cut
+them. Answer each at `POST /drills/:drillItemId/attempts`. Only the caller's own, derived on every
+read from their category states and their attempts; nothing is stored for it.
+
+- Only the drills of **Open** and **Practising** categories. A Resting or Closed category offers none,
+  and a category nothing has named has no state and offers none.
+- The category **most recently wrong** first: the later of its last wrong drill answer and, while it
+  is Open, the correction that named it. Within a category the drill left longest first (never
+  answered first), then by id.
+- At most **twenty**.
+- **Never the same drill twice in a day** (UTC), right or wrong: a drill answered today is left out.
+- A drill never answered, or last answered wrong, is due the next day. One answered right while its
+  category is Practising returns **one day** after its first right answer, **three** after the second
+  in a row and **seven** after the third and every later one; a wrong answer starts the count again.
+  While the category is Open again, a drill answered before today is due whatever its run.
 
 ### `GET /error-log/categories`
 

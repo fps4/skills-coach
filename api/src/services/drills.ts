@@ -165,7 +165,7 @@ export async function nextItems(ctx: ServiceContext, query: NextItemsQuery): Pro
   };
 }
 
-function seedFrom(drillItemId: string): number {
+export function seedFrom(drillItemId: string): number {
   let hash = 0;
   for (const char of drillItemId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return hash || 1;

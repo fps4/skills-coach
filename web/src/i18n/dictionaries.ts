@@ -470,6 +470,15 @@ export const dictionary = {
     topics: 'Topics',
     topicsIntro: 'Practise or study one topic at a time.',
   },
+  usage: {
+    title: 'Model use this week',
+    intro: 'What the models cost for your work this week, at list price. It starts again every Monday.',
+    cost: 'Cost this week',
+    limit: 'Weekly limit',
+    of: '{cost} of {limit}',
+    overLimit: 'You are past this week’s limit.',
+    overLimitHint: 'New corrections, drills and replies wait until the week turns, on {when}. Nothing is lost.',
+  },
   search: {
     label: 'Search guides and cards',
     placeholder: 'Search guides and cards',
