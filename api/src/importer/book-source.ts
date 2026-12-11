@@ -92,6 +92,9 @@ function readMeta(raw: string): { meta: Record<string, unknown>; body: string } 
 /** One file as a chapter variant, or what is wrong with it. */
 async function readChapterFile(directory: string, file: string): Promise<ChapterFile | string[]> {
   const named = CHAPTER_FILE.exec(file);
+  if (!named && /\.listening\.md$/.test(file)) {
+    return [`${file}: a listening text (<slug>.listening.md) is not a chapter — load it with --source, not in a book`];
+  }
   if (!named) {
     return [
       `${file}: not named <order>-<slug>.<language>.md — a chapter's file begins with its place in the book, as 01-…`,

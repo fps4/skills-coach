@@ -108,6 +108,13 @@ describe('loadBook', () => {
     expect(problems[0]).toMatch(/^zonder\.nl\.md: not named <order>-<slug>\.<language>\.md/);
   });
 
+  it('refuses a listening file in a book folder, naming it', async () => {
+    const directory = await folderWith({ '01-een.nl.md': chapter('Een'), '02-twee.listening.md': chapter('Twee') });
+    expect(await problemsOf(directory)).toEqual([
+      '02-twee.listening.md: a listening text (<slug>.listening.md) is not a chapter — load it with --source, not in a book',
+    ]);
+  });
+
   it('stops at two chapters with one order and names both files', async () => {
     const directory = await folderWith({
       '01-een.nl.md': chapter('Een'),

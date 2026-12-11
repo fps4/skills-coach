@@ -16,6 +16,10 @@
  * An article's questions sit beside it in `<slug>.questions.md` (ADR-0035 §1): a list, one question
  * to an item, written in the language the article is read in. See `parseQuestions`.
  *
+ * A text meant for the ear is one file, `<slug>.listening.md` (US-0029): its frontmatter names the
+ * `language` it is written in and carries its keyed `questions` — the same shape the coach API takes,
+ * without `kind` — and the markdown after it is the text. It loads as one listening article.
+ *
  * Each file is YAML frontmatter and then markdown. The markdown is never parsed here: the runtime
  * carries it and the viewer renders it, so anything the surface understands can be written without
  * touching this.
@@ -29,6 +33,9 @@ import { articleSchema, type ArticleInput } from '../domain/schemas.js';
 /** `slug.questions.md` — the questions an article carries, written once for all its variants. */
 const QUESTIONS_FILE = /^([a-z0-9][a-z0-9-]*)\.questions\.md$/;
 
+/** `slug.listening.md` — a text for the ear, with its keyed questions in the frontmatter (US-0029). */
+const LISTENING_FILE = /^([a-z0-9][a-z0-9-]*)\.listening\.md$/;
+
 /** `slug.lang.md` — the slug may hold dashes, the language tag may hold one region subtag. */
 const ARTICLE_FILE = /^([a-z0-9][a-z0-9-]*)\.([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\.md$/;
 
@@ -38,6 +45,9 @@ interface Frontmatter {
   labels?: string[];
   source?: { url?: string; site?: string; author?: string; publishedAt?: string };
   estimatedMinutes?: number;
+  /** A listening file: the language its text is written in, and its keyed questions. */
+  language?: string;
+  questions?: unknown;
 }
 
 interface VariantFile {
@@ -139,11 +149,15 @@ export function parseQuestions(raw: string): {
   return { questions, warnings };
 }
 
-async function readVariants(
-  directory: string,
-): Promise<{ variants: VariantFile[]; questions: Map<string, string>; warnings: string[] }> {
+async function readVariants(directory: string): Promise<{
+  variants: VariantFile[];
+  listening: VariantFile[];
+  questions: Map<string, string>;
+  warnings: string[];
+}> {
   const entries = (await readdir(directory)).sort();
   const variants: VariantFile[] = [];
+  const listening: VariantFile[] = [];
   const questions = new Map<string, string>();
   const warnings: string[] = [];
 
@@ -153,6 +167,13 @@ async function readVariants(
     const asked = QUESTIONS_FILE.exec(entry);
     if (asked) {
       questions.set(asked[1] as string, await readFile(join(directory, entry), 'utf8'));
+      continue;
+    }
+
+    const heard = LISTENING_FILE.exec(entry);
+    if (heard) {
+      const { meta, body } = splitFrontmatter(await readFile(join(directory, entry), 'utf8'));
+      listening.push({ slug: heard[1] as string, language: meta.language ?? '', file: entry, meta, body });
       continue;
     }
 
@@ -167,7 +188,7 @@ async function readVariants(
     variants.push({ slug, language, file: entry, meta, body });
   }
 
-  return { variants, questions, warnings };
+  return { variants, listening, questions, warnings };
 }
 
 /**
@@ -213,7 +234,7 @@ function mergeArticleMeta(
  * article in a library is unfindable, and a wrong title is harder to notice than a missing file.
  */
 export async function loadReading(options: { source: string; only?: string }): Promise<LoadedReading> {
-  const { variants, questions: questionFiles, warnings } = await readVariants(options.source);
+  const { variants, listening, questions: questionFiles, warnings } = await readVariants(options.source);
 
   const bySlug = new Map<string, VariantFile[]>();
   for (const variant of variants) {
@@ -272,6 +293,12 @@ export async function loadReading(options: { source: string; only?: string }): P
     articles.push(parsed.data);
   }
 
+  for (const file of listening) {
+    if (options.only && file.slug !== options.only) continue;
+    const loaded = listeningArticle(file, bySlug.has(file.slug) || questionFiles.has(file.slug), warnings);
+    if (loaded) articles.push(loaded);
+  }
+
   // A questions file whose article is not in this load asks nothing of anyone — say so.
   for (const slug of [...questionFiles.keys()].sort()) {
     if (options.only && slug !== options.only) continue;
@@ -280,5 +307,48 @@ export async function loadReading(options: { source: string; only?: string }): P
     }
   }
 
-  return { articles, warnings };
+  return { articles: articles.sort((a, b) => a.slug.localeCompare(b.slug)), warnings };
+}
+
+/**
+ * One `<slug>.listening.md` as a listening article, or null — with the reason in `warnings` — when
+ * it cannot be one. A file that would be refused on load is refused here, where its name is in hand;
+ * a slug that is also a reading article is refused, since the two would be one article in the library.
+ */
+function listeningArticle(file: VariantFile, clashes: boolean, warnings: string[]): ArticleInput | null {
+  const skip = (why: string): null => {
+    warnings.push(`${file.file}: ${why} — skipped`);
+    return null;
+  };
+  if (clashes) return skip(`${file.slug} is also a reading article or has a questions file`);
+  if (!file.meta.language) return skip('no `language` in the frontmatter');
+  const { title, body } = extractTitle(file.body, file.meta.title);
+  if (!title) return skip('no title in frontmatter and no leading heading');
+  if (!body) return skip('no text under the title');
+  if (!Array.isArray(file.meta.questions) || file.meta.questions.length === 0) {
+    return skip('no `questions` in the frontmatter, and a listening text without one cannot be answered');
+  }
+
+  const parsed = articleSchema.safeParse({
+    slug: file.slug,
+    mode: 'listen',
+    bodies: [
+      {
+        language: file.meta.language,
+        title,
+        body,
+        ...(file.meta.summary ? { summary: file.meta.summary } : {}),
+      },
+    ],
+    listeningQuestions: file.meta.questions.map((question: unknown) => ({
+      kind: 'mcq',
+      ...(question && typeof question === 'object' ? question : {}),
+    })),
+    ...mergeArticleMeta([file], warnings),
+  });
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+    return skip(issues.join('; '));
+  }
+  return parsed.data;
 }

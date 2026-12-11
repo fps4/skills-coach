@@ -32,6 +32,8 @@ import {
 } from '../domain/reading.js';
 import { bookFieldsOnLoad } from '../domain/books.js';
 import { assignQuestionIds } from '../domain/written-answers.js';
+import { withheldFields } from '../domain/listening.js';
+import * as listening from './listening.js';
 import type { Article, ArticleQuestion, ArticleSource } from '../domain/types.js';
 import type { ArticleDoc } from '../db/collections.js';
 import { getPack } from './content.js';
@@ -68,6 +70,8 @@ export interface ArticleSummary {
   inRequestedLanguage: boolean;
   /** Every language this article can be read in — the variants the surface offers as links. */
   languages: string[];
+  /** `listen` for a text meant for the ear (US-0029). */
+  mode: 'read' | 'listen';
 }
 
 /** The article itself, with the resolved variant's markdown and the questions that come with it. */
@@ -75,6 +79,13 @@ export interface ArticleView extends ArticleSummary {
   body: string;
   /** Each with a stable id: an answer to one names it (ADR-0035 §1). Empty when the article has none. */
   questions: ArticleQuestion[];
+  /**
+   * True when the text, and the summary that describes it, are kept back: a listening article's are,
+   * until the learner asks to show them (US-0029).
+   */
+  textWithheld: boolean;
+  /** A listening article's keyed questions: the learner's own block and items, answered as any drill is. */
+  listening?: { blockId: string; itemIds: string[] };
 }
 
 export interface Library {
@@ -105,6 +116,7 @@ const INDEX_PROJECTION = {
   book: 1,
   order: 1,
   topic: 1,
+  mode: 1,
   addedAt: 1,
   'bodies.language': 1,
   'bodies.title': 1,
@@ -149,7 +161,14 @@ function summarize(
     summary: picked.body.summary,
     inRequestedLanguage: picked.requested,
     languages: availableLanguages(doc),
+    mode: doc.mode ?? 'read',
   };
+}
+
+/** A listening article's summary describes its text, so it waits with it (US-0029). */
+function withoutSummary(summary: ArticleSummary): ArticleSummary {
+  const { summary: _kept, ...rest } = summary;
+  return rest;
 }
 
 /**
@@ -178,7 +197,8 @@ export async function library(
 
   const articles = filterArticles(refs, filter, isRead)
     .map((doc) => summarize(doc, read.get(doc._id) ?? null, language, pack.contentLanguage))
-    .filter((entry): entry is ArticleSummary => entry !== null);
+    .filter((entry): entry is ArticleSummary => entry !== null)
+    .map((entry) => (withheldFields(entry.mode, false).summary ? withoutSummary(entry) : entry));
 
   return {
     articles,
@@ -194,6 +214,8 @@ export async function getArticle(
   learnerId: string,
   articleId: string,
   language?: string,
+  /** The learner asked to show the text of a listening article; a reading article's is always shown. */
+  showText = false,
 ): Promise<ArticleView> {
   // Scoped by the filter: another learner's article is not found, never forbidden.
   const doc = await ctx.store.collections.articles.findOne({ _id: articleId, learnerId });
@@ -210,7 +232,16 @@ export async function getArticle(
   const summary = summarize(doc, state?.readAt ?? null, language, pack.contentLanguage);
   if (!summary) throw notFound(`article ${articleId} has no readable variant`);
 
-  return { ...summary, body: picked.body.body, questions: doc.questions ?? [] };
+  const withheld = withheldFields(summary.mode, showText);
+  const refs = listening.listeningRefs(doc.packId, learnerId, doc);
+  return {
+    ...(withheld.summary ? withoutSummary(summary) : summary),
+    // Not sent at all, rather than sent and hidden by the surface: the text is for the ear.
+    body: withheld.text ? '' : picked.body.body,
+    questions: doc.questions ?? [],
+    textWithheld: withheld.text,
+    ...(refs ? { listening: refs } : {}),
+  };
 }
 
 /** How much is in a learner's library for a pack, and how much of it is still waiting. */
@@ -289,7 +320,12 @@ export async function upsertArticles(
   input: ArticleInput[],
 ): Promise<UpsertReadingResult> {
   // Refuses a pack that does not exist rather than orphaning a library nothing can reach.
-  await getPack(ctx, packId);
+  const pack = await getPack(ctx, packId);
+  // A listening question's categories are the skill's, checked before anything is stored (US-0029).
+  listening.assertCategoriesDeclared(
+    pack,
+    input.map((entry) => articleSchema.parse(entry)),
+  );
   const now = ctx.now();
 
   const articles: Article[] = [];
@@ -302,7 +338,17 @@ export async function upsertArticles(
     const existing = await ctx.store.collections.articles.findOne(
       { _id: articleId },
       {
-        projection: { addedAt: 1, questions: 1, questionIdsEver: 1, book: 1, order: 1, topic: 1, words: 1 },
+        projection: {
+          addedAt: 1,
+          questions: 1,
+          questionIdsEver: 1,
+          book: 1,
+          order: 1,
+          topic: 1,
+          words: 1,
+          mode: 1,
+          listeningQuestions: 1,
+        },
       },
     );
     // Questions the load names replace the old ones, but a question that is still asked keeps its id,
@@ -320,12 +366,16 @@ export async function upsertArticles(
       ]),
     ];
 
+    // A listening article's keyed questions are filed as the learner's own items (US-0029).
+    const listens = await listening.applyOnLoad(ctx, packId, learnerId, parsed, existing);
+
     const doc: Omit<ArticleDoc, '_id'> = {
       packId,
       learnerId,
       slug: parsed.slug,
       labels: parsed.labels,
       bodies: parsed.bodies,
+      ...listens,
       ...(questions.length > 0 ? { questions } : {}),
       ...(questionIdsEver.length > 0 ? { questionIdsEver } : {}),
       ...(parsed.source ? { source: parsed.source } : {}),
@@ -346,8 +396,13 @@ export async function upsertArticles(
 
 /** Take an article out of a learner's library, and the read mark with it. */
 export async function removeArticle(ctx: ServiceContext, learnerId: string, articleId: string): Promise<void> {
-  const removed = await ctx.store.collections.articles.deleteOne({ _id: articleId, learnerId });
-  if (removed.deletedCount === 0) throw notFound(`article ${articleId}`);
+  const removed = await ctx.store.collections.articles.findOneAndDelete(
+    { _id: articleId, learnerId },
+    { projection: { packId: 1, mode: 1, listeningQuestions: 1 } },
+  );
+  if (!removed) throw notFound(`article ${articleId}`);
+  // A listening article's questions go with it, and the progress on them (US-0029).
+  await listening.removeFor(ctx, removed.packId, learnerId, removed);
   await ctx.store.collections.readingState.deleteOne({ _id: readingStateIdFor(learnerId, articleId) });
 }
 
