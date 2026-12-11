@@ -111,6 +111,11 @@ export async function ensureIndexes(db: Db, auditRetentionDays: number): Promise
   await c.termRequests.createIndex({ learnerId: 1, blockId: 1, status: 1 }, { name: 'term_request_by_deck' });
   await c.termRequests.createIndex({ status: 1, requestedAt: 1 }, { name: 'term_request_queue' });
 
+  // Model spend (ADR-0035 §7): a learner's week is read to give them their figure and to decide
+  // whether their items wait; a week across learners is read to find who is past the limit.
+  await c.usage.createIndex({ learnerId: 1, week: 1 }, { name: 'usage_by_learner_week' });
+  await c.usage.createIndex({ week: 1, learnerId: 1 }, { name: 'usage_by_week' });
+
   // Retention rather than pruning logic — the whole point of the TTL index.
   await c.auditEvents.createIndex(
     { at: 1 },

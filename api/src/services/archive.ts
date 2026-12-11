@@ -280,7 +280,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
       at: doc.at,
     })),
     errorLog: errorLog.map(({ _id, learnerId: _owner, packId, ...rest }) => ({ pack: packId, ...rest })),
-    fineCategoryStates: fineCategoryStates.map(({ _id, learnerId: _owner, packId, ...rest }) => ({
+    fineCategoryStates: fineCategoryStates.map(({ _id, learnerId: _owner, packId, rev: _rev, ...rest }) => ({
       pack: packId,
       ...rest,
     })),
@@ -737,7 +737,11 @@ export async function importArchive(
     }
     sections.fineCategoryStates.applied += 1;
     if (dryRun) continue;
-    await c.fineCategoryState.replaceOne({ _id }, { ...rest, learnerId, packId: pack }, { upsert: true });
+    await c.fineCategoryState.replaceOne(
+      { _id },
+      { ...rest, learnerId, packId: pack, rev: (live?.rev ?? -1) + 1 },
+      { upsert: true },
+    );
   }
 
   for (const entry of archive.blockReviews) {

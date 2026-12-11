@@ -190,6 +190,13 @@ names it again returns it to Open, whatever its state. Advisory, like every stat
 a count, and a status of `new` → `recurring` → `improving` → `mastered`. This is the memory that
 makes adaptation possible.
 
+**Usage** — what the calls behind one answer cost: model, input and output tokens, audio seconds and
+cost in USD at list price, posted by the worker beside the answer. The runtime keeps each post as
+evidence against the learner the item belongs to and adds a **week** (ISO, UTC) up when it is read; a
+learner reads their own week at `GET /api/v1/me/usage`. Past the **weekly limit**
+(`WEEKLY_MODEL_LIMIT_USD`) that learner's new queue items wait until the week turns
+([ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §7).
+
 **Block review** — the end-of-block assessment, carrying a **next-block brief**: what to re-drill,
 what to retire, and the theme and difficulty for the block after this one.
 

@@ -31,6 +31,7 @@ import * as content from '../services/content.js';
 import * as drills from '../services/drills.js';
 import * as learnerTerms from '../services/learner-terms.js';
 import * as termRequests from '../services/term-requests.js';
+import * as usage from '../services/usage.js';
 import * as learners from '../services/learners.js';
 import * as progress from '../services/progress.js';
 import * as quiz from '../services/quiz.js';
@@ -128,6 +129,15 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
     const learner = await caller(request, 'progress:read');
     const updated = await learners.updateLearner(ctx, learner.learnerId, patchMeSchema.parse(request.body));
     return { learner: updated };
+  });
+
+  /**
+   * This week's model spend on this learner's work, added up from what was posted (ADR-0035 §7): the
+   * cost, tokens and audio seconds, the weekly limit and whether it is passed. Only the caller's own.
+   */
+  app.get('/api/v1/me/usage', async (request) => {
+    const learner = await caller(request, 'progress:read');
+    return { usage: await usage.usageOf(ctx, learner.learnerId) };
   });
 
   // The learner's own arrangement of their skills (ADR-0021). Same capability as the rest of `/me`:
@@ -308,7 +318,7 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
       // Deliberately a 403 rather than a 404: the caller is authenticated and the resource exists.
       throw forbidden('this submission belongs to another learner');
     }
-    return log;
+    return { ...log, waitsForWeeklyLimit: await writtenAnswers.waitsForWeeklyLimit(ctx, log.submission) };
   });
 
   // --- drills ---------------------------------------------------------------

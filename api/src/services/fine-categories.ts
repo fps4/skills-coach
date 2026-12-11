@@ -17,6 +17,7 @@ import {
 } from '../domain/fine-category-state.js';
 import type { ClosingRule, DrillItem, SubmissionAnswer } from '../domain/types.js';
 import type { FineCategoryStateDoc } from '../db/collections.js';
+import { conflict } from '../http/errors.js';
 import { getPack } from './content.js';
 import type { ServiceContext } from './context.js';
 
@@ -31,18 +32,54 @@ const toState = (doc: FineCategoryStateDoc): FineCategoryState => ({
   since: doc.since,
 });
 
-async function save(
+const WRITE_ATTEMPTS = 12;
+
+interface StateKey {
+  learnerId: string;
+  packId: string;
+  fineCategory: string;
+  familyId: string;
+}
+
+/**
+ * Read a category's state, compute the next one, and write it only if nobody wrote in between.
+ *
+ * Two answers from one learner can arrive together, and a plain read-then-replace would let the second
+ * overwrite the first. The write names the revision it read (or, for a first write, relies on the
+ * unique key); on a miss the whole read-compute-write runs again against what the other left, so every
+ * answer is counted. `next` returns `undefined` for nothing to write.
+ */
+async function update(
   ctx: ServiceContext,
-  key: { learnerId: string; packId: string; fineCategory: string; familyId: string },
-  state: FineCategoryState,
+  key: StateKey,
   now: Date,
+  next: (current: FineCategoryState | undefined) => FineCategoryState | undefined,
 ): Promise<void> {
+  const c = ctx.store.collections.fineCategoryState;
   const _id = fineCategoryStateIdFor(key.learnerId, key.packId, key.fineCategory);
-  await ctx.store.collections.fineCategoryState.replaceOne(
-    { _id },
-    { ...key, ...state, updatedAt: now },
-    { upsert: true },
-  );
+
+  for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
+    const existing = await c.findOne({ _id });
+    const state = next(existing ? toState(existing) : undefined);
+    if (!state) return;
+
+    if (!existing) {
+      try {
+        await c.insertOne({ _id, ...key, ...state, updatedAt: now, rev: 0 });
+        return;
+      } catch (error) {
+        if ((error as { code?: number }).code === 11000) continue;
+        throw error;
+      }
+    }
+
+    const written = await c.replaceOne(
+      { _id, rev: existing.rev },
+      { ...key, ...state, updatedAt: now, rev: existing.rev + 1 },
+    );
+    if (written.matchedCount === 1) return;
+  }
+  throw conflict(`fine category ${key.fineCategory} is being written too fast to keep up; try again`);
 }
 
 /**
@@ -66,11 +103,9 @@ export async function recordDrillAnswer(
   // only way here, and a state for a category the skill no longer has would be shown under no family.
   if (familyId === undefined) return;
 
-  const existing = await ctx.store.collections.fineCategoryState.findOne({
-    _id: fineCategoryStateIdFor(learnerId, item.packId, fineCategory),
-  });
-  const next = drillAnswered(existing ? toState(existing) : undefined, { correct, at: now }, closingRuleOf(pack));
-  await save(ctx, { learnerId, packId: item.packId, fineCategory, familyId }, next, now);
+  await update(ctx, { learnerId, packId: item.packId, fineCategory, familyId }, now, (current) =>
+    drillAnswered(current, { correct, at: now }, closingRuleOf(pack)),
+  );
 }
 
 /** The words of a learner's own piece: what they wrote, not what a coach put right. */
@@ -104,23 +139,23 @@ export async function recordCorrectedPiece(ctx: ServiceContext, input: Corrected
     if (familyId !== undefined) named.set(id, familyId);
   }
 
+  const key = { learnerId: input.learnerId, packId: input.packId };
   for (const [fineCategory, familyId] of named) {
-    const _id = fineCategoryStateIdFor(input.learnerId, input.packId, fineCategory);
-    const existing = await c.findOne({ _id });
-    const next = pieceCorrected(
-      existing ? toState(existing) : undefined,
-      { names: true, words: input.words, at: input.now },
-      rule,
+    await update(ctx, { ...key, fineCategory, familyId }, input.now, (current) =>
+      pieceCorrected(current, { names: true, words: input.words, at: input.now }, rule),
     );
-    if (next)
-      await save(ctx, { learnerId: input.learnerId, packId: input.packId, fineCategory, familyId }, next, input.now);
   }
 
-  const resting = await c.find({ learnerId: input.learnerId, packId: input.packId, status: 'resting' }).toArray();
+  const resting = await c.find({ ...key, status: 'resting' }).toArray();
   for (const doc of resting) {
     if (named.has(doc.fineCategory)) continue;
-    const next = pieceCorrected(toState(doc), { names: false, words: input.words, at: input.now }, rule);
-    if (next) await save(ctx, doc, next, input.now);
+    // Re-read inside the write: another correction may have moved it since the list above.
+    await update(
+      ctx,
+      { learnerId: doc.learnerId, packId: doc.packId, fineCategory: doc.fineCategory, familyId: doc.familyId },
+      input.now,
+      (current) => pieceCorrected(current, { names: false, words: input.words, at: input.now }, rule),
+    );
   }
 
   return [...named.keys()];

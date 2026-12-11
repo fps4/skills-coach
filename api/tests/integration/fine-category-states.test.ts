@@ -237,4 +237,37 @@ describeIfMongo('where a learner’s fine categories stand', () => {
     });
     expect(again.json().sections.fineCategoryStates).toMatchObject({ applied: 0, unchanged: 1 });
   });
+
+  describe('answers that arrive together', () => {
+    const republish = (closing: Record<string, number>) =>
+      harness.app.inject({
+        method: 'POST',
+        url: '/coach/v1/packs',
+        headers: auth('coach-token'),
+        payload: { ...PACK, closing },
+      });
+
+    it('count every right answer in the run', async () => {
+      await republish({ run: 50, days: 1, cleanPieces: 1, minWords: 5 });
+      await correct('Ik zei dat hij is thuis.', ['verb-last']);
+
+      const verdicts = await Promise.all(Array.from({ length: 8 }, () => answer('is')));
+      expect(verdicts.every(Boolean)).toBe(true);
+
+      const [entry] = await read();
+      expect(entry).toMatchObject({ status: 'practising', run: 8 });
+    });
+
+    it('count every clean piece of a resting category', async () => {
+      await republish({ run: 1, days: 1, cleanPieces: 50, minWords: 1 });
+      await correct('Ik zei dat hij is thuis.', ['verb-last']);
+      await answer('is');
+      expect(await statusOf()).toBe('resting');
+
+      await Promise.all(Array.from({ length: 6 }, (_, i) => correct(`Stuk ${i} zonder die fout.`, ['spelling'])));
+
+      const [entry] = await read();
+      expect(entry).toMatchObject({ status: 'resting', cleanPieces: 6 });
+    });
+  });
 });

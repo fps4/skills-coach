@@ -546,6 +546,21 @@ export const correctionItemSchema = z.object({
   explanation: z.string().optional(),
 });
 
+/**
+ * What the calls behind one post cost (ADR-0035 §7), posted by the worker beside its answer.
+ *
+ * The cost arrives worked out at list price: the runtime holds no price list and calls no model.
+ * Tokens and audio default to zero because a call uses one or the other. No learner is named in it —
+ * the runtime files it against whoever the queue item belongs to.
+ */
+export const usageSchema = z.object({
+  model: z.string().trim().min(1).max(100),
+  inputTokens: z.number().int().nonnegative().default(0),
+  outputTokens: z.number().int().nonnegative().default(0),
+  audioSeconds: z.number().nonnegative().default(0),
+  costUsd: z.number().nonnegative(),
+});
+
 export const postCorrectionSchema = z.object({
   items: z.array(correctionItemSchema).default([]),
   ratings: z
@@ -557,6 +572,7 @@ export const postCorrectionSchema = z.object({
     .optional(),
   note: z.string().optional(),
   model: z.string().optional(),
+  usage: usageSchema.optional(),
 });
 
 export const postBlockReviewSchema = z.object({
@@ -651,6 +667,8 @@ export const termSuggestionSchema = z.object({
   hint: termCardFields.hint,
   group: termCardFields.group,
   details: termDetailsSchema.optional(),
+  /** What the suggestion cost. Filed as usage and never stored on the suggestion the learner reads. */
+  usage: usageSchema.optional(),
 });
 
 /** The learner's decision: their edits over the suggestion, and the fields to leave off the card. */
@@ -977,6 +995,7 @@ export type ArticleInput = z.infer<typeof articleSchema>;
 export type CreateArticleAnswersInput = z.infer<typeof createArticleAnswersSchema>;
 export type UpsertReadingInput = z.infer<typeof upsertReadingSchema>;
 export type SetReadInput = z.infer<typeof setReadSchema>;
+export type UsageInput = z.infer<typeof usageSchema>;
 export type PostCorrectionInput = z.infer<typeof postCorrectionSchema>;
 export type PostBlockReviewInput = z.infer<typeof postBlockReviewSchema>;
 export type CreateSubmissionInput = z.infer<typeof createSubmissionSchema>;
