@@ -433,11 +433,9 @@ describe('whether a sitting is over', () => {
   });
 
   it('is once every part has been started and has closed, by its time or by the learner', () => {
-    expect(
-      sittingOver([part({ startedAt: T0 }), part({ startedAt: after(600), closedAt: after(700) })], after(600)),
-    ).toBe(false);
-    expect(
-      sittingOver([part({ startedAt: T0 }), part({ startedAt: after(600), closedAt: after(700) })], after(1_200)),
-    ).toBe(true);
+    const second = part({ startedAt: after(600) });
+    expect(sittingOver([part({ startedAt: T0 }), second], after(1_199))).toBe(false);
+    expect(sittingOver([part({ startedAt: T0 }), second], after(1_200))).toBe(true);
+    expect(sittingOver([part({ startedAt: T0 }), { ...second, closedAt: after(700) }], after(700))).toBe(true);
   });
 });
