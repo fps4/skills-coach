@@ -154,6 +154,77 @@ describeIfMongo('the worker role', () => {
     ).toBe(403);
   });
 
+  it('lists the drill requests a correction of its own queued and posts six drills for one, and only that', async () => {
+    const fine = {
+      id: 'verb-last',
+      name: 'Verb last',
+      rule: 'The verb goes last.',
+      example: { wrong: 'a', right: 'b' },
+    };
+    await call('POST', '/coach/v1/packs', 'coach-token', {
+      ...WORDS,
+      errorCategories: [{ id: 'word-order', label: 'Word order', fine: [fine] }],
+    });
+    const me = await call('GET', '/api/v1/me', 'learner-token');
+    const learnerId = me.json().learner.learnerId as string;
+    const loaded = await call('POST', `/coach/v1/packs/${WORDS.packId}/reading`, 'coach-token', {
+      learnerId,
+      articles: [
+        {
+          slug: 'een-tekst',
+          bodies: [{ language: 'nl', title: 'Een tekst', body: 'Tekst over woorden.' }],
+          questions: [{ prompt: 'Wat staat er?' }],
+        },
+      ],
+    });
+    await call('POST', `/api/v1/reading/${loaded.json().articleIds[0]}/answers`, 'learner-token', {
+      answers: [{ questionId: 'q1', text: 'Ik weet dat zij is thuis.' }],
+    });
+    const queued = await call('GET', '/coach/v1/written-answers', 'worker-token');
+    await call(
+      'POST',
+      `/coach/v1/written-answers/${queued.json().writtenAnswers[0].answerId}/correction`,
+      'worker-token',
+      {
+        items: [
+          { original: 'Ik weet dat zij is thuis', corrected: 'Ik weet dat zij thuis is', categories: ['verb-last'] },
+        ],
+      },
+    );
+
+    const listed = await call('GET', '/coach/v1/drill-requests?status=requested', 'worker-token');
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json().drillRequests).toHaveLength(1);
+    expect(listed.json().drillRequests[0].fineCategory).toMatchObject({ id: 'verb-last' });
+    expect(JSON.stringify(listed.json())).not.toContain(learnerId);
+
+    const drills = Array.from({ length: 6 }, (_, n) => ({
+      kind: 'fix',
+      form: 'rewrite',
+      prompt: `Ik zie dat hij is weg ${n}.`,
+      key: `Ik zie dat hij weg is ${n}.`,
+      why: 'The verb goes last.',
+      fineCategory: 'verb-last',
+      source: { original: 'Ik weet dat zij is thuis', corrected: 'Ik weet dat zij thuis is' },
+    }));
+    const usage = { model: 'model-x', inputTokens: 900, outputTokens: 400, costUsd: 0.0123 };
+    const posted = await call(
+      'POST',
+      `/coach/v1/drill-requests/${listed.json().drillRequests[0].requestId}/drills`,
+      'worker-token',
+      { drills, usage },
+    );
+    expect(posted.statusCode).toBe(201);
+    expect(JSON.stringify(posted.json())).not.toContain(learnerId);
+    expect(JSON.stringify(posted.json())).not.toContain('0.0123');
+
+    // The learner reads their week; the drills' cost is in it.
+    const mine = await call('GET', '/api/v1/me/usage', 'learner-token');
+    expect(mine.json().usage).toMatchObject({ costUsd: 0.0123 });
+    // MCP stays shut to the worker: it reaches these routes over HTTP only.
+    expect((await call('GET', '/coach/v1/drill-requests', 'learner-token')).statusCode).toBe(403);
+  });
+
   it('is refused on every coach route its capabilities do not name', async () => {
     const refused: Array<['GET' | 'POST', string, Record<string, unknown>?]> = [
       ['GET', '/coach/v1/packs'],
