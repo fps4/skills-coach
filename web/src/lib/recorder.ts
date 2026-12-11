@@ -3,7 +3,8 @@
  *
  * Pure, so the rules the recorder keeps before anything is sent are read and tested apart from the
  * component and from a microphone. The limits and the accepted types are the api's own
- * (`api/src/domain/recordings.ts`); `recorder.test.ts` reads that file and fails when they drift.
+ * (`api/src/domain/recordings.ts`). The web image is built from `web/` alone, so the check that the two
+ * match runs in the api's tests, which see the whole tree: `api/tests/unit/web-recorder-limits.test.ts`.
  */
 
 /** What one recording may weigh and last; the api refuses more, and the page says so before it asks. */

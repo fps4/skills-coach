@@ -2,8 +2,6 @@
  * What a take may be, and which type the browser is asked to record in (US-0024, ADR-0035 §4).
  */
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -22,21 +20,16 @@ import {
 } from './recorder';
 
 describe('the limits', () => {
-  // The api's own file is the source; a copy that drifted would refuse in the api what the page let through.
-  const api = readFileSync(join(process.cwd(), '..', 'api', 'src', 'domain', 'recordings.ts'), 'utf8');
-
-  it('are the api’s: ten megabytes, five minutes, thirty days', () => {
-    expect(api).toContain('MAX_RECORDING_BYTES = 10 * 1024 * 1024');
-    expect(api).toContain('MAX_RECORDING_SECONDS = 300');
-    expect(api).toContain('RETENTION_DAYS = 30');
+  // The api's own values (`api/src/domain/recordings.ts`). The web image is built from `web/` alone, so
+  // this test cannot read the api: `api/tests/unit/web-recorder-limits.test.ts` checks these against it.
+  it('are ten megabytes, five minutes and thirty days, and the types are the api’s audio ones', () => {
     expect(MAX_RECORDING_BYTES).toBe(10 * 1024 * 1024);
     expect(MAX_RECORDING_SECONDS).toBe(300);
     expect(RETENTION_DAYS).toBe(30);
+    expect([...ACCEPTED_MEDIA_TYPES]).toEqual(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/x-wav']);
   });
 
-  it('accept the media types the api accepts, and ask for only those', () => {
-    const listed = [...api.matchAll(/'(audio\/[a-z0-9-]+)'/g)].map((match) => match[1]);
-    expect(new Set(ACCEPTED_MEDIA_TYPES)).toEqual(new Set(listed));
+  it('ask the browser only for types the page itself accepts', () => {
     for (const type of PREFERRED_MEDIA_TYPES) expect(isAcceptedMediaType(type)).toBe(true);
   });
 });
