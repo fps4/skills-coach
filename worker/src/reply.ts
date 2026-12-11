@@ -94,14 +94,35 @@ export function checkReply(answer: string): CheckedReply {
 export const reAsk = (problems: string[]): string =>
   `That reply cannot be used: ${problems.join('; ')}. Write it again, following every rule, and answer in the same shape.`;
 
-/** The body of `POST /coach/v1/recordings/:id/reply`. */
-export interface ReplyPost {
+/** The body of `POST /coach/v1/recordings/:id/reply` with the reply spoken. */
+export interface SpokenReplyPost {
   text: string;
   /** Base64 of the audio. */
   audio: string;
   mediaType: string;
   durationSeconds: number;
   usage: Usage;
+}
+
+/** The same with no audio: no speech service is set up, or it would not take the text (US-0020 AC-2). */
+export interface TextReplyPost {
+  text: string;
+  usage: Usage;
+}
+
+/** The body of `POST /coach/v1/recordings/:id/reply`: with all three audio fields, or with none. */
+export type ReplyPost = SpokenReplyPost | TextReplyPost;
+
+/**
+ * A reply as text alone: the same limit on the text as for a spoken one, and the usage of the model call alone,
+ * with no seconds of audio. The api stores no file for it and the learner reads that it has no audio.
+ */
+export function buildTextReplyPost(text: string, written: Usage): BuiltReply {
+  if (!text) return { ok: false, problem: 'the reply has no text' };
+  if (text.length > REPLY_LIMITS.textCharacters) {
+    return { ok: false, problem: `the reply's text is over ${REPLY_LIMITS.textCharacters} characters` };
+  }
+  return { ok: true, post: { text, usage: { ...written, audioSeconds: 0 } } };
 }
 
 export type BuiltReply = { ok: true; post: ReplyPost } | { ok: false; problem: string };

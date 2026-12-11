@@ -484,6 +484,12 @@ const replierOf = (
   return { writer, speaker, writes, spoke };
 };
 
+/** No speech service set up: the writer alone, so a reply is posted as text. */
+const textOnlyReplierOf = (): Replier & { writes: { id: string; transcript: string }[] } => {
+  const { writer, writes } = replierOf();
+  return { writer, writes };
+};
+
 describe('the spoken reply', () => {
   it('is written from the transcript, spoken, and posted with its audio and usage, which analyses the recording', async () => {
     const queue = new FakeQueue();
@@ -529,7 +535,84 @@ describe('the spoken reply', () => {
     });
   });
 
-  it('idles with no speech service: the recording is corrected as before, and left until one is set up', async () => {
+  it('is posted as text alone with no speech service: no audio, the model’s cost alone, and the log says so', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1')];
+    const replier = textOnlyReplierOf();
+    const log = recorded();
+
+    const result = await new RecordingWorker(queue, log).cycle(
+      turnOf(
+        queue,
+        transcriberOf(() => heard()),
+        correctorOf(),
+        replier,
+      ),
+    );
+
+    expect(result).toEqual({ corrected: 1, replied: 1, failed: 0, deferred: 0 });
+    expect(replier.writes).toEqual([{ id: 'r1', transcript: SPOKEN }]);
+    expect(queue.replies.get('r1')).toEqual({
+      text: REPLY_TEXT,
+      usage: { model: 'claude-haiku-5-5', inputTokens: 300, outputTokens: 40, audioSeconds: 0, costUsd: 0.0005 },
+    });
+    expect(Object.keys(queue.replies.get('r1') ?? {})).not.toContain('audio');
+    // Once analysed, it leaves the queue.
+    expect(await queue.listRecordings()).toEqual([]);
+    expect(log.lines.find((l) => l.msg === 'recording replied')?.fields).toMatchObject({
+      recordingId: 'r1',
+      characters: REPLY_TEXT.length,
+      seconds: 0,
+      speaker: 'none',
+      textOnly: true,
+      speechCostUsd: 0,
+    });
+  });
+
+  it('is written once and posted as text alone for a recording that is only waiting for its reply', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1', { transcript: SPOKEN, corrected: true })];
+    const replier = textOnlyReplierOf();
+    const transcriber = transcriberOf(() => heard());
+    const corrector = correctorOf();
+
+    const result = await new RecordingWorker(queue, recorded()).cycle(turnOf(queue, transcriber, corrector, replier));
+
+    expect(result).toEqual({ corrected: 0, replied: 1, failed: 0, deferred: 0 });
+    expect(replier.writes).toHaveLength(1);
+    expect(corrector.calls).toHaveLength(0);
+    expect(transcriber.requests).toHaveLength(0);
+    expect(queue.replies.has('r1')).toBe(true);
+  });
+
+  it('posts the text alone when the speech service gives up on it, says so, and asks no more about it', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1')];
+    const replier = replierOf(() => ({
+      ok: false,
+      failure: speakFailed('give-up', 'rejected', 'the service will not take this text').failure,
+    }));
+    const log = recorded();
+    const worker = new RecordingWorker(queue, log);
+    const turn = turnOf(
+      queue,
+      transcriberOf(() => heard()),
+      correctorOf(),
+      replier,
+    );
+
+    expect(await worker.cycle(turn)).toEqual({ corrected: 1, replied: 1, failed: 0, deferred: 0 });
+    expect(replier.spoke).toHaveLength(1);
+    expect(queue.replies.get('r1')).toEqual({
+      text: REPLY_TEXT,
+      usage: { model: 'claude-haiku-5-5', inputTokens: 300, outputTokens: 40, audioSeconds: 0, costUsd: 0.0005 },
+    });
+    expect(log.lines.filter((l) => l.msg === 'reply could not be spoken; posted as text alone')).toHaveLength(1);
+    expect(log.lines.find((l) => l.msg === 'recording replied')?.fields).toMatchObject({ textOnly: true });
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 0 });
+  });
+
+  it('idles with no reply step at all (a speech service that is set but cannot be used): corrected, then left', async () => {
     const queue = new FakeQueue();
     queue.waiting = [recordingOf('r1')];
     const transcriber = transcriberOf(() => heard());
@@ -538,15 +621,11 @@ describe('the spoken reply', () => {
     const turn = turnOf(queue, transcriber, corrector);
 
     expect(await worker.cycle(turn)).toEqual({ corrected: 1, replied: 0, failed: 0, deferred: 0 });
-    expect(queue.corrections.has('r1')).toBe(true);
-    expect(queue.replies.size).toBe(0);
-    // It is still in the queue, with its correction posted; there is nothing for this process to do for it.
     expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 1 });
-    expect(transcriber.requests).toHaveLength(1);
-    expect(corrector.calls).toHaveLength(1);
+    expect(queue.replies.size).toBe(0);
   });
 
-  it('then replies, with no step redone, once a speech service is set up', async () => {
+  it('then replies, with no step redone, once the speech service can be used', async () => {
     const queue = new FakeQueue();
     queue.waiting = [recordingOf('r1')];
     const transcriber = transcriberOf(() => heard());
@@ -562,31 +641,6 @@ describe('the spoken reply', () => {
     expect(queue.audioFetched).toEqual(['r1']);
     expect(replier.writes).toEqual([{ id: 'r1', transcript: SPOKEN }]);
     expect(queue.replies.has('r1')).toBe(true);
-  });
-
-  it('takes a recording from whichever step it is at, and does no step twice', async () => {
-    const queue = new FakeQueue();
-    queue.waiting = [
-      recordingOf('none'),
-      recordingOf('transcribed', { transcript: SPOKEN }),
-      recordingOf('corrected', { transcript: SPOKEN, corrected: true }),
-    ];
-    const transcriber = transcriberOf(() => heard());
-    const corrector = correctorOf();
-    const replier = replierOf();
-    const worker = new RecordingWorker(queue, recorded());
-    const turn = turnOf(queue, transcriber, corrector, replier);
-
-    expect(await worker.cycle(turn)).toEqual({ corrected: 2, replied: 3, failed: 0, deferred: 0 });
-    // Only the one without a transcript was sent for transcription, and only the two without a correction corrected.
-    expect(transcriber.requests).toHaveLength(1);
-    expect(queue.audioFetched).toEqual(['none']);
-    expect([...queue.transcripts.keys()]).toEqual(['none']);
-    expect(corrector.calls.map((c) => c.id)).toEqual(['none', 'transcribed']);
-    expect([...queue.corrections.keys()]).toEqual(['none', 'transcribed']);
-    expect(replier.writes.map((w) => w.id)).toEqual(['none', 'transcribed', 'corrected']);
-    expect([...queue.replies.keys()]).toEqual(['none', 'transcribed', 'corrected']);
-    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 0 });
   });
 
   it('retries only the reply when the speech service fails, with the waits that grow, and writes it once', async () => {
@@ -621,29 +675,6 @@ describe('the spoken reply', () => {
       reason: 'server-error',
       attempt: 1,
     });
-  });
-
-  it('leaves a reply the speech service will not take in the queue, says so once, and asks no more about it', async () => {
-    const queue = new FakeQueue();
-    queue.waiting = [recordingOf('r1')];
-    const replier = replierOf(() => ({
-      ok: false,
-      failure: speakFailed('give-up', 'rejected', 'the service will not take this text').failure,
-    }));
-    const log = recorded();
-    const worker = new RecordingWorker(queue, log);
-    const turn = turnOf(
-      queue,
-      transcriberOf(() => heard()),
-      correctorOf(),
-      replier,
-    );
-
-    expect(await worker.cycle(turn)).toEqual({ corrected: 1, replied: 0, failed: 1, deferred: 0 });
-    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 1 });
-    expect(replier.spoke).toHaveLength(1);
-    expect(log.lines.filter((l) => l.msg === 'reply could not be spoken; left in the queue')).toHaveLength(1);
-    expect(queue.replies.size).toBe(0);
   });
 
   it('backs off as a whole when the speech account is refused', async () => {

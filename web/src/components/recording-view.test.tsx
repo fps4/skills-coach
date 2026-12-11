@@ -86,6 +86,7 @@ const analysed = (overrides: Partial<Recording> = {}): Recording =>
     },
     reply: {
       text: 'Goed gedaan. Wat doe je als het niet regent?',
+      hasAudio: true,
       mediaType: 'audio/mpeg',
       durationSeconds: 6,
       at: MADE,
@@ -205,7 +206,14 @@ describe('RecordingView', () => {
         audioKept: false,
         keptUntil: null,
         audioDeletedAt: '2026-02-04T10:03:00.000Z',
-        reply: { text: 'Goed gedaan.', mediaType: 'audio/mpeg', durationSeconds: 6, at: MADE, audioKept: false },
+        reply: {
+          text: 'Goed gedaan.',
+          hasAudio: true,
+          mediaType: 'audio/mpeg',
+          durationSeconds: 6,
+          at: MADE,
+          audioKept: false,
+        },
       }),
     );
     expect(screen.getByText(/deleted thirty days after it was analysed/)).toBeTruthy();
@@ -214,6 +222,28 @@ describe('RecordingView', () => {
     expect(screen.getByText('Goed gedaan.')).toBeTruthy();
     expect(screen.getByText(/reply’s audio was deleted with your recording/)).toBeTruthy();
     expect(screen.getByText('Ik denk dat omdat het regent, ik blijf thuis.')).toBeTruthy();
+  });
+
+  it('shows a reply posted as text alone without a player and without an error', () => {
+    show(
+      analysed({
+        reply: {
+          text: 'Goed gedaan. Wat doe je als het niet regent?',
+          hasAudio: false,
+          mediaType: null,
+          durationSeconds: null,
+          at: MADE,
+          audioKept: false,
+        },
+      }),
+    );
+    expect(screen.getByText('Goed gedaan. Wat doe je als het niet regent?')).toBeTruthy();
+    expect(screen.getByText('This reply has no audio.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Play the reply' })).toBeNull();
+    expect(screen.queryByText(/reply’s audio was deleted/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    // The recording's own player is still there: only the reply has no audio.
+    expect(screen.getByRole('button', { name: 'Play your recording' })).toBeTruthy();
   });
 
   it('says what it is waiting for while pending for under ten minutes, and offers the recording', () => {
