@@ -18,6 +18,7 @@ import { redirect } from 'next/navigation';
 import { BarChart3, FileText, ListChecks, Newspaper, Puzzle, Sparkles } from 'lucide-react';
 
 import { Meter, PageShell, Pill, Stat } from '@/components/atoms';
+import { WeekUsageCard } from '@/components/week-usage';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/lib/api';
@@ -25,7 +26,7 @@ import { guideList, type GuideMeta } from '@/lib/guides';
 import { formatDate, statusLabel, statusTone } from '@/lib/text';
 import { topicHref, topicTitle, type TopicSummary } from '@/lib/topics';
 import { getDictionary, type Dictionary } from '@/i18n/dictionaries';
-import type { DeckSummary, PackProgress } from '@/lib/types';
+import type { DeckSummary, PackProgress, WeekUsage } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -113,6 +114,19 @@ function TopicTile({
   );
 }
 
+/**
+ * The learner's week of model spend (ADR-0035 §7). It is the learner's, not the skill's, and it is
+ * beside the progress rather than part of it — so when it cannot be read the page still shows the
+ * progress, and says nothing about cost rather than something wrong.
+ */
+async function weekUsage(): Promise<WeekUsage | null> {
+  try {
+    return (await api<{ usage: WeekUsage }>('/api/v1/me/usage')).usage;
+  } catch {
+    return null;
+  }
+}
+
 export default async function ProgressPage({ searchParams }: { searchParams: Promise<{ packId?: string }> }) {
   const { packId } = await searchParams;
   const dictionary = getDictionary();
@@ -120,7 +134,10 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
 
   if (!packId) redirect('/');
 
-  const entry = await api<PackProgress>(`/api/v1/progress?packId=${encodeURIComponent(packId)}`);
+  const [entry, usage] = await Promise.all([
+    api<PackProgress>(`/api/v1/progress?packId=${encodeURIComponent(packId)}`),
+    weekUsage(),
+  ]);
   const recurring = entry.errorLog.entries.filter((row) => row.status === 'recurring').length;
   const tracksErrors = entry.pack.errorCategories.length > 0;
   const hasDecks = entry.decks.terms.total + entry.decks.wordOrder.total + entry.decks.quiz.total > 0;
@@ -182,6 +199,9 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
           </CardContent>
         </Card>
       ) : null}
+
+      {/* What the models cost this week, and why new work waits once the limit is passed (ADR-0035 §7). */}
+      {usage ? <WeekUsageCard usage={usage} dictionary={dictionary} /> : null}
 
       {hasDecks ? (
         <Card>

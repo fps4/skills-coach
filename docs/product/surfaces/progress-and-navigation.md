@@ -140,6 +140,25 @@ practice on just that topic; its one-line description, when the skill declares i
 the topic is practised from ([ADR-0032](https://maestro.fps4.nl/artifacts/art-wv9jymw50p)). Tiles are not ranked or recoloured by how well a topic is going — the bar is the only
 signal, and it is advisory like every count here.
 
+### The week's model cost
+
+The overview shows one more card, *Model use this week* (`WeekUsageCard`,
+[ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §7), from `GET /api/v1/me/usage` — the
+learner's own week of model spend, added up when read like every number here. It is the learner's, not
+the skill's: the same figures show on every skill's overview.
+
+- **Cost and limit.** The week's cost at list price, and the weekly limit beside it with a bar and
+  `$cost of $limit`. The bar only fills towards a limit that exists.
+- **Past the limit.** `overLimit` adds a note: you are past this week's limit, and new corrections,
+  drills and replies wait until the week turns — said as a date, the Monday 00:00 UTC the week ends on
+  (`to`), with its zone. Nothing is lost; the work is let through when the week turns.
+- **No limit configured.** `limitUsd` is `null`: the cost shows, and there is no limit stat, no bar and
+  no note.
+- **Unreadable.** If the usage call fails the card is left out and the rest of the page is unaffected;
+  a cost is never guessed.
+
+It reports spend, never a judgement: no ranking, no comparison with other learners, no "heavy user".
+
 ### Which block is "current"
 
 In order: the enrollment's `currentBlockId`, else the first block that is not complete, else the
@@ -228,4 +247,5 @@ next block — the same numbers, so the learner and the author are looking at on
 | Menu | `web/src/components/learner-rail.tsx`, `web/src/lib/menu.ts`, `api/src/domain/menu.ts` |
 | Skill tabs | `web/src/components/skill-header.tsx`, `skillTabs` in `web/src/lib/pack-scope.ts` |
 | Organise page | `web/src/app/(app)/skills/page.tsx`, `web/src/components/menu-editor.tsx` |
+| Week's model cost | `web/src/components/week-usage.tsx`, `web/src/lib/usage.ts`, `GET /api/v1/me/usage` |
 | Screens | `web/src/app/(app)/page.tsx`, `progress/page.tsx`, `packs/[packId]/page.tsx`, `blocks/[blockId]/page.tsx` |
