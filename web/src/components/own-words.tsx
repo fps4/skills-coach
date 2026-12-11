@@ -55,7 +55,14 @@ function TopicBox({
 }) {
   const shown = entry.payload.group ? cardTopicTitle(entry.payload.group, declared) : '';
   const [value, setValue] = useState(shown);
-  useEffect(() => setValue(shown), [shown]);
+  // Follow the stored topic when it changes under the box (a reload after a move). Done while
+  // rendering, not in an effect: an effect runs after the paint, and on the first render it would
+  // overwrite whatever had been typed in the meantime with the value the box started with.
+  const [followed, setFollowed] = useState(shown);
+  if (followed !== shown) {
+    setFollowed(shown);
+    setValue(shown);
+  }
 
   const commit = (): void => {
     const next = topicIdFor(value, declared) ?? null;
