@@ -22,7 +22,7 @@ export type HandInState =
 
 export function handInState(handIn: HandIn, now: number): HandInState {
   if (handIn.correction) return handIn.correction.items.length === 0 ? 'clean' : 'corrected';
-  if (handIn.submission.waitingFor === 'weekly-limit') return 'weekly-limit';
+  if (handIn.waitsForWeeklyLimit) return 'weekly-limit';
   const waited = now - new Date(handIn.submission.createdAt).getTime();
   return waited >= LATE_AFTER_MS ? 'late' : 'waiting';
 }

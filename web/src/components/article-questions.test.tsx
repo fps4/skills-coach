@@ -40,7 +40,7 @@ const categories: Pack['errorCategories'] = [
   },
 ];
 
-const waitingHandIn = (overrides: Partial<HandIn['submission']> = {}): HandIn => ({
+const waitingHandIn = (overrides: Partial<HandIn['submission']> = {}, waitsForWeeklyLimit = false): HandIn => ({
   submission: {
     submissionId: 's1',
     packId: 'p1',
@@ -51,6 +51,7 @@ const waitingHandIn = (overrides: Partial<HandIn['submission']> = {}): HandIn =>
     ...overrides,
   },
   correction: null,
+  waitsForWeeklyLimit,
 });
 
 const corrected = (items: Correction['items']): HandIn => ({
@@ -135,7 +136,7 @@ describe('ArticleQuestions', () => {
   });
 
   it('says answers held back wait for the weekly limit, not that they are late', () => {
-    renderQuestions([waitingHandIn({ waitingFor: 'weekly-limit' })], at(45));
+    renderQuestions([waitingHandIn({}, true)], at(45));
     const status = screen.getByRole('status');
     expect(within(status).getByText('Waiting for the weekly limit.')).toBeTruthy();
     expect(screen.queryByText('The correction is late.')).toBeNull();

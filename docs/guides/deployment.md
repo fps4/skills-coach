@@ -163,3 +163,10 @@ nothing to back up or migrate. A write through the api is searchable at once. On
 operator script appears at the next rebuild (`SEARCH_REBUILD_MINUTES`, default 15), or restart the
 api to rebuild now. `search index built` in the api log gives the document count and how long it
 took.
+
+**The weekly model limit** (`WEEKLY_MODEL_LIMIT_USD`, unset by default,
+[ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §7) is what one learner's model calls may
+cost in an ISO week, in USD at list price. The worker posts each answer's cost beside it; the api adds them up
+per learner when they are read. Past the limit a learner's new items are left out of the worker's queues until
+Monday 00:00 UTC. Unset, nothing is held back. Changing it needs a restart of the api and takes effect on the
+spend already posted.

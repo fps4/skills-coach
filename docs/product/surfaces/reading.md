@@ -148,7 +148,7 @@ GET  /api/v1/packs/:packId/reading?labels=a,b&sources=a,b&unread=true|false&lang
 GET  /api/v1/reading/:articleId?language=nl
 POST /api/v1/reading/:articleId/read   { read: boolean }
 POST /api/v1/reading/:articleId/answers   { answers: [{ questionId, text }] }
-GET  /api/v1/reading/:articleId/answers   → { handIns: [{ submission, correction | null }] }
+GET  /api/v1/reading/:articleId/answers   → { handIns: [{ submission, correction | null, waitsForWeeklyLimit }] }
 ```
 
 Response shape and the four contract commitments are specified in
@@ -201,7 +201,7 @@ correction in the same place (ADR-0035 §1, §11):
   |---|---|
   | handed in, under ten minutes | it **waits for correction** |
   | ten minutes with no correction | the correction is **late**, and the answers **stay queued** |
-  | the api marks it `waitingFor: 'weekly-limit'` | it **waits for the weekly limit** (ADR-0035 §7) — never "late" |
+  | the api says `waitsForWeeklyLimit: true` on the hand-in | it **waits for the weekly limit** (ADR-0035 §7) — never "late" |
   | corrected, with mistakes | each mistake: the learner's sentence, the corrected one, its fine category's **name and rule**, and the line of **why** |
   | corrected, no mistakes | it was **corrected with nothing to change** — not the same as waiting |
 

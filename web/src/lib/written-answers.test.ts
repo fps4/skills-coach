@@ -18,7 +18,11 @@ const correction = (items: Correction['items']): Correction => ({
   at: HANDED_IN,
 });
 
-const handIn = (overrides: Partial<HandIn['submission']> = {}, corrected: Correction | null = null): HandIn => ({
+const handIn = (
+  overrides: Partial<HandIn['submission']> = {},
+  corrected: Correction | null = null,
+  waitsForWeeklyLimit = false,
+): HandIn => ({
   submission: {
     submissionId: 's1',
     packId: 'p1',
@@ -29,6 +33,7 @@ const handIn = (overrides: Partial<HandIn['submission']> = {}, corrected: Correc
     ...overrides,
   },
   correction: corrected,
+  waitsForWeeklyLimit,
 });
 
 describe('where a hand-in stands', () => {
@@ -44,7 +49,7 @@ describe('where a hand-in stands', () => {
   });
 
   it('says it waits for the weekly limit, however long, and never calls that late', () => {
-    const held = handIn({ waitingFor: 'weekly-limit' });
+    const held = handIn({}, null, true);
     expect(handInState(held, at(0))).toBe('weekly-limit');
     expect(handInState(held, at(5 * LATE_AFTER_MS))).toBe('weekly-limit');
   });

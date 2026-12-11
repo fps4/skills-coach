@@ -402,6 +402,8 @@ describeIfMongo('written answers to an article', () => {
     expect(listed[0].submission.answers).toEqual([{ ref: 'q2', text: 'Ik schakel over.' }]);
     expect(listed[0].submission.status).toBe('pending');
     expect(listed[0].correction).toBeNull();
+    // No weekly limit is configured here, so nothing waits on it.
+    expect(listed.map((h: { waitsForWeeklyLimit: boolean }) => h.waitsForWeeklyLimit)).toEqual([false, false]);
     expect(listed[1].submission.submissionId).toBe(first);
     expect(listed[1].submission.status).toBe('corrected');
     expect(listed[1].correction.items[0].categories).toEqual(['word-order.verb-last']);

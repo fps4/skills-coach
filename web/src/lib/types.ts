@@ -239,8 +239,7 @@ export interface Submission {
  * A learner's written answers to an article's questions, handed in together (ADR-0035 §1).
  *
  * It has no block and no lesson; each answer's `ref` is the id of the question it answers.
- * `waitingFor` is set by the api while the answers are held back, and only for the weekly model
- * limit (ADR-0035 §7): the page says why they wait.
+ * What it waits on is on the `HandIn`, not here.
  */
 export interface HandInSubmission {
   submissionId: string;
@@ -248,7 +247,6 @@ export interface HandInSubmission {
   source: { kind: 'article'; id: string };
   answers: { ref: string; text: string }[];
   status: 'pending' | 'corrected';
-  waitingFor?: 'weekly-limit';
   createdAt: string;
   correctedAt?: string;
 }
@@ -257,6 +255,8 @@ export interface HandIn {
   submission: HandInSubmission;
   /** Null while the answers wait. */
   correction: Correction | null;
+  /** True while it is pending and the learner is past the weekly model limit (ADR-0035 §7). */
+  waitsForWeeklyLimit: boolean;
 }
 
 export interface Correction {

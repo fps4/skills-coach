@@ -28,6 +28,7 @@ import { getPack } from './content.js';
 import { postCorrection } from './corrections.js';
 import { newEventId, type ServiceContext } from './context.js';
 import { sessionLog, toSubmission, type SessionLog } from './submissions.js';
+import * as usage from './usage.js';
 
 // ---------------------------------------------------------------------------
 // The learner's side
@@ -78,9 +79,12 @@ export async function createArticleAnswers(
   return toSubmission(doc);
 }
 
+/** One hand-in as the learner reads it: the session log, and whether it waits on the weekly limit. */
+export type HandIn = SessionLog & { waitsForWeeklyLimit: boolean };
+
 /**
  * The learner's own hand-ins to one article, newest first, each with the correction that came back
- * (null while it waits). This is how the article page shows a learner what they handed in and what
+ * (null while it waits) and `waitsForWeeklyLimit`, as `GET /submissions/:id` says it. This is how the article page shows a learner what they handed in and what
  * was said of it when they return — the lesson routes leave an article's answers out on purpose.
  *
  * Found by `{ _id, learnerId }` like the article itself, so another learner's article is a 404.
@@ -90,7 +94,7 @@ export async function listForArticle(
   learnerId: string,
   articleId: string,
   { limit = 20 }: { limit?: number } = {},
-): Promise<SessionLog[]> {
+): Promise<HandIn[]> {
   const c = ctx.store.collections;
   const article = await c.articles.findOne({ _id: articleId, learnerId }, { projection: { _id: 1 } });
   if (!article) throw notFound(`article ${articleId}`);
@@ -100,7 +104,12 @@ export async function listForArticle(
     .sort({ createdAt: -1 })
     .limit(Math.min(Math.max(limit, 1), 50))
     .toArray();
-  return Promise.all(docs.map((doc) => sessionLog(ctx, doc._id)));
+  return Promise.all(
+    docs.map(async (doc) => {
+      const log = await sessionLog(ctx, doc._id);
+      return { ...log, waitsForWeeklyLimit: await waitsForWeeklyLimit(ctx, log.submission) };
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -123,14 +132,28 @@ export interface QueuedWrittenAnswer {
   profile: LearnerProfile | null;
 }
 
-/** Written answers in the queue, oldest first so nothing starves. */
+/**
+ * Whether this answer waits on the weekly model limit (ADR-0035 §7): it is an article's, still
+ * pending, and its learner is past the limit — so the worker's queue leaves it out. What the learner
+ * reads back with it, so the page can say why nothing has come.
+ */
+export async function waitsForWeeklyLimit(ctx: ServiceContext, submission: Submission): Promise<boolean> {
+  if (submission.source.kind !== 'article' || submission.status !== 'pending') return false;
+  return usage.overLimit(ctx, submission.learnerId);
+}
+
+/**
+ * Written answers in the queue, oldest first so nothing starves. A learner past the weekly model
+ * limit has none in it; they stay pending and are listed again once the week turns.
+ */
 export async function listQueue(
   ctx: ServiceContext,
   { status = 'pending', limit = 50 }: { status?: SubmissionStatus; limit?: number } = {},
 ): Promise<QueuedWrittenAnswer[]> {
   const c = ctx.store.collections;
+  const held = await usage.heldLearners(ctx);
   const docs = await c.submissions
-    .find({ 'source.kind': 'article', status })
+    .find({ 'source.kind': 'article', status, ...(held.length > 0 ? { learnerId: { $nin: held } } : {}) })
     .sort({ createdAt: 1 })
     .limit(Math.min(Math.max(limit, 1), 200))
     .toArray();

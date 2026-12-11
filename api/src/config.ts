@@ -67,6 +67,13 @@ const envSchema = z.object({
   SKILLS_DIR: z.string().optional(),
   /** Minutes between full rebuilds of the search index; 0 turns the timer off (ADR-0030). */
   SEARCH_REBUILD_MINUTES: z.coerce.number().int().nonnegative().default(15),
+
+  /**
+   * What one learner's model calls may cost in an ISO week, in USD, at list price (ADR-0035 §7).
+   * Past it the learner's new queue items wait until the week turns. Unset means no limit and
+   * nothing is held back.
+   */
+  WEEKLY_MODEL_LIMIT_USD: z.coerce.number().positive().optional(),
 });
 
 export type Environment = z.infer<typeof envSchema>['COACH_ENV'];
@@ -96,6 +103,11 @@ export interface SearchConfig {
   rebuildMinutes: number;
 }
 
+export interface UsageConfig {
+  /** Absent when no limit is configured. */
+  weeklyLimitUsd?: number;
+}
+
 export interface Config {
   env: Environment;
   port: number;
@@ -110,6 +122,7 @@ export interface Config {
   corsOrigins: string[];
   auditRetentionDays: number;
   search: SearchConfig;
+  usage: UsageConfig;
 }
 
 export class ConfigError extends Error {}
@@ -176,6 +189,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
       skillsDir: env.SKILLS_DIR ?? join(process.cwd(), '..', 'skills'),
       rebuildMinutes: env.SEARCH_REBUILD_MINUTES,
     },
+    usage: { weeklyLimitUsd: env.WEEKLY_MODEL_LIMIT_USD },
   };
 
   assertSafe(config, env.NODE_ENV);
