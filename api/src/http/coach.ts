@@ -17,6 +17,8 @@ import {
   packManifestSchema,
   postBlockReviewSchema,
   postCorrectionSchema,
+  postSpokenCorrectionSchema,
+  postTranscriptSchema,
   publishBlockSchema,
   termSuggestionSchema,
   upsertReadingSchema,
@@ -29,6 +31,7 @@ import * as drillDisputes from '../services/drill-disputes.js';
 import * as drillRequests from '../services/drill-requests.js';
 import * as learners from '../services/learners.js';
 import * as reading from '../services/reading.js';
+import * as recordings from '../services/recordings.js';
 import * as submissions from '../services/submissions.js';
 import * as termRequests from '../services/term-requests.js';
 import * as writtenAnswers from '../services/written-answers.js';
@@ -201,6 +204,41 @@ export function registerCoachRoutes(app: FastifyInstance, ctx: ServiceContext): 
       },
     });
 
+    return reply.status(201).send(result);
+  });
+
+  // --- recordings (ADR-0035 §4 steps 2-3, ADR-0036 §9) -------------------------
+  //
+  // What the worker posts for a recording in its queue (`GET /coach/v1/recordings`, in http/recordings.ts):
+  // the transcript, then its correction. The reply, which carries audio, is posted from there too.
+  // Each is answered with the least it can be — no words, no learner — see services/recordings.ts.
+
+  app.post('/coach/v1/recordings/:recordingId/transcript', async (request, reply) => {
+    const auth = requireCapability(request, 'queue:work');
+    const { recordingId } = request.params as { recordingId: string };
+    const result = await recordings.postTranscript(ctx, recordingId, postTranscriptSchema.parse(request.body));
+
+    await audit.record(ctx, {
+      principal: auth.principal,
+      action: 'recording.transcript.post',
+      resource: `recording/${recordingId}`,
+      meta: { ...HTTP },
+    });
+    return reply.status(201).send(result);
+  });
+
+  /** The written correction's shape, each item a mistake with fine categories or a slip with none. A second is a `409`. */
+  app.post('/coach/v1/recordings/:recordingId/correction', async (request, reply) => {
+    const auth = requireCapability(request, 'queue:work');
+    const { recordingId } = request.params as { recordingId: string };
+    const result = await recordings.correctRecording(ctx, recordingId, postSpokenCorrectionSchema.parse(request.body));
+
+    await audit.record(ctx, {
+      principal: auth.principal,
+      action: 'correction.post',
+      resource: `recording/${recordingId}`,
+      meta: { ...HTTP, categories: Object.keys(result.categoryTally), slips: result.slips },
+    });
     return reply.status(201).send(result);
   });
 
