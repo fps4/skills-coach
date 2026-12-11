@@ -5,7 +5,7 @@
 # both gates and ships, and CI cannot accidentally publish something that did not pass.
 
 # --- build stage: the gate ---
-FROM node:20-bookworm-slim AS build
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim AS build
 WORKDIR /api
 
 # Dependencies first, from the committed lockfile, so this layer caches across source changes.
@@ -19,7 +19,7 @@ RUN npm run typecheck && npm run lint && npm run build
 RUN npm ci --omit=dev
 
 # --- runtime stage ---
-FROM node:20-bookworm-slim AS runtime
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /api
 
