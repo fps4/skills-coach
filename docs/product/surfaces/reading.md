@@ -107,6 +107,29 @@ Facets are sorted by unread descending, then total, then alphabetically — the 
 next, so whatever has most waiting belongs at the top. A facet with nothing unread is kept, showing
 `0`, rather than disappearing.
 
+### Listening texts
+
+A text meant for the ear is an article with `mode: listen` and up to twenty keyed `listeningQuestions`
+([US-0029](https://maestro.fps4.nl/artifacts/art-bxr1krtjxf), on ADR-0017, ADR-0014 and ADR-0035 §1). Who writes the
+text and its questions is a coach session, beforehand; the runtime makes no audio and calls no model.
+
+- The questions are `mcq` payloads, filed as **the learner's own items** in their own block `listening-questions` of
+  the skill (a draft, never one of the skill's blocks on their pack page). The learner answers them through
+  `POST /drills/:id/attempts`, graded by the key, and a wrong answer records an occurrence on **each category the
+  question names** — the error log is written by the code that writes it for any keyed answer.
+- **The text is for the ear.** The library list has no summary for a listening article, and `GET /reading/:articleId`
+  gives no text or summary (`textWithheld: true`) until the learner asks with `?show=true`.
+- A load is refused, naming it, for a key that names an option the question does not have, a category the skill does
+  not declare, two questions with one stem, questions on an article that is not `listen`, or a listening article with no
+  question; nothing of the batch is stored.
+- Re-loading by slug keeps the progress on a question with the same stem (its key replaced), removes the ones no longer
+  carried, and a load that says nothing about them leaves them. Removing the article, or the pack with its history,
+  removes the questions and the progress on them.
+- **The archive carries it**: the article with its `mode` and `listeningQuestions`, and the progress and attempts on the
+  questions, which an import files before applying them.
+- Not built here: the audio of the text (US-0028), the worker that writes the audio (US-0027) and the page that plays it
+  (US-0026).
+
 ### Questions and written answers
 
 An article may carry up to twenty **questions**, loaded with it by a coach (who writes them is not decided
@@ -168,7 +191,7 @@ Newest first, by `addedAt`. A fresh load lands at the top.
 
 ```http
 GET  /api/v1/packs/:packId/reading?labels=a,b&sources=a,b&unread=true|false&language=nl
-GET  /api/v1/reading/:articleId?language=nl
+GET  /api/v1/reading/:articleId?language=nl&show=true   (a listening article's text only with show=true)
 POST /api/v1/reading/:articleId/read   { read: boolean }
 GET  /api/v1/packs/:packId/books/:book   → { book: { chapters, current, currentSet, counts } }
 PUT  /api/v1/packs/:packId/books/:book/current   { articleId | null }
@@ -268,6 +291,10 @@ make import-reading SOURCE=./articles PACKID=… LEARNER=…
   missing file.
 - A leading `#` that *is* the title is stripped from the body, because the surface renders the title
   itself.
+- `<slug>.listening.md` is a text for the ear, one file: its frontmatter names the `language` and the keyed
+  `questions` (the shape the coach API takes, without `kind`), and the markdown is the text. It loads as one listening
+  article; a slug that is also a reading article, a file with no `language` or no question, or a key that is broken is
+  skipped with a warning naming the file.
 - The importer validates with the **same schema** the API publishes through, so a file that would be
   refused on publish is refused here, where the filename is still in hand to name in the error.
 
@@ -289,6 +316,7 @@ make import-reading SOURCE=./articles PACKID=… LEARNER=…
 |---|---|
 | Language resolution, filters, facets | `api/src/domain/reading.ts` |
 | Library and article | `api/src/services/reading.ts` |
+| A listening article's questions, the text kept back | `api/src/domain/listening.ts` · `api/src/services/listening.ts` |
 | Books: chapter order, the current chapter | `api/src/domain/books.ts` · `api/src/services/books.ts` |
 | Routes | `api/src/http/learner.ts` (learner) · `api/src/http/coach.ts` (loading) |
 | Importer | `api/src/importer/reading-source.ts`, `import-reading.ts` |
