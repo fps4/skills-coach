@@ -274,6 +274,16 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
     return reply.status(201).send({ submission });
   });
 
+  /**
+   * The learner's own hand-ins to this article's questions, newest first, each with its correction
+   * or null while it waits. Another learner's article is a `404`.
+   */
+  app.get('/api/v1/reading/:articleId/answers', async (request) => {
+    const learner = await caller(request, 'submission:write');
+    const { articleId } = request.params as { articleId: string };
+    return { handIns: await writtenAnswers.listForArticle(ctx, learner.learnerId, articleId) };
+  });
+
   // --- submissions ----------------------------------------------------------
 
   app.post('/api/v1/lessons/:lessonId/submissions', async (request, reply) => {

@@ -64,6 +64,14 @@ export interface PackPresentation {
  * A skill is written in one language (ADR-0026): every text field here is one string. The api reads
  * packs stored in the older per-language shape into this one, so the viewer never sees it.
  */
+/** A kind of mistake a correction names, declared under an error family (ADR-0036 §1). */
+export interface FineCategory {
+  id: string;
+  name: string;
+  rule: string;
+  example?: { wrong: string; right: string };
+}
+
 export interface Pack {
   packId: string;
   title: string;
@@ -72,7 +80,7 @@ export interface Pack {
   translationLanguage: string;
   goal?: string;
   framework: Framework;
-  errorCategories: { id: string; label?: string; group?: string }[];
+  errorCategories: { id: string; label?: string; group?: string; fine?: FineCategory[] }[];
   presentation?: PackPresentation;
   /** How the skill's cards are answered (ADR-0027). Absent means typed. */
   flashcards?: { grading?: CardGrading; topics?: DeclaredTopic[] };
@@ -172,9 +180,18 @@ export interface ArticleSummary {
   languages: string[];
 }
 
-/** The article with the markdown of the resolved variant. */
+/** A question loaded with an article; answers to it carry its id (ADR-0035 §1). */
+export interface ArticleQuestion {
+  id: string;
+  prompt: string;
+  /** A length the learner is asked to reach. Guidance only. */
+  minWords?: number;
+}
+
+/** The article with the markdown of the resolved variant, and the questions that come with it. */
 export interface Article extends ArticleSummary {
   body: string;
+  questions: ArticleQuestion[];
 }
 
 export interface LabelFacet {
@@ -216,6 +233,30 @@ export interface Submission {
   status: 'pending' | 'corrected';
   createdAt: string;
   correctedAt?: string;
+}
+
+/**
+ * A learner's written answers to an article's questions, handed in together (ADR-0035 §1).
+ *
+ * It has no block and no lesson; each answer's `ref` is the id of the question it answers.
+ * What it waits on is on the `HandIn`, not here.
+ */
+export interface HandInSubmission {
+  submissionId: string;
+  packId: string;
+  source: { kind: 'article'; id: string };
+  answers: { ref: string; text: string }[];
+  status: 'pending' | 'corrected';
+  createdAt: string;
+  correctedAt?: string;
+}
+
+export interface HandIn {
+  submission: HandInSubmission;
+  /** Null while the answers wait. */
+  correction: Correction | null;
+  /** True while it is pending and the learner is past the weekly model limit (ADR-0035 §7). */
+  waitsForWeeklyLimit: boolean;
 }
 
 export interface Correction {

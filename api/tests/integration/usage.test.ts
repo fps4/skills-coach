@@ -276,6 +276,34 @@ describeIfMongo('model spend', () => {
       ).toBe(false);
     });
 
+    it('says on the article’s own hand-ins which wait for the limit, as the session log does', async () => {
+      const mine = await writeAnswer();
+      const articleId = (await call('GET', `/api/v1/submissions/${mine}`, 'learner-token')).json().submission.source
+        .id as string;
+      const handIns = async () =>
+        (await call('GET', `/api/v1/reading/${articleId}/answers`, 'learner-token')).json().handIns as {
+          submission: { submissionId: string };
+          waitsForWeeklyLimit: boolean;
+        }[];
+
+      // Under the limit nothing waits on it.
+      expect((await handIns()).map((h) => h.waitsForWeeklyLimit)).toEqual([false]);
+
+      expect((await correct(await writeAnswer('learner-token', learnerId, 'eerder'), usage(1.2))).statusCode).toBe(201);
+      expect((await myUsage()).overLimit).toBe(true);
+
+      const held = await handIns();
+      expect(held).toHaveLength(1);
+      expect(held[0]?.waitsForWeeklyLimit).toBe(true);
+      expect(held[0]?.waitsForWeeklyLimit).toBe(
+        (await call('GET', `/api/v1/submissions/${mine}`, 'learner-token')).json().waitsForWeeklyLimit,
+      );
+
+      // A corrected hand-in does not wait on anything.
+      await correct(mine, usage(0.1));
+      expect((await handIns()).map((h) => h.waitsForWeeklyLimit)).toEqual([false]);
+    });
+
     it('is not past it at exactly the limit, and is past it a cent over', async () => {
       await correct(await writeAnswer(), usage(1));
       expect((await myUsage()).overLimit).toBe(false);

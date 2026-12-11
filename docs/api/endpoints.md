@@ -88,6 +88,7 @@ reach another's work.
 | GET | `/reading/:articleId` | `lesson:read` | One article, in the resolved language. `?language` |
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
+| GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits, and `waitsForWeeklyLimit` → `{ handIns: [{ submission, correction, waitsForWeeklyLimit }] }`. `404` for another learner's article |
 | GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic |
 | GET | `/error-log/categories` | `progress:read` | Where each of your fine categories stands: Open, Practising, Resting or Closed. `?packId`. See below |
 | GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment |
@@ -487,6 +488,15 @@ While `overLimit`, the learner's new items are left out of the worker's queues a
 word request in `GET /blocks/:blockId/term-requests` and a written answer in `GET /submissions/:id` carry
 `waitsForWeeklyLimit`. They are listed again once the week turns, nothing is lost. With no limit configured
 nothing is held back.
+
+### `GET /reading/:articleId/answers`
+
+`{ "handIns": [{ "submission": { … }, "correction": { … } | null, "waitsForWeeklyLimit": false }] }` — the
+caller's own hand-ins to the article, newest first, at most twenty, each shaped as `GET /submissions/:id`
+shapes it, `waitsForWeeklyLimit` included (true while the hand-in is pending and the learner is past the
+weekly model limit). It is how the article
+page shows what was handed in, and what was said of it, when the learner comes back. Empty when nothing was
+handed in. Another learner's article is a `404`; a hand-in is never returned to anyone but its writer.
 
 ## Coach API — `/coach/v1`
 

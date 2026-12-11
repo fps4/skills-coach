@@ -27,7 +27,7 @@ import type { SubmissionDoc } from '../db/collections.js';
 import { getPack } from './content.js';
 import { postCorrection } from './corrections.js';
 import { newEventId, type ServiceContext } from './context.js';
-import { toSubmission } from './submissions.js';
+import { sessionLog, toSubmission, type SessionLog } from './submissions.js';
 import * as usage from './usage.js';
 
 // ---------------------------------------------------------------------------
@@ -77,6 +77,39 @@ export async function createArticleAnswers(
   };
   await ctx.store.collections.submissions.insertOne(doc);
   return toSubmission(doc);
+}
+
+/** One hand-in as the learner reads it: the session log, and whether it waits on the weekly limit. */
+export type HandIn = SessionLog & { waitsForWeeklyLimit: boolean };
+
+/**
+ * The learner's own hand-ins to one article, newest first, each with the correction that came back
+ * (null while it waits) and `waitsForWeeklyLimit`, as `GET /submissions/:id` says it. This is how the article page shows a learner what they handed in and what
+ * was said of it when they return — the lesson routes leave an article's answers out on purpose.
+ *
+ * Found by `{ _id, learnerId }` like the article itself, so another learner's article is a 404.
+ */
+export async function listForArticle(
+  ctx: ServiceContext,
+  learnerId: string,
+  articleId: string,
+  { limit = 20 }: { limit?: number } = {},
+): Promise<HandIn[]> {
+  const c = ctx.store.collections;
+  const article = await c.articles.findOne({ _id: articleId, learnerId }, { projection: { _id: 1 } });
+  if (!article) throw notFound(`article ${articleId}`);
+
+  const docs = await c.submissions
+    .find({ learnerId, 'source.kind': 'article', 'source.id': articleId })
+    .sort({ createdAt: -1 })
+    .limit(Math.min(Math.max(limit, 1), 50))
+    .toArray();
+  return Promise.all(
+    docs.map(async (doc) => {
+      const log = await sessionLog(ctx, doc._id);
+      return { ...log, waitsForWeeklyLimit: await waitsForWeeklyLimit(ctx, log.submission) };
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------
