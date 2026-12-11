@@ -79,7 +79,16 @@ export async function postCorrection(
     model: parsed.model,
     at: now,
   };
-  await ctx.store.collections.corrections.insertOne(doc);
+  try {
+    await ctx.store.collections.corrections.insertOne(doc);
+  } catch (error) {
+    // Two corrections at once both passed the check above and the unique index let one through. The
+    // loser is the same conflict the sequential case gives, before anything is counted.
+    if ((error as { code?: number }).code === 11000) {
+      throw conflict(`submission ${submissionId} has already been corrected`);
+    }
+    throw error;
+  }
 
   await ctx.store.collections.submissions.updateOne(
     { _id: submissionId },

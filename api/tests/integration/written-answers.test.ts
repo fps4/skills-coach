@@ -251,7 +251,7 @@ describeIfMongo('written answers to an article', () => {
 
     expect(response.statusCode).toBe(201);
     const body = response.json();
-    expect(body.correction).toMatchObject({ answerId: id, categoryTally: { 'word-order.other': 1 } });
+    expect(body).toMatchObject({ answerId: id, status: 'corrected', categoryTally: { 'word-order.other': 1 } });
     expect(JSON.stringify(body)).not.toContain(learnerId);
 
     const entries = await harness.store.collections.errorLog.find({ learnerId }).toArray();
@@ -268,6 +268,28 @@ describeIfMongo('written answers to an article', () => {
     expect(
       (await call('GET', '/coach/v1/written-answers?status=corrected', 'worker-token')).json().writtenAnswers,
     ).toHaveLength(1);
+  });
+
+  it('returns the worker only that it was stored: no error log, no example, no reference to the learner', async () => {
+    // An earlier piece of this learner's, already on the error log with its sentence as an example.
+    const earlier = await waiting();
+    await correct(earlier, [{ original: 'EERDERE-ZIN van de leerling', corrected: 'b', categories: ['spelling'] }]);
+    await answer([{ questionId: 'q2', text: 'Nog een antwoord.' }]);
+    const [next] = (await call('GET', '/coach/v1/written-answers', 'worker-token')).json().writtenAnswers;
+
+    const response = await correct(next.answerId, [{ original: 'c', corrected: 'd', categories: ['spelling'] }]);
+    expect(response.statusCode).toBe(201);
+    const body = response.json();
+    expect(Object.keys(body).sort()).toEqual(['answerId', 'at', 'categoryTally', 'correctionId', 'status']);
+    expect(body.categoryTally).toEqual({ spelling: 1 });
+
+    const text = JSON.stringify(body);
+    const ownerTag = articleId.split('.').find((part) => part.startsWith('r')) ?? 'r-none';
+    for (const leak of ['lessonRef', 'examples', 'EERDERE-ZIN', 'article:', articleId, ownerTag, learnerId]) {
+      expect(text, `leaked ${leak}`).not.toContain(leak);
+    }
+    // The leak was in the response only: the log itself still counts both, for the learner's own surfaces.
+    expect(await harness.store.collections.errorLog.findOne({ category: 'spelling' })).toMatchObject({ count: 2 });
   });
 
   it('counts a fine category on itself and on its family, as a lesson’s correction does', async () => {

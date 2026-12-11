@@ -466,7 +466,7 @@ export const TOOLS: ToolDef[] = [
         audit: {
           action: 'correction.post',
           resource: `written-answer/${answerId}`,
-          meta: { items: result.correction.items.length, categories: Object.keys(result.correction.categoryTally) },
+          meta: { categories: Object.keys(result.categoryTally) },
         },
       };
     },

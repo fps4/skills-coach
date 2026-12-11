@@ -194,8 +194,7 @@ export function registerCoachRoutes(app: FastifyInstance, ctx: ServiceContext): 
       resource: `written-answer/${answerId}`,
       meta: {
         ...HTTP,
-        items: result.correction.items.length,
-        categories: Object.keys(result.correction.categoryTally),
+        categories: Object.keys(result.categoryTally),
       },
     });
 

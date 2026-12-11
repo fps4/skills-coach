@@ -487,7 +487,7 @@ never the learner:
 }] }
 ```
 
-No learner id, name or email is in an item or in the correction's response. An answer whose skill or
+No learner id, name or email is in an item. The correction's response is `{ answerId, status: "corrected", correctionId, categoryTally, at }` and nothing more: no error-log entry, no example, no reference derived from the learner. Two corrections at once give one `201` and a `409`. An answer whose skill or
 article has been removed is left out. The correction body is a lesson's (`items`, `ratings`, `note`,
 `model`) and goes through the same path: categories are checked and rolled up as a lesson's are (an undeclared one is a `400`; a fine category
 counts on itself and its family; a family id with fine categories is filed under its `.other`, which

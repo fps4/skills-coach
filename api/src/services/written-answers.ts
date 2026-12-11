@@ -22,7 +22,7 @@ import {
 import { fineCategoriesOf, type ResolvedFineCategory } from '../domain/fine-categories.js';
 import { pickBody } from '../domain/reading.js';
 import { checkArticleAnswers } from '../domain/written-answers.js';
-import type { ArticleQuestion, ErrorLogEntry, LearnerProfile, Submission, SubmissionStatus } from '../domain/types.js';
+import type { ArticleQuestion, LearnerProfile, Submission, SubmissionStatus } from '../domain/types.js';
 import type { SubmissionDoc } from '../db/collections.js';
 import { getPack } from './content.js';
 import { postCorrection } from './corrections.js';
@@ -144,25 +144,24 @@ export async function listQueue(
 // The correction
 // ---------------------------------------------------------------------------
 
-/** What a correction of a written answer returns: what was stored and what moved, without the learner. */
+/**
+ * What posting a correction of a written answer returns: that it was stored, and the counts by
+ * category of this correction. Nothing else — no error-log entry (its examples are the learner's
+ * earlier sentences and its references derive from their id), and no echo of the items.
+ */
 export interface WrittenAnswerCorrection {
-  correction: {
-    correctionId: string;
-    answerId: string;
-    items: PostCorrectionInput['items'];
-    categoryTally: Record<string, number>;
-    ratings?: PostCorrectionInput['ratings'];
-    note?: string;
-    at: Date;
-  };
-  errorLog: Omit<ErrorLogEntry, 'learnerId'>[];
+  answerId: string;
+  status: 'corrected';
+  correctionId: string;
+  categoryTally: Record<string, number>;
+  at: Date;
 }
 
 /**
  * Correct a written answer. It is `postCorrection` — the same validation of categories, the same
  * counting on the error log, the same `409` on a second correction with the first left standing — and
  * only the shape handed back differs, because the one posting is the worker and has no business with
- * the learner's id.
+ * the learner: not their id, and not what their error log holds.
  */
 export async function correctWrittenAnswer(
   ctx: ServiceContext,
@@ -172,17 +171,12 @@ export async function correctWrittenAnswer(
   const doc = await ctx.store.collections.submissions.findOne({ _id: answerId });
   if (!doc || doc.source?.kind !== 'article') throw notFound(`written answer ${answerId}`);
 
-  const { correction, errorLog } = await postCorrection(ctx, answerId, input);
+  const { correction } = await postCorrection(ctx, answerId, input);
   return {
-    correction: {
-      correctionId: correction.correctionId,
-      answerId,
-      items: correction.items,
-      categoryTally: correction.categoryTally,
-      ...(correction.ratings ? { ratings: correction.ratings } : {}),
-      ...(correction.note ? { note: correction.note } : {}),
-      at: correction.at,
-    },
-    errorLog: errorLog.map(({ learnerId: _learner, ...entry }) => entry),
+    answerId,
+    status: 'corrected',
+    correctionId: correction.correctionId,
+    categoryTally: correction.categoryTally,
+    at: correction.at,
   };
 }
