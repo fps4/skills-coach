@@ -27,6 +27,13 @@ import type { DrillItem } from './types.js';
  */
 export const NO_TOPIC = '_none';
 
+/**
+ * A topic filter that names the whole deck: what "All topics" links to, so a learner who chose the
+ * whole deck is not led back to the chapter's topic (US-0030). Starts with an underscore for the
+ * reason `NO_TOPIC` does.
+ */
+export const ALL_TOPICS = '_all';
+
 /** What a declared topic's id looks like: what cards carry in `group`, and what a link names. */
 export const TOPIC_ID = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -154,4 +161,27 @@ export function deckTopics(
   const none = byTopic.has(NO_TOPIC) ? [{ id: NO_TOPIC, summary: summaryOf(NO_TOPIC) }] : [];
 
   return [...first, ...rest, ...none];
+}
+
+/**
+ * The topic the learner's chapter leads practice with (US-0030): the first of their current chapters'
+ * topics, in the order given, that is a topic of the deck and has a card due. Null when none is — a
+ * chapter whose topic has nothing to practise today does not empty the deck, and a learner with no
+ * book has no chapters to lead.
+ */
+export function leadingTopic(
+  chapterTopics: readonly string[],
+  deckTopicIds: readonly string[],
+  topicsWithDue: ReadonlySet<string>,
+): string | null {
+  return chapterTopics.find((id) => deckTopicIds.includes(id) && topicsWithDue.has(id)) ?? null;
+}
+
+/**
+ * The topics with `lead` first and the rest in the order they were. Unchanged when `lead` is null or
+ * is not among them; returns a new list.
+ */
+export function leadFirst<T extends { id: string }>(topics: readonly T[], lead: string | null): T[] {
+  const first = topics.find((topic) => topic.id === lead);
+  return first ? [first, ...topics.filter((topic) => topic !== first)] : [...topics];
 }

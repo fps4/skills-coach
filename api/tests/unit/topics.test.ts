@@ -10,6 +10,10 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_TOPICS,
+  TOPIC_ID,
+  leadFirst,
+  leadingTopic,
   cardTopic,
   declaredTopicFor,
   deckTopics,
@@ -188,5 +192,36 @@ describe('moving a labelled deck onto declared ids', () => {
   it('matches nothing it would have to guess at', () => {
     expect(declaredTopicFor('3 · Data Vault', declared)).toBeNull();
     expect(declaredTopicFor('Mine', declared)).toBeNull();
+  });
+});
+
+describe('the current chapter leads practice (US-0030)', () => {
+  const ids = ['a', 'b', 'c'];
+
+  it('the leading topic is the first chapter topic that is in the deck and has a card due', () => {
+    expect(leadingTopic(['b'], ids, new Set(['a', 'b']))).toBe('b');
+    expect(leadingTopic(['x', 'c', 'b'], ids, new Set(['a', 'b', 'c']))).toBe('c');
+  });
+
+  it('a chapter topic with nothing due, or not in the deck, leads nothing', () => {
+    expect(leadingTopic(['b'], ids, new Set(['a']))).toBeNull();
+    expect(leadingTopic(['x'], ids, new Set(['x']))).toBeNull();
+    expect(leadingTopic([], ids, new Set(['a']))).toBeNull();
+  });
+
+  it('the leading topic moves to the front and the others keep their order', () => {
+    const topics = ids.map((id) => ({ id }));
+    expect(leadFirst(topics, 'c').map((topic) => topic.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('no lead, or one that is not a topic, leaves the order as it was', () => {
+    const topics = ids.map((id) => ({ id }));
+    expect(leadFirst(topics, null)).toEqual(topics);
+    expect(leadFirst(topics, 'x')).toEqual(topics);
+  });
+
+  it('the whole-deck filter can be neither a label nor a declared id', () => {
+    expect(ALL_TOPICS.startsWith('_')).toBe(true);
+    expect(TOPIC_ID.test(ALL_TOPICS)).toBe(false);
   });
 });
