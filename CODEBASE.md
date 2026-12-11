@@ -41,6 +41,8 @@ api/src/
     fix-drill.ts       a drill for one fine category in four forms (gap, choose, order, rewrite): the rules
                        its key must satisfy, and how an answer is checked against it (ADR-0036 §4)
     reading.ts         which language variant a learner is shown, and the library's three filters
+    written-answers.ts an article's questions keep their ids across a re-load; what a hand-in of answers
+                       must satisfy (ADR-0035 §1)
     quiz.ts            assembling a sitting from weakness, and scoring one
     grading.ts         what to ask (masking a cue that holds the answer), what counts — typed,
                        overridden or self-graded — and what the learner is told
@@ -67,6 +69,9 @@ api/src/
                        untouched by a republish (ADR-0012)
     error-log.ts       the ONE place counters are written — a coach's correction and a
                        wrong answer against a key both go through it (ADR-0014)
+    written-answers.ts the written-answer queue: a learner's answers to an article's questions, what the
+                       worker or a coach is handed (the work, never the learner), and their correction
+                       through `postCorrection` (ADR-0035 §1)
     reading.ts         a learner's own library of articles: parallel text, loaded for one
                        person, and read state kept apart from the content (ADR-0017)
     quiz.ts            sittings: start, answer, finish. Grading delegates to drills.ts,

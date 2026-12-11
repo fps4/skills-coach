@@ -33,9 +33,10 @@ import {
   type BlockRef,
   type ItemRef,
 } from '../domain/portable.js';
-import { archiveSchema, type Archive } from '../domain/schemas.js';
+import { archiveSchema, type Archive, type ArticleInput } from '../domain/schemas.js';
+import { assignQuestionIds } from '../domain/written-answers.js';
 import { initialProgress, type DrillProgress } from '../domain/drill-progress.js';
-import { drillOrigin } from '../domain/types.js';
+import { drillOrigin, type ArticleQuestion } from '../domain/types.js';
 import { termFields, termPayload } from '../domain/flashcards.js';
 import type { DrillItemDoc } from '../db/collections.js';
 import { FROM_LEARNER } from './content.js';
@@ -99,7 +100,11 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
     c.enrollments.find({ learnerId }).toArray(),
     c.drillState.find({ learnerId }).toArray(),
     c.attempts.find({ learnerId }).sort({ at: 1 }).toArray(),
-    c.submissions.find({ learnerId }).sort({ createdAt: 1 }).toArray(),
+    // An article's written answers belong to no block and are not carried in the file (ADR-0035 §1).
+    c.submissions
+      .find({ learnerId, 'source.kind': { $ne: 'article' } })
+      .sort({ createdAt: 1 })
+      .toArray(),
     c.errorLog.find({ learnerId }).toArray(),
     c.blockReviews.find({ learnerId }).toArray(),
     c.quizSessions.find({ learnerId }).sort({ startedAt: 1 }).toArray(),
@@ -128,7 +133,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
     ...new Set([
       ...items.map((item) => item.blockId),
       ...drillState.map((doc) => doc.blockId),
-      ...submissions.map((doc) => doc.blockId),
+      ...submissions.flatMap((doc) => (doc.blockId ? [doc.blockId] : [])),
       ...blockReviews.map((doc) => doc.blockId),
       ...quizSessions.map((doc) => doc.blockId),
       ...enrollments.flatMap((doc) => (doc.currentBlockId ? [doc.currentBlockId] : [])),
@@ -161,7 +166,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
   const lessonOrderById = new Map(
     (
       await c.lessons
-        .find({ _id: { $in: submissions.map((doc) => doc.lessonId) } })
+        .find({ _id: { $in: submissions.flatMap((doc) => (doc.lessonId ? [doc.lessonId] : [])) } })
         .project<{ _id: string; order: number }>({ order: 1 })
         .toArray()
     ).map((lesson) => [lesson._id, lesson.order]),
@@ -241,8 +246,8 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
       ];
     }),
     submissions: submissions.flatMap((doc) => {
-      const block = blockRefById.get(doc.blockId);
-      const lesson = lessonOrderById.get(doc.lessonId);
+      const block = blockRefById.get(doc.blockId ?? '');
+      const lesson = lessonOrderById.get(doc.lessonId ?? '');
       if (!block || lesson === undefined) return [];
       return [
         {
@@ -296,7 +301,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
         },
       ];
     }),
-    articles: articles.map(({ _id, learnerId: _owner, packId, ...rest }) => ({
+    articles: articles.map(({ _id, learnerId: _owner, packId, questionIdsEver: _ever, ...rest }) => ({
       ...rest,
       pack: packId,
       readAt: readAtByArticle.get(_id) ?? null,
@@ -805,6 +810,8 @@ export async function importArchive(
         slug: article.slug,
         labels: article.labels,
         bodies: article.bodies,
+        // The questions travel with their ids, so a restored article keeps the ids its answers named.
+        ...(article.questions?.length ? questionsOf(article.questions) : {}),
         ...(article.source ? { source: article.source } : {}),
         ...(article.estimatedMinutes ? { estimatedMinutes: article.estimatedMinutes } : {}),
         // The earlier of the two: when this article actually entered the library.
@@ -860,4 +867,13 @@ export async function importArchive(
     sections,
     examples,
   };
+}
+
+/** An archived article's questions, each already carrying the id it was exported with. */
+function questionsOf(questions: NonNullable<ArticleInput['questions']>): {
+  questions: ArticleQuestion[];
+  questionIdsEver: string[];
+} {
+  const kept = assignQuestionIds(undefined, questions);
+  return { questions: kept, questionIdsEver: kept.map((question) => question.id) };
 }

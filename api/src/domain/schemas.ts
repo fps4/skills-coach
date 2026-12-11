@@ -280,6 +280,19 @@ export const articleBodySchema = z.object({
 });
 
 /**
+ * A question an article carries, as it is loaded (ADR-0035 §1). The id is optional: the runtime
+ * assigns one and keeps it across a re-load (`domain/written-answers.ts`); one written out pins it.
+ */
+export const articleQuestionSchema = z.object({
+  id: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9_-]{0,39}$/, 'a question id is 1–40 lower-case letters, digits, - or _')
+    .optional(),
+  prompt: nonEmpty.max(1_000),
+  minWords: z.number().int().positive().max(5_000).optional(),
+});
+
+/**
  * An article as it is loaded (ADR-0017).
  *
  * `slug` is the identity: re-loading the same slug for the same learner updates the article in
@@ -295,6 +308,8 @@ export const articleSchema = z
     slug: nonEmpty.max(120).regex(/^[a-z0-9][a-z0-9-]*$/, 'slug must be lower-case slug-like, with no dots'),
     labels: z.array(nonEmpty.max(60)).max(24).default([]),
     bodies: z.array(articleBodySchema).min(1).max(8),
+    /** Up to twenty, ordered as supplied (ADR-0035 §1). */
+    questions: z.array(articleQuestionSchema).max(20).optional(),
     source: z
       .object({
         url: z.string().url().max(2_000).optional(),
@@ -308,6 +323,14 @@ export const articleSchema = z
   .superRefine((value, ctx) => {
     // Two variants in one language means one of them is unreachable: resolution is by language, so
     // the second could never be picked and the learner would silently lose it.
+    const ids = (value.questions ?? []).flatMap((question) => (question.id ? [question.id] : []));
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['questions'],
+        message: 'two questions of an article cannot share an id',
+      });
+    }
     const tags = value.bodies.map((entry) => entry.language.toLocaleLowerCase());
     if (new Set(tags).size !== tags.length) {
       ctx.addIssue({
@@ -555,6 +578,17 @@ export const postBlockReviewSchema = z.object({
 export const createSubmissionSchema = z.object({
   answers: z.array(z.object({ ref: nonEmpty, text: z.string() })).min(1),
   speakingNote: z.string().optional(),
+});
+
+/**
+ * A learner's written answers to an article's questions (ADR-0035 §1). Which questions the article
+ * carries, and whether any answer has text, is the service's to check once the article is in hand.
+ */
+export const createArticleAnswersSchema = z.object({
+  answers: z
+    .array(z.object({ questionId: nonEmpty.max(40), text: z.string().max(20_000) }))
+    .min(1)
+    .max(20),
 });
 
 export const postAttemptSchema = z.object({
@@ -924,6 +958,7 @@ export type Archive = z.infer<typeof archiveSchema>;
 export type PackManifestInput = z.infer<typeof packManifestSchema>;
 export type PublishBlockInput = z.infer<typeof publishBlockSchema>;
 export type ArticleInput = z.infer<typeof articleSchema>;
+export type CreateArticleAnswersInput = z.infer<typeof createArticleAnswersSchema>;
 export type UpsertReadingInput = z.infer<typeof upsertReadingSchema>;
 export type SetReadInput = z.infer<typeof setReadSchema>;
 export type PostCorrectionInput = z.infer<typeof postCorrectionSchema>;

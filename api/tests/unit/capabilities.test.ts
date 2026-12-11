@@ -32,9 +32,10 @@ describe('resolveCapabilities', () => {
     }
   });
 
-  it('keeps queue:work out of the learner and coach roles', () => {
+  it('keeps queue:work out of the learner role, and gives it to a coach as well as the worker', () => {
     expect(resolveCapabilities(['learner']).capabilities.has('queue:work')).toBe(false);
-    expect(resolveCapabilities(['coach']).capabilities.has('queue:work')).toBe(false);
+    expect(resolveCapabilities(['coach']).capabilities.has('queue:work')).toBe(true);
+    expect(resolveCapabilities(['worker']).capabilities.has('queue:work')).toBe(true);
   });
 
   it('keeps a learner out of the coach’s queue of everyone’s submissions', () => {

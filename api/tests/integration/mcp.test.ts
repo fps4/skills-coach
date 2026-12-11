@@ -290,6 +290,8 @@ describeIfMongo('mcp', () => {
         'PUT /coach/v1/learners/:learnerId/profile': 'set_learner_profile',
         'GET /coach/v1/term-requests': 'list_term_requests',
         'PUT /coach/v1/term-requests/:requestId/suggestion': 'suggest_term',
+        'GET /coach/v1/written-answers': 'list_written_answers',
+        'POST /coach/v1/written-answers/:answerId/correction': 'post_written_answer_correction',
       };
 
       expect(routes.length).toBeGreaterThan(0);

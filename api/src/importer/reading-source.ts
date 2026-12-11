@@ -13,6 +13,9 @@
  * the two languages are separate files is one an agent can write, a person can proofread, and a
  * diff can show — which a single file holding both would not be.
  *
+ * An article's questions sit beside it in `<slug>.questions.md` (ADR-0035 §1): a list, one question
+ * to an item, written in the language the article is read in. See `parseQuestions`.
+ *
  * Each file is YAML frontmatter and then markdown. The markdown is never parsed here: the runtime
  * carries it and the viewer renders it, so anything the surface understands can be written without
  * touching this.
@@ -22,6 +25,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { articleSchema, type ArticleInput } from '../domain/schemas.js';
+
+/** `slug.questions.md` — the questions an article carries, written once for all its variants. */
+const QUESTIONS_FILE = /^([a-z0-9][a-z0-9-]*)\.questions\.md$/;
 
 /** `slug.lang.md` — the slug may hold dashes, the language tag may hold one region subtag. */
 const ARTICLE_FILE = /^([a-z0-9][a-z0-9-]*)\.([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\.md$/;
@@ -86,13 +92,69 @@ export function extractTitle(body: string, declared?: string): { title: string |
   return { title, body: sameAsTitle ? body.slice((first.index ?? 0) + first[0].length).trim() : body };
 }
 
-async function readVariants(directory: string): Promise<{ variants: VariantFile[]; warnings: string[] }> {
+/**
+ * The questions of one `<slug>.questions.md`.
+ *
+ * Each list item (`-`, `*`, `1.` or `1)`) is one question, and a following line indented under it
+ * continues it. An item may open with `[id]` to pin the question's id across a reword; otherwise the
+ * runtime assigns one and keeps it for as long as the prompt stands (`domain/written-answers.ts`).
+ * Frontmatter may give `minWords`, the length asked of every answer. Anything else in the file is
+ * left out and said so: a question the learner cannot see is better reported than guessed at.
+ */
+export function parseQuestions(raw: string): {
+  questions: { id?: string; prompt: string; minWords?: number }[];
+  warnings: string[];
+} {
+  const { meta, body } = splitFrontmatter(raw);
+  const minWords = (meta as { minWords?: unknown }).minWords;
+  const defaultWords =
+    typeof minWords === 'number' && Number.isInteger(minWords) && minWords > 0 ? minWords : undefined;
+
+  const items: string[] = [];
+  const warnings: string[] = [];
+  for (const line of body.split(/\r?\n/)) {
+    if (line.trim() === '') continue;
+    const item = /^(?:[-*]|\d+[.)])\s+(.*)$/.exec(line);
+    if (item) {
+      items.push((item[1] ?? '').trim());
+    } else if (/^\s+\S/.test(line) && items.length > 0) {
+      items[items.length - 1] += ` ${line.trim()}`;
+    } else {
+      warnings.push(`not a list item — left out: ${line.trim().slice(0, 60)}`);
+    }
+  }
+
+  const questions = items.flatMap((text) => {
+    const pinned = /^\[([a-z0-9][a-z0-9_-]{0,39})\]\s+(.*)$/.exec(text);
+    const prompt = (pinned ? pinned[2] : text)?.trim() ?? '';
+    if (!prompt) return [];
+    return [
+      {
+        ...(pinned ? { id: pinned[1] } : {}),
+        prompt,
+        ...(defaultWords ? { minWords: defaultWords } : {}),
+      },
+    ];
+  });
+  return { questions, warnings };
+}
+
+async function readVariants(
+  directory: string,
+): Promise<{ variants: VariantFile[]; questions: Map<string, string>; warnings: string[] }> {
   const entries = (await readdir(directory)).sort();
   const variants: VariantFile[] = [];
+  const questions = new Map<string, string>();
   const warnings: string[] = [];
 
   for (const entry of entries) {
     if (!entry.endsWith('.md')) continue;
+
+    const asked = QUESTIONS_FILE.exec(entry);
+    if (asked) {
+      questions.set(asked[1] as string, await readFile(join(directory, entry), 'utf8'));
+      continue;
+    }
 
     const match = ARTICLE_FILE.exec(entry);
     if (!match) {
@@ -105,7 +167,7 @@ async function readVariants(directory: string): Promise<{ variants: VariantFile[
     variants.push({ slug, language, file: entry, meta, body });
   }
 
-  return { variants, warnings };
+  return { variants, questions, warnings };
 }
 
 /**
@@ -151,7 +213,7 @@ function mergeArticleMeta(
  * article in a library is unfindable, and a wrong title is harder to notice than a missing file.
  */
 export async function loadReading(options: { source: string; only?: string }): Promise<LoadedReading> {
-  const { variants, warnings } = await readVariants(options.source);
+  const { variants, questions: questionFiles, warnings } = await readVariants(options.source);
 
   const bySlug = new Map<string, VariantFile[]>();
   for (const variant of variants) {
@@ -189,13 +251,33 @@ export async function loadReading(options: { source: string; only?: string }): P
 
     // The schema is the same one the API validates with, so a file that would be refused on
     // publish is refused here — where the filename is still in hand to name in the error.
-    const parsed = articleSchema.safeParse({ slug, bodies, ...mergeArticleMeta(group, warnings) });
+    const asked = questionFiles.get(slug);
+    const questions = asked === undefined ? undefined : parseQuestions(asked);
+    for (const problem of questions?.warnings ?? []) warnings.push(`${slug}.questions.md: ${problem}`);
+    if (questions && questions.questions.length === 0) {
+      warnings.push(`${slug}.questions.md: no questions in it — the article will carry none`);
+    }
+
+    const parsed = articleSchema.safeParse({
+      slug,
+      bodies,
+      ...(questions ? { questions: questions.questions } : {}),
+      ...mergeArticleMeta(group, warnings),
+    });
     if (!parsed.success) {
       warnings.push(`${slug}: ${parsed.error.issues.map((issue) => issue.message).join('; ')} — skipped`);
       continue;
     }
 
     articles.push(parsed.data);
+  }
+
+  // A questions file whose article is not in this load asks nothing of anyone — say so.
+  for (const slug of [...questionFiles.keys()].sort()) {
+    if (options.only && slug !== options.only) continue;
+    if (!articles.some((article) => article.slug === slug)) {
+      warnings.push(`${slug}.questions.md: no article ${slug} is loaded with it — skipped`);
+    }
   }
 
   return { articles, warnings };
