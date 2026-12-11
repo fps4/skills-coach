@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { TOPIC_ID } from './topics.js';
 import { ARCHIVE_KIND } from './portable.js';
 import { fixDrillProblems } from './fix-drill.js';
+import { MAX_REPLY_BYTES, MAX_REPLY_SECONDS, RECORDING_MEDIA_TYPES } from './recordings.js';
 import type { FixPayload } from './types.js';
 
 const nonEmpty = z.string().trim().min(1);
@@ -638,6 +639,44 @@ export const postCorrectionSchema = z.object({
   usage: usageSchema.optional(),
 });
 
+/**
+ * What a recording's transcript is (ADR-0035 §4 step 2): the words said, as transcribed and not
+ * tidied. The service that made it is not named, and the cost of making it rides in `usage`.
+ */
+export const postTranscriptSchema = z.object({
+  text: nonEmpty.max(20_000),
+  usage: usageSchema.optional(),
+});
+
+/**
+ * The correction of a transcript (ADR-0035 §4 step 3, ADR-0036 §9): the written correction's shape,
+ * with each item either a mistake — one or more fine categories the skill declares — or a spoken slip,
+ * which names none and is counted nowhere.
+ */
+export const spokenCorrectionItemSchema = z.discriminatedUnion('kind', [
+  correctionItemSchema.extend({ kind: z.literal('mistake') }).strict(),
+  z.object({ kind: z.literal('slip'), original: nonEmpty, explanation: z.string().optional() }).strict(),
+]);
+
+export const postSpokenCorrectionSchema = postCorrectionSchema.extend({
+  items: z.array(spokenCorrectionItemSchema).default([]),
+});
+
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/** A short spoken reply (ADR-0035 §4 step 4): its text, and its audio — base64, a minute at the most. */
+export const postReplySchema = z.object({
+  text: nonEmpty.max(2_000),
+  audio: z
+    .string()
+    .min(1)
+    .max(Math.ceil((MAX_REPLY_BYTES * 4) / 3) + 4)
+    .regex(BASE64, 'audio is base64'),
+  mediaType: z.enum(RECORDING_MEDIA_TYPES),
+  durationSeconds: z.number().positive().max(MAX_REPLY_SECONDS),
+  usage: usageSchema.optional(),
+});
+
 export const postBlockReviewSchema = z.object({
   whatWentWell: z.string().optional(),
   topErrors: z.array(z.string()).optional(),
@@ -1081,6 +1120,9 @@ export type SetCurrentChapterInput = z.infer<typeof setCurrentChapterSchema>;
 export type SetReadInput = z.infer<typeof setReadSchema>;
 export type UsageInput = z.infer<typeof usageSchema>;
 export type PostCorrectionInput = z.infer<typeof postCorrectionSchema>;
+export type PostTranscriptInput = z.infer<typeof postTranscriptSchema>;
+export type PostSpokenCorrectionInput = z.infer<typeof postSpokenCorrectionSchema>;
+export type PostReplyInput = z.infer<typeof postReplySchema>;
 export type PostBlockReviewInput = z.infer<typeof postBlockReviewSchema>;
 export type CreateSubmissionInput = z.infer<typeof createSubmissionSchema>;
 export type CreateLearnerTermInput = z.infer<typeof createLearnerTermSchema>;

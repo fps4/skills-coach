@@ -9,6 +9,7 @@
  */
 
 import { z } from 'zod';
+import type { CorrectionItem } from './types.js';
 
 /** What one recording may weigh and last. The size is checked on the bytes; the length is the client's word. */
 export const MAX_RECORDING_BYTES = 10 * 1024 * 1024;
@@ -69,6 +70,57 @@ export function checkRecording(candidate: RecordingCandidate): string[] {
   return problems;
 }
 
+/**
+ * What the spoken reply may weigh and last (ADR-0035 §4 step 4): a short answer that asks one thing
+ * back, a minute at the most. The bytes bound what a worker's post can put in the store.
+ */
+export const MAX_REPLY_SECONDS = 60;
+export const MAX_REPLY_BYTES = 3 * 1024 * 1024;
+
+/** What is wrong with the audio of a reply, once decoded. Empty when nothing is. */
+export function checkReplyAudio(bytes: number): string[] {
+  if (bytes <= 0) return ['a reply holds no audio'];
+  if (bytes > MAX_REPLY_BYTES) return [`a reply's audio is at most ${MAX_REPLY_BYTES / (1024 * 1024)} MB`];
+  return [];
+}
+
+/** A mistake in what was said: counted on its fine category like one in writing (ADR-0036 §9). */
+export interface SpokenMistake extends CorrectionItem {
+  kind: 'mistake';
+}
+
+/**
+ * A spoken slip — a restart, a filler, a word begun and dropped — that is not a mistake and is
+ * counted nowhere (ADR-0035 §4 step 3, ADR-0036 §9). It is kept as said, so the learner reads it
+ * marked apart, and names no category.
+ */
+export interface SpokenSlip {
+  kind: 'slip';
+  original: string;
+  explanation?: string;
+}
+
+export type SpokenItem = SpokenMistake | SpokenSlip;
+
+/**
+ * Set the slips apart from the mistakes. What is handed on to be counted is the mistakes only, in the
+ * shape a written correction's items have; a slip never reaches the error log, the states of the
+ * fine categories or a request for drills.
+ */
+export function splitSpokenItems(items: readonly SpokenItem[]): { mistakes: CorrectionItem[]; slips: SpokenSlip[] } {
+  const mistakes: CorrectionItem[] = [];
+  const slips: SpokenSlip[] = [];
+  for (const item of items) {
+    if (item.kind === 'slip') {
+      slips.push(item);
+      continue;
+    }
+    const { kind: _kind, ...mistake } = item;
+    mistakes.push(mistake);
+  }
+  return { mistakes, slips };
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** When the audio of a recording analysed at this instant stops being kept. */
@@ -122,6 +174,26 @@ export const archiveRecordingSchema = z.object({
   /** Whether the audio is still held by the runtime — true with `audio: null` means it was left out of this file. */
   audioKept: z.boolean(),
   audioDeletedAt: z.coerce.date().optional(),
+  /** What was said, once transcribed — the learner's own words, which stay after the audio goes. */
+  transcript: z.string().optional(),
+  /** The correction of the transcript: its mistakes, and its slips marked apart. */
+  correction: z
+    .object({
+      items: z.array(
+        z.object({
+          original: z.string(),
+          corrected: z.string(),
+          categories: z.array(z.string()),
+          explanation: z.string().optional(),
+        }),
+      ),
+      slips: z.array(z.object({ original: z.string(), explanation: z.string().optional() })),
+      note: z.string().optional(),
+      at: z.coerce.date(),
+    })
+    .optional(),
+  /** The text of the spoken reply; its audio is not carried. */
+  replyText: z.string().optional(),
 });
 
 export type ArchiveRecording = z.infer<typeof archiveRecordingSchema>;

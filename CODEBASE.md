@@ -49,7 +49,9 @@ api/src/
     written-answers.ts an article's questions keep their ids across a re-load; what a hand-in of answers
                        must satisfy (ADR-0035 §1)
     recordings.ts      a recorded answer to a speaking prompt: what may be stored (audio, 10 MB, five minutes), and the
-                       thirty days its audio is kept after the analysis (ADR-0035 §4, §9)
+                       thirty days its audio is kept after the analysis; a spoken correction's items split into
+                       mistakes, which are counted, and slips, which are not; what a reply may weigh (a minute)
+                       (ADR-0035 §4, §9, ADR-0036 §9)
     usage.ts           which ISO week an instant is in, the sum of what was posted, and when a week's
                        cost is past the limit (ADR-0035 §7)
     quiz.ts            assembling a sitting from weakness, and scoring one
@@ -99,7 +101,9 @@ api/src/
                        worker or a coach is handed (the work, never the learner), and their correction
                        through `postCorrection` (ADR-0035 §1)
     recordings.ts      a learner's recorded answers: the audio in GridFS, the queue the worker reads (the work, never
-                       the learner), and the daily deletion of audio thirty days after its analysis (ADR-0035 §4, §9)
+                       the learner), what the worker posts back — transcript, correction through `corrections.ts`'s
+                       `correctPiece`, and a reply whose post analyses the recording — and the daily deletion of audio
+                       thirty days after its analysis (ADR-0035 §4, §9, ADR-0036 §9)
     usage.ts           model spend: a post's `usage` filed per learner and week, the learner's week added
                        up when read, and the learners past the weekly limit whose items the queues
                        leave out (ADR-0035 §7)

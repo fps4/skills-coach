@@ -292,19 +292,23 @@ describeIfMongo('mcp', () => {
         'PUT /coach/v1/term-requests/:requestId/suggestion': 'suggest_term',
         'GET /coach/v1/written-answers': 'list_written_answers',
         'POST /coach/v1/written-answers/:answerId/correction': 'post_written_answer_correction',
+        'POST /coach/v1/recordings/:recordingId/transcript': 'post_recording_transcript',
+        'POST /coach/v1/recordings/:recordingId/correction': 'post_recording_correction',
         'GET /coach/v1/packs/:packId/disputed-drills': 'list_disputed_drills',
         'GET /coach/v1/drill-requests': 'list_drill_requests',
         'POST /coach/v1/drill-requests/:requestId/drills': 'post_drills',
       };
 
-      // The recordings' two routes live in `http/recordings.ts` with the learner's, because the audio
+      // The recordings' routes with audio in them live in `http/recordings.ts` with the learner's, because the audio
       // body needs a parser of its own, and so are read from there. They have no tool on purpose: a
       // tool's result is JSON text, a recording is up to ten megabytes of someone's voice, and `/mcp`
       // keys on the coach role, so the worker, which is who fetches it, is shut out of it anyway
-      // (ADR-0035 §10). Both are `queue:work` over HTTP, for the worker and a coach's own client.
+      // (ADR-0035 §10). All are `queue:work` over HTTP, for the worker and a coach's own client.
       const noTool: Record<string, string> = {
         'GET /coach/v1/recordings': 'audio queue: the worker reads it over HTTP, bytes do not travel as a tool result',
         'GET /coach/v1/recordings/:recordingId/audio': 'audio: bytes do not travel as a tool result',
+        'POST /coach/v1/recordings/:recordingId/reply':
+          'carries the reply’s audio, which a tool call cannot hold and a coach session cannot make',
       };
       const recordingSource = await readFile(new URL('../../src/http/recordings.ts', import.meta.url), 'utf8');
       const recordingRoutes = [
