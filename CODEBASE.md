@@ -146,12 +146,20 @@ worker/src/
                  clips and files an undeclared category under its family's `.other` — pure (ADR-0035 §1, §8)
   corrector.ts   a model call: an answer's article, questions, answers, categories and profile in, mistakes
                  out, with the tokens it used and what they cost
+  drills.ts      what a request for drills asks of the model and what may be posted: the prompt (the mistake
+                 and the category's rule in delimited blocks, the first drill from the mistake's sentence), the
+                 answer's shape, `toDrill`, and the four forms' rules copied from the api's `fix-drill.ts` and
+                 pinned to its cases by `tests/drills.test.ts` — pure (ADR-0036 §4, §5)
+  drill-writer.ts  a model call: a request in, six drills out; a drill that breaks its form is asked for once more
+                 with the rule it broke, and the cost of both calls is posted (ADR-0036 §5, ADR-0035 §7)
   prices.ts      the price table (`WORKER_PRICES` over documented defaults) and the cost of a call (ADR-0035 §7)
   coach-api.ts   `/coach/v1` with a client-credentials token — its only way in (ADR-0001)
   config.ts      the client it signs in as: `WORKER_CLIENT_*`, the old `COACH_CLIENT_*` read for one release;
-                 each task's model: `WORKER_MODEL` for words, `WORKER_MODEL_CORRECT` for corrections (ADR-0035 §6)
-  worker.ts      one pass per queue (words, written answers), oldest first, each with its own growing wait
-                 for an item that fails; a 409 on a correction is let go
+                 each task's model: `WORKER_MODEL` for words, `WORKER_MODEL_CORRECT` for corrections, `WORKER_MODEL_DRILLS`
+                 for drills (ADR-0035 §6)
+  worker.ts      one pass per queue (words, written answers, requests for drills), oldest first, each with its
+                 own growing wait for an item that fails; a 409 or 404 is let go; a 400 on drills asks the
+                 model once more with the api's message
   index.ts       the loop; without ANTHROPIC_API_KEY it idles and says so rather than crash-looping
 ```
 
