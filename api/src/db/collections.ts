@@ -11,6 +11,7 @@
 import type { Collection, Db, ObjectId } from 'mongodb';
 import type {
   Article,
+  BookState,
   Attempt,
   Block,
   BlockReview,
@@ -18,6 +19,7 @@ import type {
   DrillItem,
   Enrollment,
   ErrorLogEntry,
+  FixPayload,
   Learner,
   Lesson,
   PackManifest,
@@ -49,8 +51,10 @@ export const COLLECTIONS = {
   quizSessions: 'quizSessions',
   articles: 'articles',
   readingState: 'readingState',
+  bookState: 'bookState',
   termRequests: 'termRequests',
   drillRequests: 'drillRequests',
+  drillDisputes: 'drillDisputes',
   usage: 'usage',
   recordings: 'recordings',
   auditEvents: 'auditEvents',
@@ -78,6 +82,12 @@ export type FineCategoryStateDoc = FineCategoryState & {
   packId: string;
   fineCategory: string;
   familyId: string;
+  /**
+   * When a correction last named it: where the answers that count toward Open and Practising begin.
+   * What the state is worked out again from when a drill is disputed (`replayDrillAnswers`). Absent on
+   * a state written before it was kept, which then reads from `since`.
+   */
+  openedAt?: Date;
   updatedAt: Date;
   /** Counts writes. A write names the revision it read, so two at once cannot both win (`services/fine-categories.ts`). */
   rev: number;
@@ -88,6 +98,8 @@ export type QuizSessionDoc = Omit<QuizSession, 'sessionId'> & { _id: string };
 export type ArticleDoc = Omit<Article, 'articleId'> & { _id: string };
 /** Per learner, per article. Present means read — there is no "unread" row to write (ADR-0017). */
 export type ReadingStateDoc = ReadingState & { _id: string };
+/** Per learner, per book: the chapter they set as the one they are on (US-0034). */
+export type BookStateDoc = BookState & { _id: string };
 
 /**
  * A learner's request to have a word filled in, and what a coach suggested for it (ADR-0023).
@@ -126,6 +138,24 @@ export interface DrillRequestDoc {
   mistake: Mistake;
   requestedAt: Date;
   answeredAt?: Date;
+}
+
+/**
+ * A learner's dispute of one drill's key (ADR-0036 §8). One per learner and drill: the drill is
+ * withdrawn from the moment it is filed. `_id` is random and is what a coach reads it by, because a
+ * drill's own id carries a tag derived from its owner. The drill is kept as it was disputed, so the
+ * coach can read the key after a republish has swept the drill away.
+ */
+export interface DrillDisputeDoc {
+  _id: string;
+  learnerId: string;
+  drillItemId: string;
+  packId: string;
+  fineCategory: string;
+  familyId?: string;
+  reason: string;
+  drill: Pick<FixPayload, 'form' | 'prompt' | 'options' | 'parts' | 'key' | 'variants' | 'why'>;
+  at: Date;
 }
 
 /**
@@ -210,8 +240,10 @@ export interface Collections {
   quizSessions: Collection<QuizSessionDoc>;
   articles: Collection<ArticleDoc>;
   readingState: Collection<ReadingStateDoc>;
+  bookState: Collection<BookStateDoc>;
   termRequests: Collection<TermRequestDoc>;
   drillRequests: Collection<DrillRequestDoc>;
+  drillDisputes: Collection<DrillDisputeDoc>;
   usage: Collection<UsageDoc>;
   recordings: Collection<RecordingDoc>;
   auditEvents: Collection<AuditEventDoc>;
@@ -247,8 +279,10 @@ export function collections(db: Db): Collections {
     quizSessions: db.collection<QuizSessionDoc>(COLLECTIONS.quizSessions),
     articles: db.collection<ArticleDoc>(COLLECTIONS.articles),
     readingState: db.collection<ReadingStateDoc>(COLLECTIONS.readingState),
+    bookState: db.collection<BookStateDoc>(COLLECTIONS.bookState),
     termRequests: db.collection<TermRequestDoc>(COLLECTIONS.termRequests),
     drillRequests: db.collection<DrillRequestDoc>(COLLECTIONS.drillRequests),
+    drillDisputes: db.collection<DrillDisputeDoc>(COLLECTIONS.drillDisputes),
     usage: db.collection<UsageDoc>(COLLECTIONS.usage),
     recordings: db.collection<RecordingDoc>(COLLECTIONS.recordings),
     auditEvents: db.collection<AuditEventDoc>(COLLECTIONS.auditEvents),

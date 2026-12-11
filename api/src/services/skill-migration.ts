@@ -28,6 +28,7 @@ import type { DrillProgress } from '../domain/drill-progress.js';
 import type { TermPayload } from '../domain/types.js';
 import { conflict } from '../http/errors.js';
 import { getPack, listBlocks, publishBlock } from './content.js';
+import { bookStateIdFor } from './books.js';
 import { articleIdFor, drillIdFor, drillStateIdFor, readingStateIdFor, type ServiceContext } from './context.js';
 import { enroll } from './learners.js';
 
@@ -245,6 +246,22 @@ async function migrateLearner(
           { upsert: true },
         );
       }
+    }
+    // The chapter the learner set in each book moves with its chapters (US-0034).
+    for (const state of await c.bookState.find({ learnerId, packId: options.from }).toArray()) {
+      const chapter = articles.find((article) => article._id === state.articleId);
+      if (!chapter) continue;
+      await c.bookState.replaceOne(
+        { _id: bookStateIdFor(learnerId, options.reading, state.book) },
+        {
+          learnerId,
+          packId: options.reading,
+          book: state.book,
+          articleId: articleIdFor(options.reading, learnerId, chapter.slug),
+          updatedAt: state.updatedAt,
+        },
+        { upsert: true },
+      );
     }
     if (articles.length > 0) await enroll(ctx, learnerId, options.reading);
 

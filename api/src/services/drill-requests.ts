@@ -30,6 +30,7 @@ import { fineCategoriesOf, familyOfFine, type ResolvedFineCategory } from '../do
 import type { FixPayload, LearnerProfile } from '../domain/types.js';
 import type { BlockDoc, DrillRequestDoc } from '../db/collections.js';
 import { getPack } from './content.js';
+import { disputedAmong } from './drill-disputes.js';
 import { blockIdFor, drillIdFor, type ServiceContext } from './context.js';
 import * as usage from './usage.js';
 
@@ -84,12 +85,20 @@ export async function queueDrillRequests(ctx: ServiceContext, input: QueueDrillR
         { projection: { _id: 1 } },
       )
       .toArray();
+    // A drill whose key the learner disputed is withdrawn: it is not waiting to be answered, and a new
+    // one is asked for in its place (ADR-0036 §8).
+    const withdrawn = await disputedAmong(
+      ctx,
+      input.learnerId,
+      own.map((doc) => doc._id),
+    );
+    const live = own.filter((doc) => !withdrawn.has(doc._id));
     const answered =
-      own.length === 0
+      live.length === 0
         ? 0
         : await c.drillState.countDocuments({
             learnerId: input.learnerId,
-            drillItemId: { $in: own.map((doc) => doc._id) },
+            drillItemId: { $in: live.map((doc) => doc._id) },
           });
     const openRequests = await c.drillRequests.countDocuments({
       learnerId: input.learnerId,
@@ -97,7 +106,7 @@ export async function queueDrillRequests(ctx: ServiceContext, input: QueueDrillR
       fineCategory,
       status: 'requested',
     });
-    if (!needsDrillRequest({ unansweredDrills: own.length - answered, openRequests })) continue;
+    if (!needsDrillRequest({ unansweredDrills: live.length - answered, openRequests })) continue;
 
     const doc: DrillRequestDoc = {
       _id: randomUUID(),

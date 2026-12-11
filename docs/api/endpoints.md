@@ -67,7 +67,8 @@ reach another's work.
 | GET | `/submissions/:id` | `submission:write` | The session log. `403` for another learner's |
 | GET | `/drills` | `drill:practice` | Due items as **prompts**. Requires `blockId` or `packId`. `?mode=learn` adds each card's back and records nothing. `?topic=` narrows a deck to one topic |
 | GET | `/drills/today` | `drill:practice` | Today's drills: the waiting drills of your Open and Practising fine categories as prompts, most recently wrong first, at most twenty. `?packId`. See below |
-| POST | `/drills/:drillItemId/attempts` | `drill:practice` | Grade an attempt — typed, or `{ self: got\|missed }` on a self-graded skill |
+| POST | `/drills/:drillItemId/attempts` | `drill:practice` | Grade an attempt — typed, or `{ self: got\|missed }` on a self-graded skill. A drill whose key was disputed is withdrawn: `409` |
+| POST | `/drills/:drillItemId/dispute` | `drill:practice` | `{ reason }` — mark the key of one of your drills as wrong. The drill is withdrawn and its answers are left out of its category's state → `201`; again, `200`. See below |
 | POST | `/drills/:drillItemId/reveal` | `drill:practice` | `{ stage }` — the back of a card on a self-graded skill. Records nothing |
 | POST | `/drills/reset` | `drill:practice` | Clear progress for a scope. Refuses an unscoped reset |
 | POST | `/quiz/sessions` | `drill:practice` | Start a sitting → `201` |
@@ -93,9 +94,11 @@ reach another's work.
 | POST | `/recordings` | `speech:record` | The body is the audio, `Content-Type` its type; `?lessonId&sectionId` or `?articleId&questionId`, and `?durationSeconds` — a recorded answer to a speaking prompt → `201` `{ recording }`. See Recordings below |
 | GET | `/recordings/:recordingId` | `speech:record` | Your own recording: status, whether its audio is still kept and until when. `404` for another's |
 | GET | `/recordings/:recordingId/audio` | `speech:record` | Your own audio, in the type it was sent. `404` for another's, and once deleted |
+| GET | `/packs/:packId/books/:book` | `lesson:read` | One of your textbooks: its chapters in order, each with topic, word count and read mark, and the chapter you are on → `{ book }`. `404` for a book that is not yours. See below |
+| PUT | `/packs/:packId/books/:book/current` | `reading:track` | `{ articleId }` — the chapter you are on; `{ articleId: null }` goes back to the first unread → `{ book }`. `404` for a chapter that is not in your book |
 | GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic; `errorLog.fine` is the pack's fine categories as `GET /error-log/categories` lists them, under the families in `errorLog.entries` |
 | GET | `/error-log/categories` | `progress:read` | Where each of your fine categories stands: Open, Practising, Resting or Closed. `?packId`. See below |
-| GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment |
+| GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment. `?audio=1` also carries the audio of your recordings — see Recordings |
 | POST | `/archive/import` | `progress:restore` | Put an archive back. `?dryRun=true` reports and writes nothing |
 
 ### `GET /me/menu` and `PUT /me/menu`
@@ -226,6 +229,24 @@ cleared is a `400`, and a typed skill's card is a `400` — it is revealed by an
 
 `otherValidOrder: true` with `correct: false` means the learner built the *other* correct order —
 good material, wrong round. Requesting stage 2 before stage 1 is cleared is a `400`.
+
+### `POST /drills/:drillItemId/dispute`
+
+`{ "reason": "…" }` — one line (1 to 300 characters, trimmed), and nothing else in the body.
+
+A learner marks the key of a drill that fixes a mistake as wrong ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §8).
+The drill is **withdrawn in the same write**: it is no longer in `GET /drills/today` or in `GET /drills`, and an
+attempt at it is a `409`. Its answers are **left out of its category's state**, which is worked out again from the
+answers that remain, since the correction that last named the category, each by the rule it was given by: a wrong
+answer left out lets the run it broke carry on; a right one left out takes itself from the run and its day from the
+days; with none left the category is Open again. A Resting category moves back only if the answers that remain no
+longer rest it, and a Closed one stays. A drill disputed is also not one of the six waiting, so the next correction of
+its category asks for new drills in its place.
+
+`201 { drillItemId, withdrawn: true, reason, at }`. Disputing a drill again is the same dispute: `200`, the same body,
+and the first reason stands; two at once file one. Someone else's drill, or one that is not there, is a `404`. A drill
+that does not fix a mistake (a card, a question) has no generated key to dispute: `400`, as is a missing, blank or
+over-long reason. Nothing is scored: the dispute is a record for the coach and the share below.
 
 ### `GET /drills/today`
 
@@ -484,6 +505,38 @@ Four things this contract commits to:
 `questions`: `[{ id, prompt, minWords? }]`, up to twenty, empty when the article carries none. Another learner's
 article is a `404`, not a `403`: to them it does not exist.
 
+### `GET /packs/:packId/books/:book`
+
+`?language=nl` picks the language the chapter titles are shown in, as for the library.
+
+A textbook ([ADR-0017](https://maestro.fps4.nl/artifacts/art-vt9f6r3q03), US-0034). A book is not a document of its own: it is the learner's articles in this pack that name it, each a **chapter** with its place in the order, a topic and a word list.
+
+```jsonc
+{
+  "book": {
+    "packId": "dutch-conversation-nl",
+    "book": "invented-book",
+    "chapters": [{                       // in the order of the book
+      "articleId": "dutch-conversation-nl.r8f14e45f.chapter-one",
+      "slug": "chapter-one",
+      "order": 1,
+      "title": "Hoofdstuk een",
+      "topic": "the topic of the chapter",   // null when none was loaded
+      "wordCount": 24,                       // the size of its word list
+      "readAt": null
+    }],
+    "current": "dutch-conversation-nl.r8f14e45f.chapter-one",   // null once every chapter is read and none was set
+    "currentSet": false,                 // true when the learner set it; false when it is the first unread
+    "counts": { "total": 12, "unread": 12 }
+  }
+}
+```
+
+- **The learner's own.** A book of another learner, or one with no chapters, is a `404`, never a `403`. `PUT …/current` is a `404` for a chapter that is not in this learner's book.
+- **Derived on read.** Nothing is scored or stored for a book but the chapter the learner set; `current` is that chapter while it is in the book, otherwise the first unread chapter.
+- **Re-loading a chapter by slug** keeps its read mark, and its place, topic and word list unless the load names the book again; the chapter the learner set is kept too.
+- **It travels in the archive** (`GET /archive`): the chapters as articles, with their book, order, topic, words and read mark, and the chapter set per book in `books: [{ pack, book, current }]`, applied on import only where the learner has none.
+
 ### `POST /reading/:articleId/answers`
 
 ```jsonc
@@ -547,12 +600,27 @@ length before it is read), another media type, no audio, a length over 300 secon
 prompt, an article question that does not exist, or a prompt named in both ways or neither. `404` for a lesson or article that is
 another learner's, as for reading it. Another learner's recording, and its audio, are a `404`.
 
-**Thirty days.** The audio is kept for 30 days after the recording is analysed, then deleted by the runtime. The api runs the
-clean-up once when it starts and then every 24 hours (`services/recordings.ts::deleteExpiredAudio`): it removes the file and its
-chunks from GridFS and marks the recording `audioKept: false` with `audioDeletedAt`. Nothing else of the recording is touched, so
-its transcript and correction stay. Until it is analysed (the worker's post, `markAnalysed`) `keptUntil` is `null`; a recording never
-analysed is not deleted. A learner's archive (`GET /archive`) holds a `recordings` list: the audio, base64, of each one still kept,
-and for one deleted `audio: null` and when. An import reads the list and restores nothing from it.
+**Thirty days, and a backstop.** The audio is kept for 30 days after the recording is analysed, then deleted by the runtime.
+The api runs the clean-up once when it starts and then every 24 hours (`services/recordings.ts::deleteExpiredAudio`): it removes
+the file and its chunks from GridFS and marks the recording `audioKept: false` with `audioDeletedAt`. Nothing else of the
+recording is touched, so its transcript and correction stay. **A recording never analysed has its audio deleted
+`RECORDING_UNANALYSED_KEEP_DAYS` (default 90) days after it was made**, by the same job, so a worker that never comes does not leave
+a voice stored without end — **a choice made by the builder, for the architect to confirm** (ADR-0035 §9 counts only from the
+analysis). `keptUntil` is the 30th day after the analysis, and until there is one the backstop's day.
+
+**How much one learner may hold.** At most `RECORDING_MAX_KEPT_MB` (default 200) megabytes and `RECORDING_MAX_KEPT_COUNT`
+(default 100) recordings with their audio kept, whichever comes first; a further upload is a `400` saying so and that audio is
+deleted 30 days after its analysis. Audio that has been deleted no longer counts. A removed pack
+(`remove-pack --including-history`) takes its recordings and their audio with it.
+
+**In the archive.** `GET /archive` carries a `recordings` list with each recording's record and **not its bytes**: `audio: null`,
+and `audioKept` saying whether the runtime still holds the audio (`true` with `audio: null` means it was left out of the file, not
+deleted). `GET /archive?audio=1` adds the base64 audio of the ones still kept, oldest first, up to 48 MB of audio in all; one past
+that is left out as by default. **An archive with audio can be too large to import** (the import takes 32 MB); the default one is
+small. An import reads the list and ignores it entirely — it is never refused for it — and restores no recording.
+
+**Over the limit.** Audio past 10 MB is a `400`, refused on its declared length before it is read, and, when sent chunked with
+no length, as soon as the body passes 10 MB.
 
 **The queue** (`GET /coach/v1/recordings`, for the worker and a coach, both `queue:work`) hands the work and never the learner:
 
@@ -605,6 +673,7 @@ pack's `contentLanguage`, else the first value.
 | GET | `/learners` | `submission:read-all` | Learner ids and display names. No email |
 | GET | `/written-answers` | `queue:work` | Written answers to articles' questions, oldest first. `?status=pending\|corrected`, `?limit`. No learner. See below |
 | POST | `/written-answers/:answerId/correction` | `queue:work` | Post a correction → `201`; a second is `409` and the first stands. See below |
+| GET | `/packs/:packId/disputed-drills` | `submission:read-all` | The drills learners disputed in a skill, newest first, and the share disputed out of those answered. `?limit`. No learner. See below |
 | GET | `/drill-requests` | `queue:work` | Requests for drills a correction queued, oldest first. `?status=requested\|answered`, `?limit`. No learner. See below |
 | POST | `/drill-requests/:requestId/drills` | `queue:work` | Answer a request with six drills → `201`; a second answer is `409`. May carry `usage`. See below |
 | GET | `/recordings` | `queue:work` | Recorded answers waiting, oldest first, whose audio is still kept. `?status=pending\|analysed`, `?limit`. No learner. See Recordings below. No MCP tool |
@@ -687,6 +756,33 @@ on first use and is not listed among the skill's blocks; a drill the learner alr
 was, with its progress, and not counted in `stored`. `usage` is filed against the learner once the post
 succeeded. A request already answered is `409` and the first answer stands; two posts at once give one `201` and a `409`.
 `404` for an id that is not a request.
+
+### `GET /coach/v1/packs/:packId/disputed-drills`
+
+For a coach ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §8; the worker holds only the queues and is refused), `?limit` (default 50,
+at most 200). A learner who finds a drill's key wrong disputes it (`POST /api/v1/drills/:drillItemId/dispute`) and the
+drill is withdrawn; this is where a coach reads them, to see whether a key was wrong and what to write instead:
+
+```jsonc
+{
+  "packId": "…",
+  "disputed": 3, "answered": 40, "share": 0.075,    // share is null while nothing has been answered
+  "drills": [{
+    "disputeId": "…",                                // random and opaque: names the dispute, not the drill or the learner
+    "at": "…", "reason": "the learner's line of why",
+    "form": "gap", "prompt": "…", "options": ["…"], "parts": ["…"],   // options for choose, parts for order
+    "key": "…", "variants": ["…"], "why": "…",
+    "category": { "fineCategory": "word-order.verb-last", "familyId": "word-order", "name": "…" }
+  }]
+}
+```
+
+`share` is the drills disputed out of the drills answered in the skill: the number that reopens the decision when it
+passes one in ten. A drill disputed before it was answered counts among those answered, so the share cannot pass one,
+and a drill answered twice counts once. It is counted over every dispute, not only the page `limit` returns. The list is
+the disputes as they were filed: the drill is kept as it was, so it reads the same after a republish has swept it away.
+No learner id, name or email is in it, and nothing derived from one (a drill's own id carries a tag derived from its
+owner, so it is not here). `404` for a skill that does not exist.
 
 ### `POST /coach/v1/packs/:packId/blocks`
 
@@ -801,7 +897,8 @@ is a `409`.
     ],
     "source": { "url": "https://aws.amazon.com/blogs/…", "site": "AWS Architecture Blog", "publishedAt": "2026-07-22" },
     "estimatedMinutes": 11,
-    "questions": [{ "prompt": "Waarom …?", "minWords": 40 }]     // optional; up to 20
+    "questions": [{ "prompt": "Waarom …?", "minWords": 40 }],    // optional; up to 20
+    "book": "a-textbook", "order": 3, "topic": "…", "words": ["…"]  // optional: a chapter of a book, see below
   }]
 }
 ```
@@ -810,6 +907,11 @@ is a `409`.
 the article is loaded again**: a question whose prompt is unchanged, or that writes its `id` out, keeps it,
 and an id once used is never given to another question, even after every question was cleared. A load without `questions` leaves the article's as
 they are; `"questions": []` takes them away.
+
+`book` makes the article a **chapter** of that book (a slug), and then `order` is required; `topic` (a line) and `words` (up to 200)
+are optional, and none of the three is allowed without `book`. A load that names `book` is the chapter's whole description, so a `topic`
+or `words` it leaves out are dropped; a load that does not name it leaves the chapter where it was. The chapter's text is its bodies,
+like any article's.
 
 Returns `{ added, updated, articleIds }` — not the articles, which the caller just sent.
 
@@ -933,6 +1035,7 @@ Streamable HTTP, JSON responses, no session. Mounted only when `MCP_RESOURCE_URL
 | `post_written_answer_correction` | `queue:work` | `POST /coach/v1/written-answers/:answerId/correction` |
 | `list_drill_requests` | `queue:work` | `GET /coach/v1/drill-requests` |
 | `post_drills` | `queue:work` | `POST /coach/v1/drill-requests/:requestId/drills` |
+| `list_disputed_drills` | `submission:read-all` | `GET /coach/v1/packs/:packId/disputed-drills` |
 
 Two gates. The endpoint refuses a token holding no coach capability at all, and each tool then checks
 its own — `tools/list` shows only what the caller could actually run. There are no learner tools: a

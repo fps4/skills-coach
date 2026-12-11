@@ -114,3 +114,24 @@ export function pieceCorrected(
     ? { ...state, status: 'closed', cleanPieces, since: piece.at }
     : { ...state, cleanPieces };
 }
+
+/**
+ * Where a category stands once only the answers that count are taken into it.
+ *
+ * A drill whose key a learner disputed is withdrawn and its answers are not counted (ADR-0036 §8), so
+ * the state is worked out again from the answers that remain: the ones given since the category was
+ * last opened, oldest first, each by the same rule as it was given. Open and Practising are only ever
+ * the answers since the category opened, so this gives exactly what the rules would have given had the
+ * withdrawn answers never been made. The caller leaves the withdrawn answers out; this does not know
+ * them.
+ */
+export function replayDrillAnswers(
+  openedAt: Date,
+  answers: readonly DrillAnswer[],
+  rule: ClosingRule,
+): FineCategoryState {
+  return [...answers]
+    .filter((answer) => answer.at.getTime() >= openedAt.getTime())
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .reduce((state, answer) => drillAnswered(state, answer, rule), opened(openedAt));
+}

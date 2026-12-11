@@ -11,6 +11,7 @@ import { promptFor, type DrillPrompt } from '../domain/grading.js';
 import { selectTodaysDrills, type CategoryStanding, type DrillHistory } from '../domain/todays-drills.js';
 import type { FineCategoryStatus } from '../domain/fine-category-state.js';
 import { listDrillItems } from './content.js';
+import { disputedAmong } from './drill-disputes.js';
 import { seedFrom } from './drills.js';
 import { listFineCategoryStates } from './fine-categories.js';
 import type { ServiceContext } from './context.js';
@@ -58,7 +59,14 @@ export async function todaysDrills(
   const readingOf = new Map(needingWork.map((reading) => [categoryKey(reading.packId, reading.fineCategory), reading]));
 
   // The learner's own deck: published drills and those of a block written for them, never another's.
-  const candidates = await listDrillItems(ctx, { learnerId, packId, kind: 'fix' });
+  const listed = await listDrillItems(ctx, { learnerId, packId, kind: 'fix' });
+  // A drill whose key the learner disputed is withdrawn and never offered again (ADR-0036 §8).
+  const withdrawn = await disputedAmong(
+    ctx,
+    learnerId,
+    listed.map((item) => item.drillItemId),
+  );
+  const candidates = listed.filter((item) => !withdrawn.has(item.drillItemId));
   const items = candidates.flatMap((item) =>
     item.payload.kind === 'fix' && readingOf.has(categoryKey(item.packId, item.payload.fineCategory))
       ? [{ item, key: categoryKey(item.packId, item.payload.fineCategory) }]

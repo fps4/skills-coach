@@ -10,6 +10,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireCapability } from '../auth/plugin.js';
 import { forbidden, invalid } from './errors.js';
+import { disputeInputSchema } from '../domain/drill-dispute.js';
 import {
   answerQuizSchema,
   acceptTermRequestSchema,
@@ -23,6 +24,7 @@ import {
   patchMeSchema,
   postAttemptSchema,
   revealCardSchema,
+  setCurrentChapterSchema,
   setReadSchema,
   startQuizSchema,
 } from '../domain/schemas.js';
@@ -35,6 +37,7 @@ import * as usage from '../services/usage.js';
 import * as learners from '../services/learners.js';
 import * as progress from '../services/progress.js';
 import * as quiz from '../services/quiz.js';
+import * as books from '../services/books.js';
 import * as reading from '../services/reading.js';
 import * as submissions from '../services/submissions.js';
 import * as writtenAnswers from '../services/written-answers.js';
@@ -249,6 +252,23 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
     return reading.setRead(ctx, learner.learnerId, articleId, read);
   });
 
+  // A textbook: the chapters of a book in order, and the one the learner is on (US-0034). A book is
+  // the learner's own articles that name it, so another learner's is a `404`.
+
+  app.get('/api/v1/packs/:packId/books/:book', async (request) => {
+    const learner = await caller(request, 'lesson:read');
+    const { packId, book } = request.params as { packId: string; book: string };
+    const { language } = readingQuerySchema.parse(request.query);
+    return { book: await books.getBook(ctx, learner.learnerId, packId, book, language) };
+  });
+
+  app.put('/api/v1/packs/:packId/books/:book/current', async (request) => {
+    const learner = await caller(request, 'reading:track');
+    const { packId, book } = request.params as { packId: string; book: string };
+    const { articleId } = setCurrentChapterSchema.parse(request.body);
+    return { book: await books.setCurrentChapter(ctx, learner.learnerId, packId, book, articleId) };
+  });
+
   /**
    * Hand in written answers to an article's questions (ADR-0035 §1). They wait in the written-answer
    * queue for a correction. Another learner's article is a `404`, as it is for reading it.
@@ -344,6 +364,20 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
     const learner = await caller(request, 'drill:practice');
     const { drillItemId } = request.params as { drillItemId: string };
     return drills.recordAttempt(ctx, learner.learnerId, drillItemId, postAttemptSchema.parse(request.body));
+  });
+
+  // A learner marks a drill's key as wrong (ADR-0036 §8). Withdrawn at once; a coach reads it. The id
+  // is the caller's own drill's: someone else's is a 404, like every drill route.
+  app.post('/api/v1/drills/:drillItemId/dispute', async (request, reply) => {
+    const learner = await caller(request, 'drill:practice');
+    const { drillItemId } = request.params as { drillItemId: string };
+    const { filed, ...outcome } = await drills.disputeDrill(
+      ctx,
+      learner.learnerId,
+      drillItemId,
+      disputeInputSchema.parse(request.body),
+    );
+    return reply.status(filed ? 201 : 200).send(outcome);
   });
 
   // Turning a card over on a self-graded pack. Records nothing — the learner's verdict that follows
@@ -508,7 +542,8 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
 
   app.get('/api/v1/archive', async (request, reply) => {
     const learner = await caller(request, 'progress:read');
-    const file = await archive.exportArchive(ctx, learner.learnerId, GENERATOR);
+    const withAudio = ['1', 'true'].includes(String((request.query as { audio?: string }).audio ?? ''));
+    const file = await archive.exportArchive(ctx, learner.learnerId, GENERATOR, { audio: withAudio });
 
     // Named for the day rather than the learner: this lands in a downloads folder, and a filename is
     // the one part of the transfer that gets read over somebody's shoulder.

@@ -45,6 +45,19 @@ export async function registerRecordingRoutes(app: FastifyInstance, ctx: Service
       done(null, body),
     );
 
+    // A body past ten megabytes that was sent without a length (chunked) is refused by the framework as
+    // a 413 once it has read that far. For a recording the answer is the same `400` as for one that
+    // declared its length (ADR-0035 §4); every other error goes to the app's handler as it would have.
+    scope.setErrorHandler((error, request, reply) => {
+      if ((error as { code?: string }).code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+        const limit = MAX_RECORDING_BYTES / (1024 * 1024);
+        return reply.status(400).send({
+          error: { code: 'invalid_request', message: `a recording is at most ${limit} MB` },
+        });
+      }
+      return app.errorHandler(error, request, reply);
+    });
+
     const caller = async (request: FastifyRequest): Promise<Learner> => {
       const auth = requireCapability(request, 'speech:record');
       return learners.resolveLearner(ctx, auth.principal);

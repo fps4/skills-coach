@@ -17,6 +17,12 @@ export const MAX_RECORDING_SECONDS = 300;
 /** Days the audio is kept after its analysis (ADR-0035 §9). */
 export const RETENTION_DAYS = 30;
 
+/** Default days the audio of a recording never analysed is kept, counted from when it was made. A backstop. */
+export const DEFAULT_UNANALYSED_KEEP_DAYS = 90;
+
+/** The most audio an archive carries when the learner asks for it, in bytes; the rest is named and left out. */
+export const ARCHIVE_AUDIO_MAX_BYTES = 48 * 1024 * 1024;
+
 /** The containers a browser's recorder produces: Chrome and Firefox's, and Safari's. */
 export const RECORDING_MEDIA_TYPES = [
   'audio/webm',
@@ -75,6 +81,29 @@ export const retentionCutoff = (now: Date): Date => new Date(now.getTime() - RET
 export const isAudioDue = (analysedAt: Date | undefined, now: Date): boolean =>
   analysedAt !== undefined && analysedAt.getTime() <= retentionCutoff(now).getTime();
 
+/** When the audio of a recording never analysed, made at this instant, is deleted. */
+export const unanalysedKeepUntil = (createdAt: Date, days: number): Date =>
+  new Date(createdAt.getTime() + days * DAY_MS);
+
+/** The instant a recording never analysed, made at or before, is due for deletion. */
+export const unanalysedCutoff = (now: Date, days: number): Date => new Date(now.getTime() - days * DAY_MS);
+
+/** What one learner holds as kept audio, against what they may hold. Empty when a further recording fits. */
+export function checkKeptAudio(
+  held: { count: number; bytes: number },
+  adding: number,
+  limit: { maxCount: number; maxBytes: number },
+): string | null {
+  const mb = (bytes: number) => `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
+  if (held.count >= limit.maxCount) {
+    return `you hold ${held.count} recordings with their audio kept, which is the most (${limit.maxCount}); a recording's audio is deleted 30 days after it is analysed, then you can record more`;
+  }
+  if (held.bytes + adding > limit.maxBytes) {
+    return `this recording would take your kept audio to ${mb(held.bytes + adding)}, past the most (${mb(limit.maxBytes)}); a recording's audio is deleted 30 days after it is analysed, then you can record more`;
+  }
+  return null;
+}
+
 /**
  * One recording in a learner's archive (ADR-0020). The audio rides in the file only while it is kept
  * (`audio` holds its base64); once deleted `audio` is null and the entry says when. The prompt is a
@@ -88,7 +117,10 @@ export const archiveRecordingSchema = z.object({
   status: z.enum(['pending', 'analysed']),
   createdAt: z.coerce.date(),
   analysedAt: z.coerce.date().optional(),
+  /** The audio, base64, when the learner asked for it and it is kept; otherwise null. */
   audio: z.string().nullable(),
+  /** Whether the audio is still held by the runtime — true with `audio: null` means it was left out of this file. */
+  audioKept: z.boolean(),
   audioDeletedAt: z.coerce.date().optional(),
 });
 

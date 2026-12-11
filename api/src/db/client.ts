@@ -107,6 +107,12 @@ export async function ensureIndexes(db: Db, auditRetentionDays: number): Promise
 
   await c.readingState.createIndex({ learnerId: 1, articleId: 1 }, { unique: true, name: 'reading_state_unique' });
   await c.readingState.createIndex({ learnerId: 1, packId: 1 }, { name: 'reading_state_by_pack' });
+  // A book is its chapters: the learner's articles that name it, read in order (US-0034).
+  await c.articles.createIndex(
+    { learnerId: 1, packId: 1, book: 1, order: 1 },
+    { name: 'article_by_book', partialFilterExpression: { book: { $exists: true } } },
+  );
+  await c.bookState.createIndex({ learnerId: 1, packId: 1, book: 1 }, { unique: true, name: 'book_state_unique' });
   // Word requests (ADR-0023): the learner's list per deck, and the coach's queue oldest-first.
   await c.termRequests.createIndex({ learnerId: 1, blockId: 1, status: 1 }, { name: 'term_request_by_deck' });
   await c.termRequests.createIndex({ status: 1, requestedAt: 1 }, { name: 'term_request_queue' });
@@ -118,6 +124,11 @@ export async function ensureIndexes(db: Db, auditRetentionDays: number): Promise
     { learnerId: 1, packId: 1, fineCategory: 1 },
     { unique: true, partialFilterExpression: { status: 'requested' }, name: 'drill_request_open_unique' },
   );
+
+  // Disputed keys (ADR-0036 §8): one per learner and drill, which is what makes disputing twice one
+  // dispute; and a skill's, newest first, for the coach's list and its share.
+  await c.drillDisputes.createIndex({ learnerId: 1, drillItemId: 1 }, { unique: true, name: 'drill_dispute_unique' });
+  await c.drillDisputes.createIndex({ packId: 1, at: -1 }, { name: 'drill_dispute_by_pack' });
 
   // Model spend (ADR-0035 §7): a learner's week is read to give them their figure and to decide
   // whether their items wait; a week across learners is read to find who is past the limit.

@@ -10,6 +10,9 @@ import {
   MAX_RECORDING_BYTES,
   MAX_RECORDING_SECONDS,
   RETENTION_DAYS,
+  checkKeptAudio,
+  unanalysedCutoff,
+  unanalysedKeepUntil,
   checkRecording,
   isAudioDue,
   keepUntil,
@@ -93,5 +96,33 @@ describe('how long the audio is kept', () => {
   it('draws the cut-off thirty days back from now', () => {
     const now = new Date('2026-04-15T00:00:00Z');
     expect(retentionCutoff(now)).toEqual(new Date(now.getTime() - 30 * DAY));
+  });
+});
+
+describe('the backstop for a recording never analysed', () => {
+  it('counts the days from when it was made', () => {
+    const madeAt = new Date('2026-03-01T10:00:00Z');
+    expect(unanalysedKeepUntil(madeAt, 90)).toEqual(new Date(madeAt.getTime() + 90 * DAY));
+    expect(unanalysedCutoff(new Date('2026-06-01T00:00:00Z'), 90)).toEqual(
+      new Date(new Date('2026-06-01T00:00:00Z').getTime() - 90 * DAY),
+    );
+  });
+});
+
+describe('how much audio one learner may hold', () => {
+  const limit = { maxCount: 3, maxBytes: 1000 };
+
+  it('lets a recording in while both the count and the bytes fit', () => {
+    expect(checkKeptAudio({ count: 2, bytes: 600 }, 400, limit)).toBeNull();
+  });
+
+  it('refuses at the count, saying why and when it clears', () => {
+    const reason = checkKeptAudio({ count: 3, bytes: 10 }, 10, limit);
+    expect(reason).toContain('3 recordings');
+    expect(reason).toContain('30 days after it is analysed');
+  });
+
+  it('refuses at the bytes', () => {
+    expect(checkKeptAudio({ count: 1, bytes: 600 }, 401, limit)).toContain('past the most');
   });
 });

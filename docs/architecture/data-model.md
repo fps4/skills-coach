@@ -100,6 +100,7 @@ the text is most of the document and none of it is shown on a library screen.
 | `drillState` | derived | `(learnerId, drillItemId)` unique · `(learnerId, blockId)` |
 | `attempts` | random, append-only | `(learnerId, at)` · `(drillItemId, at)` |
 | `readingState` | derived | `(learnerId, articleId)` unique · `(learnerId, packId)` |
+| `bookState` | derived | `(learnerId, packId, book)` unique |
 
 `learners` is keyed on the token's `sub` and holds no credentials
 ([ADR-0002](https://maestro.fps4.nl/artifacts/art-0k4nzt24qm)): display name
@@ -121,6 +122,11 @@ the learner overrode a rejection.
 reason: an article is content and gets re-loaded, and a corrected translation must not arrive as
 something unread. There is no document for "not yet read" — its absence *is* unread — so marking an
 article unread again deletes the row rather than writing a flag.
+
+A **book** is not a collection: it is the `articles` of one learner and pack that carry the same `book` slug, each a
+chapter with `order`, `topic` and `words` (US-0034). `bookState` (`learnerId:packId:book`) keeps only the chapter the
+learner set as the one they are on, apart from the chapters for the same reason; everything else about a book is derived
+on read.
 
 ### The coaching loop
 

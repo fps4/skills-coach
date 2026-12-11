@@ -357,6 +357,11 @@ export interface Article {
   questionIdsEver?: string[];
   source?: ArticleSource;
   estimatedMinutes?: number;
+  /** The book it is a chapter of, with its place, topic and word list (US-0034). All absent for an article in none. */
+  book?: string;
+  order?: number;
+  topic?: string;
+  words?: string[];
   addedAt: Date;
 }
 
@@ -372,6 +377,19 @@ export interface ReadingState {
   articleId: string;
   packId: string;
   readAt: Date;
+}
+
+/**
+ * Which chapter a learner set as the one they are on in a book (US-0034). Absent means none was set,
+ * and the first unread chapter is current. Kept apart from the chapters for the reason reading state
+ * is: a chapter is content and gets re-loaded.
+ */
+export interface BookState {
+  learnerId: string;
+  packId: string;
+  book: string;
+  articleId: string;
+  updatedAt: Date;
 }
 
 // ---------------------------------------------------------------------------

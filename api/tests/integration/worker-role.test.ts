@@ -149,6 +149,7 @@ describeIfMongo('the worker role', () => {
       403,
     );
     expect((await call('GET', `/coach/v1/packs/${WORDS.packId}/unfiled`, 'worker-token')).statusCode).toBe(403);
+    expect((await call('GET', `/coach/v1/packs/${WORDS.packId}/disputed-drills`, 'worker-token')).statusCode).toBe(403);
     expect(
       (await call('GET', `/coach/v1/packs/${WORDS.packId}/reading?learnerId=${learnerId}`, 'worker-token')).statusCode,
     ).toBe(403);
@@ -276,6 +277,7 @@ describeIfMongo('the worker role', () => {
       ['POST', '/coach/v1/blocks/words-skill.b1/review', { summary: 'x' }],
       ['GET', '/coach/v1/submissions'],
       ['GET', '/coach/v1/learners'],
+      ['GET', `/coach/v1/packs/${WORDS.packId}/disputed-drills`],
     ];
     for (const [method, url, payload] of refused) {
       const response = await call(method, url, 'worker-token', payload);

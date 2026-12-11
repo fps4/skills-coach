@@ -22,11 +22,14 @@ import { invalid, notFound } from '../http/errors.js';
 import { fineCategoriesOf, type ResolvedFineCategory } from '../domain/fine-categories.js';
 import { pickBody } from '../domain/reading.js';
 import {
+  ARCHIVE_AUDIO_MAX_BYTES,
   archiveRecordingSchema,
+  checkKeptAudio,
   checkRecording,
-  isAudioDue,
   keepUntil,
   retentionCutoff,
+  unanalysedCutoff,
+  unanalysedKeepUntil,
   type ArchiveRecording,
   type RecordingPrompt,
   type RecordingStatus,
@@ -58,14 +61,17 @@ export interface Recording {
   analysedAt: Date | null;
   /** Whether the audio is still held. False once deleted: the recording then reads as no longer kept. */
   audioKept: boolean;
-  /** When the audio will be deleted, once the recording is analysed and while the audio is kept. */
+  /**
+   * When the audio will be deleted while it is kept: thirty days after the analysis, and until there is
+   * one, the backstop's day (`RECORDING_UNANALYSED_KEEP_DAYS` after it was made).
+   */
   keptUntil: Date | null;
   audioDeletedAt: Date | null;
   /** Whether it waits on the weekly model limit, so the page can say why nothing has come (ADR-0035 §7). */
   waitsForWeeklyLimit: boolean;
 }
 
-const toRecording = (doc: RecordingDoc, waitsForWeeklyLimit: boolean): Recording => ({
+const toRecording = (doc: RecordingDoc, waitsForWeeklyLimit: boolean, unanalysedKeepDays: number): Recording => ({
   recordingId: doc._id,
   prompt: doc.prompt,
   status: doc.status,
@@ -75,7 +81,11 @@ const toRecording = (doc: RecordingDoc, waitsForWeeklyLimit: boolean): Recording
   createdAt: doc.createdAt,
   analysedAt: doc.analysedAt ?? null,
   audioKept: doc.audioKept,
-  keptUntil: doc.audioKept && doc.analysedAt ? keepUntil(doc.analysedAt) : null,
+  keptUntil: !doc.audioKept
+    ? null
+    : doc.analysedAt
+      ? keepUntil(doc.analysedAt)
+      : unanalysedKeepUntil(doc.createdAt, unanalysedKeepDays),
   audioDeletedAt: doc.audioDeletedAt ?? null,
   waitsForWeeklyLimit,
 });
@@ -111,6 +121,16 @@ export async function storeRecording(
   if (problems.length > 0) throw invalid(problems.join('; '), { problems });
 
   const resolved = await resolvePrompt(ctx, learnerId, input.prompt);
+
+  // What one learner may hold as kept audio. A person's voice is not stored without a bound.
+  const held = await keptAudioOf(ctx, learnerId);
+  const { maxCount, maxKeptBytes } = {
+    maxCount: ctx.config.recordings.maxKeptCount,
+    maxKeptBytes: ctx.config.recordings.maxKeptBytes,
+  };
+  const refusal = checkKeptAudio(held, input.audio.length, { maxCount, maxBytes: maxKeptBytes });
+  if (refusal) throw invalid(refusal, { kept: held });
+
   const id = newEventId();
   const fileId = new ObjectId();
   const doc: RecordingDoc = {
@@ -137,7 +157,18 @@ export async function storeRecording(
     await bucket.delete(fileId).catch(() => undefined);
     throw error;
   }
-  return toRecording(doc, false);
+  return toRecording(doc, false, ctx.config.recordings.unanalysedKeepDays);
+}
+
+/** How many recordings this learner has whose audio is kept, and how many bytes that is. */
+async function keptAudioOf(ctx: ServiceContext, learnerId: string): Promise<{ count: number; bytes: number }> {
+  const [row] = await ctx.store.collections.recordings
+    .aggregate<{ count: number; bytes: number }>([
+      { $match: { learnerId, audioKept: true } },
+      { $group: { _id: null, count: { $sum: 1 }, bytes: { $sum: '$bytes' } } },
+    ])
+    .toArray();
+  return { count: row?.count ?? 0, bytes: row?.bytes ?? 0 };
 }
 
 async function resolvePrompt(
@@ -164,7 +195,7 @@ async function resolvePrompt(
 export async function getRecording(ctx: ServiceContext, learnerId: string, recordingId: string): Promise<Recording> {
   const doc = await ownDoc(ctx, learnerId, recordingId);
   const waits = doc.status === 'pending' && (await usage.overLimit(ctx, learnerId));
-  return toRecording(doc, waits);
+  return toRecording(doc, waits, ctx.config.recordings.unanalysedKeepDays);
 }
 
 async function ownDoc(ctx: ServiceContext, learnerId: string, recordingId: string): Promise<RecordingDoc> {
@@ -235,15 +266,15 @@ export async function listQueue(
 ): Promise<QueuedRecording[]> {
   const c = ctx.store.collections;
   const held = await usage.heldLearners(ctx);
-  const docs = await c.recordings
+  const wanted = Math.min(Math.max(limit, 1), 200);
+  const cursor = c.recordings
     .find({ status, audioKept: true, ...(held.length > 0 ? { learnerId: { $nin: held } } : {}) })
-    .sort({ createdAt: 1 })
-    .limit(Math.min(Math.max(limit, 1), 200))
-    .toArray();
+    .sort({ createdAt: 1 });
 
   const packs = new Map<string, Awaited<ReturnType<typeof getPack>> | null>();
   const queued: QueuedRecording[] = [];
-  for (const doc of docs) {
+  // Read on until `limit` items are filled: one that is skipped must not use up a place.
+  for await (const doc of cursor) {
     if (!packs.has(doc.packId)) packs.set(doc.packId, await getPack(ctx, doc.packId).catch(() => null));
     const pack = packs.get(doc.packId);
     // The skill is gone; there is nothing left to correct against.
@@ -270,6 +301,7 @@ export async function listQueue(
       fineCategories: fineCategoriesOf(pack),
       profile: learner?.profile ?? null,
     });
+    if (queued.length >= wanted) break;
   }
   return queued;
 }
@@ -305,33 +337,57 @@ export async function markAnalysed(ctx: ServiceContext, recordingId: string): Pr
 }
 
 /**
- * Delete the audio of every recording analysed thirty days before `now` or earlier, and say it no
- * longer holds any. The bytes go first and the document is marked after, so a run cut short leaves a
- * recording still saying it is kept, which the next run finishes — a file already gone is no error.
- * Everything else of the recording stays, which is where its transcript and correction are read from.
+ * Delete the audio that is due, and say each recording holding it no longer does.
  *
- * Run daily by `startAudioRetention`; `now` is passed in so a test can stand on any day.
+ * Due is: analysed thirty days before `now` or earlier (ADR-0035 §9); or never analysed and made
+ * `RECORDING_UNANALYSED_KEEP_DAYS` before `now` or earlier (default 90) — a backstop, so a worker that
+ * never comes does not leave a voice stored without end. The bytes go first and the document is marked
+ * after, so a run cut short leaves a recording still saying it is kept, which the next run finishes — a
+ * file already gone is no error. Everything else of the recording stays, which is where its transcript
+ * and correction are read from.
+ *
+ * Run daily by `createAudioRetention`; `now` is passed in so a test can stand on any day.
  */
 export async function deleteExpiredAudio(ctx: ServiceContext, now: Date = ctx.now()): Promise<{ deleted: number }> {
   const c = ctx.store.collections;
   const bucket = recordingBucket(ctx.store.db);
+  const staleBefore = unanalysedCutoff(now, ctx.config.recordings.unanalysedKeepDays);
+  const due = [
+    { audioKept: true, status: 'analysed' as const, analysedAt: { $lte: retentionCutoff(now) } },
+    { audioKept: true, status: 'pending' as const, createdAt: { $lte: staleBefore } },
+  ];
   let deleted = 0;
-  for (;;) {
-    const due = await c.recordings
-      .find({ audioKept: true, status: 'analysed', analysedAt: { $lte: retentionCutoff(now) } })
-      .limit(100)
-      .toArray();
-    if (due.length === 0) return { deleted };
-    for (const doc of due) {
-      if (!isAudioDue(doc.analysedAt, now)) continue;
-      await bucket.delete(doc.fileId).catch((error: unknown) => {
-        // The driver says "File not found for id …" when the bytes are already gone.
-        if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
-      });
-      await c.recordings.updateOne({ _id: doc._id }, { $set: { audioKept: false, audioDeletedAt: now } });
-      deleted += 1;
+  for (const filter of due) {
+    for (;;) {
+      const docs = await c.recordings.find(filter).limit(100).toArray();
+      if (docs.length === 0) break;
+      for (const doc of docs) {
+        await bucket.delete(doc.fileId).catch((error: unknown) => {
+          // The driver says "File not found for id …" when the bytes are already gone.
+          if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
+        });
+        await c.recordings.updateOne({ _id: doc._id }, { $set: { audioKept: false, audioDeletedAt: now } });
+        deleted += 1;
+      }
     }
   }
+  return { deleted };
+}
+
+/**
+ * Delete every recording of a pack, audio and all — for a pack removed with everyone's history in it
+ * (`services/pack-removal.ts`). Re-runnable: a second run finds nothing.
+ */
+export async function deleteRecordingsOfPack(ctx: ServiceContext, packId: string): Promise<number> {
+  const c = ctx.store.collections;
+  const bucket = recordingBucket(ctx.store.db);
+  const docs = await c.recordings.find({ packId }, { projection: { fileId: 1, audioKept: 1 } }).toArray();
+  for (const doc of docs) {
+    await bucket.delete(doc.fileId).catch((error: unknown) => {
+      if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    });
+  }
+  return (await c.recordings.deleteMany({ packId })).deletedCount;
 }
 
 export interface AudioRetention {
@@ -389,21 +445,30 @@ export function createAudioRetention(options: {
 // ---------------------------------------------------------------------------
 
 /**
- * A learner's recordings for their archive (ADR-0020): the audio of the ones still kept, base64 in the
- * file, and for a deleted one only that it is gone — its transcript and correction travel with the
- * rest of their work. The prompt is a reference (a section or a question id), never the pack's words.
+ * A learner's recordings for their archive (ADR-0020). By default each entry is the record without its
+ * bytes: `audio: null`, and `audioKept` saying whether the runtime still holds the audio, so a file of
+ * a few kilobytes says what there is. With `withAudio` the base64 audio of the ones still kept is in
+ * the file, up to {@link ARCHIVE_AUDIO_MAX_BYTES} in all, oldest first; one past that is left out as
+ * it is by default. Such a file can be larger than an import takes. The prompt is a reference (a
+ * section or a question id), never the pack's words.
  */
-export async function archiveRecordings(ctx: ServiceContext, learnerId: string): Promise<ArchiveRecording[]> {
+export async function archiveRecordings(
+  ctx: ServiceContext,
+  learnerId: string,
+  { withAudio = false }: { withAudio?: boolean } = {},
+): Promise<ArchiveRecording[]> {
   const docs = await ctx.store.collections.recordings.find({ learnerId }).sort({ createdAt: 1 }).toArray();
   const bucket = recordingBucket(ctx.store.db);
   const entries: ArchiveRecording[] = [];
+  let carried = 0;
   for (const doc of docs) {
     let audio: string | null = null;
-    if (doc.audioKept) {
+    if (withAudio && doc.audioKept && carried + doc.bytes <= ARCHIVE_AUDIO_MAX_BYTES) {
       const chunks: Buffer[] = [];
       try {
         for await (const chunk of bucket.openDownloadStream(doc.fileId)) chunks.push(chunk as Buffer);
         audio = Buffer.concat(chunks).toString('base64');
+        carried += doc.bytes;
       } catch {
         // The file is not there (a clean-up cut short, or a restore of the database without it): the
         // entry says so rather than fail the whole archive.
@@ -423,6 +488,7 @@ export async function archiveRecordings(ctx: ServiceContext, learnerId: string):
         createdAt: doc.createdAt,
         ...(doc.analysedAt ? { analysedAt: doc.analysedAt } : {}),
         audio,
+        audioKept: doc.audioKept,
         ...(doc.audioDeletedAt ? { audioDeletedAt: doc.audioDeletedAt } : {}),
       }),
     );

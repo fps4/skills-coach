@@ -74,6 +74,16 @@ const envSchema = z.object({
    * nothing is held back.
    */
   WEEKLY_MODEL_LIMIT_USD: z.coerce.number().positive().optional(),
+
+  /**
+   * Recordings (ADR-0035 §9). Audio is kept 30 days after its analysis; a recording never analysed has
+   * its audio deleted this many days after it was made, so a worker that never comes does not leave a
+   * voice stored without end. A choice, for the architect to confirm.
+   */
+  RECORDING_UNANALYSED_KEEP_DAYS: z.coerce.number().int().positive().default(90),
+  /** What one learner may hold as kept audio: megabytes, and how many recordings. A further upload is refused. */
+  RECORDING_MAX_KEPT_MB: z.coerce.number().positive().default(200),
+  RECORDING_MAX_KEPT_COUNT: z.coerce.number().int().positive().default(100),
 });
 
 export type Environment = z.infer<typeof envSchema>['COACH_ENV'];
@@ -103,6 +113,12 @@ export interface SearchConfig {
   rebuildMinutes: number;
 }
 
+export interface RecordingsConfig {
+  unanalysedKeepDays: number;
+  maxKeptBytes: number;
+  maxKeptCount: number;
+}
+
 export interface UsageConfig {
   /** Absent when no limit is configured. */
   weeklyLimitUsd?: number;
@@ -123,6 +139,7 @@ export interface Config {
   auditRetentionDays: number;
   search: SearchConfig;
   usage: UsageConfig;
+  recordings: RecordingsConfig;
 }
 
 export class ConfigError extends Error {}
@@ -190,6 +207,11 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
       rebuildMinutes: env.SEARCH_REBUILD_MINUTES,
     },
     usage: { weeklyLimitUsd: env.WEEKLY_MODEL_LIMIT_USD },
+    recordings: {
+      unanalysedKeepDays: env.RECORDING_UNANALYSED_KEEP_DAYS,
+      maxKeptBytes: Math.round(env.RECORDING_MAX_KEPT_MB * 1024 * 1024),
+      maxKeptCount: env.RECORDING_MAX_KEPT_COUNT,
+    },
   };
 
   assertSafe(config, env.NODE_ENV);
