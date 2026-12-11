@@ -3,8 +3,8 @@
 The worker has text turned into spoken audio behind a port, `worker/src/speak.ts`
 ([ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §4 step 4, §5). It is the transcription port's other
 direction ([`transcription.md`](transcription.md)) and is built the same way. The runtime holds no speech client, key or
-price: only the worker's image does. The reply to a learner's recording goes through it now; the audio of a listening
-text will go through the same port, which is why a request is only a text and its language.
+price: only the worker's image does. The reply to a learner's recording goes through it, and so does the audio of a
+listening text ([below](#the-audio-of-a-listening-text)), which is why a request is only a text and its language.
 
 ## The reply
 
@@ -77,6 +77,49 @@ Nothing logged carries a transcript, a reply's text, audio, or anything naming a
 opaque id, counts, seconds, characters, the models and the costs. An error message from a speech service is scrubbed of
 the key and of the text that was sent, in case the service echoes them.
 
+## The audio of a listening text
+
+The worker makes the audio of a listening text once, through the same port (`worker/src/listening.ts`, US-0027,
+[ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §1, §5). The api queues one request when a listening text is
+loaded (`docs/api/endpoints.md`, "The audio of a listening text"); the worker:
+
+1. **Reads the queue**, `GET /coach/v1/listening-audio`: each request is a random id, the text, its language and its length,
+   and nothing that names a learner.
+2. **Splits the text at sentence ends** into parts of at most `WORKER_LISTENING_PART_CHARACTERS` characters (default 1 800,
+   under Deepgram's 2 000; ElevenLabs takes more). Whole sentences are packed into a part; only a sentence longer than a
+   part by itself is cut inside, at a space (a word longer than a part where it must), and it then forms parts of its own.
+3. **Speaks each part** through the port, in the request's language, with the voice the service is configured with
+   (`WORKER_SPEECH_MODEL`, and `WORKER_SPEECH_VOICE` for ElevenLabs). The port has no speed setting, so the speed is the service's.
+4. **Joins the parts** into one WAV file with a header that states its true length. Parts that are not one format are not joined.
+5. **Posts it**, `POST /coach/v1/listening-audio/:id`: the bytes as the body, `Content-Type: audio/wav`, and
+   `?model&costUsd&audioSeconds` for the usage: the model is `<speech service>/<speech model>`, the cost the parts' costs
+   added at list price, the seconds measured from the joined file.
+
+The api's limits are the worker's too: one of its audio types (WAV is) and at most 10 MB. **WAV is large: about 44 kB a second
+with ElevenLabs' `wav_22050` and 32 kB a second with Deepgram's 16 kHz, so the 10 MB is about four minutes of speech
+(roughly 3 500 characters) from ElevenLabs and five from Deepgram.** A longer text cannot be posted as WAV. The worker notices
+when the parts it has back pass 10 MB, stops there (the rest of the text is not paid for), and leaves the request queued,
+logged once with the cost already spent. **That is the one case this step does not mend**: it needs an adapter that asks for
+a compressed type (`audio/mpeg` is one the api takes), or a text cut into several requests; neither is built.
+
+| What happens | What the worker does |
+|---|---|
+| The port returns `retry` for a part | The request stays queued; it is tried again after one minute, then two, doubling to an hour. The parts already spoken are kept in memory, so a retry does not pay for them again. A refused key or an empty account also backs the whole pass off. |
+| The port returns `give-up` (the service will not take this text or language) | Nothing is posted. The request is left in the queue, logged once with the reason, and not asked about again by this process. |
+| The audio would pass 10 MB, is not WAV, or the parts cannot be joined | The same: never posted, left queued, logged once with the cost spent. |
+| The api answers `409` (someone else posted) or `404` (gone) | Let go, quietly: not an error, no wait. |
+| The api answers `400` | The api refused this audio, which another try would not change: left queued, logged once with its message. |
+| The api is unreachable or answers `5xx` | The same waits as a `retry`; the audio is kept for the next try. |
+
+**Without a speech service** (`WORKER_SPEECH` not set, or one that cannot be used) the step idles: the queue is not read, so
+what is queued stays queued, and the start log says so once (`listening audio idles: speech is not configured, WORKER_SPEECH
+is not set`, or `… WORKER_SPEECH cannot be used` with the one thing that is missing). Nothing else changes: the learner sees
+`audio: "preparing"` until a service is set up, and the rest of the worker goes on.
+
+Nothing logged carries a listening text, audio or anything naming a learner: a line holds the request's own opaque id, counts,
+seconds, bytes, the service and its model, and the cost. Unverified until a real call is made: that the joined parts of one
+service play as one text without a seam, and the size of real speech against the 10 MB.
+
 ## What the port promises
 
 - **A failure is a value.** A call returns `{ ok: true, speech }` or `{ ok: false, failure }`, and a failure says `retry`
@@ -96,6 +139,7 @@ the key and of the text that was sent, in case the service echoes them.
 | `WORKER_SPEECH_VOICE` | config | ElevenLabs only: the voice id, which the API has no default for. |
 | `WORKER_SPEECH_TIMEOUT_SECONDS` | config | 90. A call that takes longer comes back as `retry`. |
 | `WORKER_SPEECH_PRICES` | config | Optional JSON laid over the price table, keyed `<service>/<model>`: `{"elevenlabs/eleven_multilingual_v2":{"perThousandCharacters":0.08}}`. A key that is the start of a model id prices every model beginning with it. US dollars. |
+| `WORKER_LISTENING_PART_CHARACTERS` | config | The most characters of a listening text sent in one call: 1 800, a whole number of at least 200. Anything else is not used: the default stands and the start log says so. |
 | `WORKER_MODEL_REPLY` | config | The model that writes the reply. Default `claude-haiku-5-5`; the worker will not start when it has no price in `WORKER_PRICES`. |
 
 The worker will not use a service whose model has no price: an unpriced call posted as free would skew the weekly limit.

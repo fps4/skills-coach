@@ -24,7 +24,7 @@ import { CardRefusedError, type CardWriter } from './writer.js';
  * What an item that failed waits for: one minute, doubling each time, to one hour. One table for every
  * queue's pass, each pass holding its own instance, so an item's failures never delay another queue's.
  */
-class Waits {
+export class Waits {
   private readonly failures = new Map<string, { count: number; retryAt: number }>();
 
   constructor(private readonly now: () => number) {}
