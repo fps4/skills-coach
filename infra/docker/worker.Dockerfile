@@ -4,7 +4,7 @@
 # compile) and the runtime stage copies from it, so nothing that did not pass can ship.
 
 # --- build stage: the gate ---
-FROM node:20-bookworm-slim AS build
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim AS build
 WORKDIR /worker
 
 COPY worker/package.json worker/package-lock.json ./
@@ -16,7 +16,7 @@ RUN npm run typecheck && npm run lint && npm test && npm run build
 RUN npm ci --omit=dev
 
 # --- runtime stage ---
-FROM node:20-bookworm-slim AS runtime
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /worker
 

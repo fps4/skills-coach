@@ -9,7 +9,7 @@
 # rebuild.
 
 # --- build stage: the gate ---
-FROM node:20-bookworm-slim AS build
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /web
 
@@ -34,7 +34,7 @@ COPY skills/ /skills/
 RUN npm run typecheck && npm run lint && npm test && npm run build
 
 # --- runtime stage ---
-FROM node:20-bookworm-slim AS runtime
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /web
 
