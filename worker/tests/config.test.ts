@@ -38,6 +38,7 @@ describe('the model each task uses', () => {
       words: 'claude-opus-5-5',
       corrections: 'claude-haiku-5-5',
       drills: 'claude-haiku-5-5',
+      replies: 'claude-haiku-5-5',
     });
     expect(taskModels({ WORKER_MODEL_CORRECT: '  ' }).corrections).toBe('claude-haiku-5-5');
   });
@@ -47,6 +48,7 @@ describe('the model each task uses', () => {
       words: 'claude-sonnet-5-5',
       corrections: 'claude-haiku-5-5',
       drills: 'claude-haiku-5-5',
+      replies: 'claude-haiku-5-5',
     });
   });
 
@@ -55,6 +57,7 @@ describe('the model each task uses', () => {
       words: 'claude-opus-5-5',
       corrections: 'claude-sonnet-5-5',
       drills: 'claude-haiku-5-5',
+      replies: 'claude-haiku-5-5',
     });
   });
 
@@ -63,11 +66,26 @@ describe('the model each task uses', () => {
     expect(taskModels({ WORKER_MODEL_DRILLS: '  ' }).drills).toBe('claude-haiku-5-5');
   });
 
+  it('starts the spoken reply on the smallest Claude model when WORKER_MODEL_REPLY is unset or blank', () => {
+    expect(taskModels({}).replies).toBe('claude-haiku-5-5');
+    expect(taskModels({ WORKER_MODEL_REPLY: '  ' }).replies).toBe('claude-haiku-5-5');
+  });
+
+  it('lets WORKER_MODEL_REPLY change the reply alone', () => {
+    expect(taskModels({ WORKER_MODEL_REPLY: 'claude-sonnet-5-5' })).toEqual({
+      words: 'claude-opus-5-5',
+      corrections: 'claude-haiku-5-5',
+      drills: 'claude-haiku-5-5',
+      replies: 'claude-sonnet-5-5',
+    });
+  });
+
   it('lets WORKER_MODEL_DRILLS change drill writing alone', () => {
     expect(taskModels({ WORKER_MODEL_DRILLS: 'claude-sonnet-5-5' })).toEqual({
       words: 'claude-opus-5-5',
       corrections: 'claude-haiku-5-5',
       drills: 'claude-sonnet-5-5',
+      replies: 'claude-haiku-5-5',
     });
   });
 });

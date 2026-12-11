@@ -40,6 +40,9 @@ export const DEFAULT_CORRECT_MODEL = 'claude-haiku-5-5';
 /** Drill writing starts on the smallest current Claude model too (ADR-0035 §6, ADR-0036 §5). */
 export const DEFAULT_DRILLS_MODEL = 'claude-haiku-5-5';
 
+/** The spoken reply starts on the smallest current Claude model as well (ADR-0035 §6). */
+export const DEFAULT_REPLY_MODEL = 'claude-haiku-5-5';
+
 export interface TaskModels {
   /** `WORKER_MODEL`: filling in a word. */
   words: string;
@@ -47,6 +50,8 @@ export interface TaskModels {
   corrections: string;
   /** `WORKER_MODEL_DRILLS`: writing the six drills of a request. */
   drills: string;
+  /** `WORKER_MODEL_REPLY`: writing the short spoken reply to a recording. */
+  replies: string;
 }
 
 /** Each task names its model; changing one never changes the other. */
@@ -55,5 +60,6 @@ export function taskModels(env: NodeJS.ProcessEnv): TaskModels {
     words: read(env, 'WORKER_MODEL') ?? DEFAULT_WORD_MODEL,
     corrections: read(env, 'WORKER_MODEL_CORRECT') ?? DEFAULT_CORRECT_MODEL,
     drills: read(env, 'WORKER_MODEL_DRILLS') ?? DEFAULT_DRILLS_MODEL,
+    replies: read(env, 'WORKER_MODEL_REPLY') ?? DEFAULT_REPLY_MODEL,
   };
 }

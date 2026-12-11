@@ -150,6 +150,8 @@ services:
       WORKER_MODEL_CORRECT: ${WORKER_MODEL_CORRECT:-claude-haiku-5-5}
       # So does writing the six drills of a request for drills (ADR-0036 §5).
       WORKER_MODEL_DRILLS: ${WORKER_MODEL_DRILLS:-claude-haiku-5-5}
+      # So does writing the short spoken reply to a recording (ADR-0035 §4 step 4, §6).
+      WORKER_MODEL_REPLY: ${WORKER_MODEL_REPLY:-claude-haiku-5-5}
       # Optional JSON over the price table in worker/src/prices.ts; check the defaults against the price list.
       WORKER_PRICES: ${WORKER_PRICES:-}
       WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-5}
@@ -159,6 +161,13 @@ services:
       WORKER_TRANSCRIBE_MODEL: ${WORKER_TRANSCRIBE_MODEL:-}
       WORKER_TRANSCRIBE_TIMEOUT_SECONDS: ${WORKER_TRANSCRIBE_TIMEOUT_SECONDS:-}
       WORKER_TRANSCRIBE_PRICES: ${WORKER_TRANSCRIBE_PRICES:-}
+      # The speech service the reply is spoken through (ADR-0035 §5): deepgram or elevenlabs. Unset, the reply
+      # step idles. Only the named service's key is read; see docs/guides/speech.md.
+      WORKER_SPEECH: ${WORKER_SPEECH:-}
+      WORKER_SPEECH_MODEL: ${WORKER_SPEECH_MODEL:-}
+      WORKER_SPEECH_VOICE: ${WORKER_SPEECH_VOICE:-}
+      WORKER_SPEECH_TIMEOUT_SECONDS: ${WORKER_SPEECH_TIMEOUT_SECONDS:-}
+      WORKER_SPEECH_PRICES: ${WORKER_SPEECH_PRICES:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}

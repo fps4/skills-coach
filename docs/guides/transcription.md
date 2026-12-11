@@ -34,8 +34,9 @@ time, oldest first, in `worker/src/speech-turn.ts` and `RecordingWorker` ([ADR-0
    no slip.
 
 A recording whose transcript is already posted is only corrected, from the transcript the queue hands back, so a pass
-after a failed one posts nothing twice and sends the service nothing again. One whose correction is posted is left alone:
-its spoken reply is the next step and is not made yet, so it stays pending in the queue.
+after a failed one posts nothing twice and sends the service nothing again. One whose correction is posted has only its
+spoken reply left, the fourth step ([`speech.md`](speech.md)): with a speech service set up it is replied to, and without
+one it stays pending in the queue, untouched, until there is.
 
 | What happens | What the worker does |
 |---|---|
@@ -44,7 +45,7 @@ its spoken reply is the next step and is not made yet, so it stays pending in th
 | The api answers `409` (someone posted that step first) or `404` (gone) | Let go, not an error; the first post stands. |
 | The model fails or declines | The transcript stays posted; the correction is retried with the same waits. |
 
-Nothing logged carries a transcript, audio, or anything naming a learner: a line names the recording's own opaque id,
+Nothing logged carries a transcript, audio, a reply, or anything naming a learner: a line names the recording's own opaque id,
 counts, seconds, the model and the cost.
 
 ## Configuration

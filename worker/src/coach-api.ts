@@ -13,6 +13,7 @@ import type {
   Usage,
 } from './correction.js';
 import type { DrillsPost, QueuedDrillRequest } from './drills.js';
+import type { ReplyPost } from './reply.js';
 
 export interface CoachApiConfig {
   apiUrl: string;
@@ -104,6 +105,21 @@ export class CoachApi {
   /** The correction of the transcript, its slips marked apart. `409` if there is no transcript yet, or one is already posted. */
   async postRecordingCorrection(recordingId: string, correction: SpokenCorrectionPost): Promise<void> {
     await this.call('POST', `/coach/v1/recordings/${encodeURIComponent(recordingId)}/correction`, correction);
+  }
+
+  /**
+   * The short spoken reply, its audio in base64 in the JSON: a body of a few MB, so a longer wait than a post of
+   * text. It analyses the recording. `409` if another worker replied first, or the recording's audio is no longer
+   * kept; `404` if it is gone: the caller lets either go.
+   */
+  async postReply(recordingId: string, reply: ReplyPost): Promise<void> {
+    const response = await this.send(
+      'POST',
+      `/coach/v1/recordings/${encodeURIComponent(recordingId)}/reply`,
+      reply,
+      60_000,
+    );
+    await response.text();
   }
 
   private async call(method: string, path: string, body?: unknown): Promise<unknown> {
