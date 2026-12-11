@@ -105,7 +105,7 @@ api/src/
                        through `postCorrection` (ADR-0035 §1)
     recordings.ts      a learner's recorded answers: the audio in GridFS, the queue the worker reads (the work, never
                        the learner), what the worker posts back — transcript, correction through `corrections.ts`'s
-                       `correctPiece`, and a reply whose post analyses the recording — and the daily deletion of audio
+                       `correctPiece`, and a reply — spoken, or text alone — whose post analyses the recording — and the daily deletion of audio
                        thirty days after its analysis (ADR-0035 §4, §9, ADR-0036 §9)
     usage.ts           model spend: a post's `usage` filed per learner and week, the learner's week added
                        up when read, and the learners past the weekly limit whose items the queues
@@ -170,7 +170,7 @@ worker/src/
                  a transcript, not a second one
   speech-turn.ts  one recording's turn, from the step it has got to: audio from the api, through the transcription
                  port, the transcript posted with its audio seconds and cost, corrected, the correction posted with
-                 the model's cost, then — with a speech service set up — its short reply written, spoken and posted;
+                 the model's cost, then its short reply written, spoken (with a speech service set up; without one the reply is posted as text alone) and posted;
                  a step already posted is never done again (ADR-0035 §4 steps 2 to 4)
   reply.ts       what the reply asks of the model (the prompt, the language, the transcript and the profile's three
                  fields in delimited blocks, the transcript as data), what a reply must be (at most three sentences,
@@ -205,7 +205,7 @@ worker/src/
                  with its own growing wait for an item that fails; a 409 or 404 is let go; a 400 on drills asks the
                  model once more with the api's message; a recording the transcription or the speech service gives up
                  on is left queued; a recording is taken from whichever step it has got to (transcript, correction,
-                 reply) and a corrected one waits for a reply only when no speech service is set up
+                 reply) and a corrected one waits for a reply only when the speech service named cannot be used
   index.ts       the loop; without ANTHROPIC_API_KEY it idles and says so rather than crash-looping
 ```
 

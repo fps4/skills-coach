@@ -199,7 +199,7 @@ describe('the spoken reply to a recording', () => {
     durationSeconds: 6,
   };
 
-  it('is a text and its audio', () => {
+  it('is a text and, with it, its audio', () => {
     expect(postReplySchema.parse(reply)).toMatchObject({ mediaType: 'audio/mpeg', durationSeconds: 6 });
   });
 
@@ -214,6 +214,27 @@ describe('the spoken reply to a recording', () => {
     expect(postReplySchema.safeParse({ ...reply, text: ' ' }).success).toBe(false);
     expect(postReplySchema.safeParse({ ...reply, audio: 'not base64!' }).success).toBe(false);
     expect(postReplySchema.safeParse({ ...reply, mediaType: 'text/plain' }).success).toBe(false);
+  });
+
+  it('may be a text alone: no audio, no type and no length', () => {
+    const parsed = postReplySchema.parse({ text: reply.text });
+    expect(parsed).toEqual({ text: reply.text });
+    expect(postReplySchema.safeParse({ text: reply.text, usage: undefined }).success).toBe(true);
+  });
+
+  it('names the audio fields that are missing when only some of them are sent', () => {
+    const { audio, mediaType, durationSeconds, ...textOnly } = reply;
+    const missing = (body: Record<string, unknown>) => {
+      const result = postReplySchema.safeParse(body);
+      if (result.success) return null;
+      return result.error.issues.map((issue) => issue.path.join('.')).sort();
+    };
+    expect(missing({ ...textOnly, audio })).toEqual(['durationSeconds', 'mediaType']);
+    expect(missing({ ...textOnly, mediaType })).toEqual(['audio', 'durationSeconds']);
+    expect(missing({ ...textOnly, durationSeconds })).toEqual(['audio', 'mediaType']);
+    expect(missing({ ...textOnly, audio, mediaType })).toEqual(['durationSeconds']);
+    const named = postReplySchema.safeParse({ ...textOnly, audio });
+    expect(!named.success && named.error.issues[0]?.message).toMatch(/durationSeconds/);
   });
 
   it('weighs at most what a minute of speech needs', () => {

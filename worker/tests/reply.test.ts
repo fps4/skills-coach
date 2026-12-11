@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QueuedRecording, Usage } from '../src/correction.js';
-import { REPLY_SYSTEM_PROMPT, buildReplyPost, checkReply, replyUserMessage } from '../src/reply.js';
+import { REPLY_SYSTEM_PROMPT, buildReplyPost, buildTextReplyPost, checkReply, replyUserMessage } from '../src/reply.js';
 import type { Speech } from '../src/speak.js';
 
 const recording: QueuedRecording = {
@@ -164,5 +164,26 @@ describe('the reply as it is posted', () => {
     expect(
       buildReplyPost('Wat?', speech({ durationSeconds: 60, audio: new Uint8Array(3 * 1024 * 1024) }), written).ok,
     ).toBe(true);
+  });
+});
+
+describe('the reply as text alone', () => {
+  it('carries the text and the model’s usage, with no audio, type or length and no seconds of audio', () => {
+    const built = buildTextReplyPost('Wat deed je daarna?', written);
+    expect(built).toEqual({
+      ok: true,
+      post: {
+        text: 'Wat deed je daarna?',
+        usage: { model: 'claude-haiku-5-5', inputTokens: 300, outputTokens: 40, audioSeconds: 0, costUsd: 0.0005 },
+      },
+    });
+    expect(built.ok && Object.keys(built.post)).toEqual(['text', 'usage']);
+  });
+
+  it('is checked against the api’s limit on its text before it is sent', () => {
+    const problem = (built: ReturnType<typeof buildTextReplyPost>) => (built.ok ? undefined : built.problem);
+    expect(problem(buildTextReplyPost('', written))).toContain('no text');
+    expect(problem(buildTextReplyPost('a'.repeat(2_001), written))).toContain('2000');
+    expect(buildTextReplyPost('a'.repeat(2_000), written).ok).toBe(true);
   });
 });

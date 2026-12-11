@@ -27,7 +27,8 @@ counted nowhere ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §
 ## Data it needs
 
 `GET /api/v1/recordings/:recordingId` — `status`, `createdAt`, `audioKept`, `keptUntil`,
-`waitsForWeeklyLimit`, `transcript`, `correction` (`items` the mistakes, `slips` apart), `reply`. The
+`waitsForWeeklyLimit`, `transcript`, `correction` (`items` the mistakes, `slips` apart), `reply` (`text`,
+`hasAudio`, and `audioKept` while its audio can be played). The
 prompt's words come from the lesson's `speak` section or the article's question it names, and the
 fine categories' names and rules from the pack — each is optional: when the lesson, article or pack is
 gone the page still shows what was said and what came back. The audio is **not** in the payload.
@@ -44,10 +45,13 @@ gone the page still shows what was said and what came back. The audio is **not**
 4. **While the audio is kept** the page says when it will be deleted (`keptUntil`, 30 days after the analysis).
    **Once it is deleted** the players are replaced by a line saying so — thirty days after the analysis,
    or, for one never analysed, before it was; the transcript, correction and the reply's text stay.
-5. **A part not there yet says so** — the transcript, the correction and the reply arrive in that order
+5. **A reply may have no audio.** One posted as text alone (`hasAudio` false: no speech service was set up)
+   shows its text and the line "This reply has no audio.", with no player and no error; `GET …/reply/audio`
+   is a `404` for it.
+6. **A part not there yet says so** — the transcript, the correction and the reply arrive in that order
    and each is shown as it comes.
-6. **Slips are marked in words** (`Slip`, and that it is not counted), never by colour alone, and name no category.
-7. While an analysis may still arrive the page looks again every thirty seconds; the status line is a live region.
+7. **Slips are marked in words** (`Slip`, and that it is not counted), never by colour alone, and name no category.
+8. While an analysis may still arrive the page looks again every thirty seconds; the status line is a live region.
 
 ## The screen
 
@@ -62,7 +66,7 @@ gone the page still shows what was said and what came back. The audio is **not**
   What you said       the transcript
   Correction          Mistakes: each with its fine category and rule (the writing correction view)
                       Slips:    each set apart, labelled "Slip", not counted
-  Reply               the reply's text            [▶ Play the reply]
+  Reply               the reply's text            [▶ Play the reply]   (or: This reply has no audio.)
 ```
 
 ## The recorder (US-0024)
