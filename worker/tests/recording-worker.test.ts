@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { QueuedRecording, SpokenCorrection, SpokenCorrectionPost, Usage } from '../src/correction.js';
 import { CoachApiError } from '../src/coach-api.js';
 import { CorrectionRefusedError, type SpokenCorrector } from '../src/corrector.js';
-import { SpeechTurn } from '../src/speech-turn.js';
+import type { ReplyPost } from '../src/reply.js';
+import type { ReplyWriter, WrittenReply } from '../src/reply-writer.js';
+import { speakFailed, type SpeakOutcome, type SpeakRequest, type Speaker, type Speech } from '../src/speak.js';
+import { SpeechTurn, type Replier } from '../src/speech-turn.js';
 import type { TranscribeOutcome, TranscribeRequest, Transcriber } from '../src/transcribe.js';
 import { failed } from '../src/transcribe.js';
 import { RecordingWorker, type Logger, type RecordingQueue } from '../src/worker.js';
@@ -68,14 +71,21 @@ class FakeQueue implements RecordingQueue {
   /** Throws this status from the named post, as the api does for a second one. */
   rejectTranscript?: number;
   rejectCorrection?: number;
+  rejectReply?: number;
   audioStatus?: number;
+  replies = new Map<string, ReplyPost>();
 
   async listRecordings() {
+    // As the api's queue: a recording stays in it, with where it has got to, until its reply is posted.
     return this.waiting
-      .filter((r) => !this.corrections.has(r.recordingId))
+      .filter((r) => !this.replies.has(r.recordingId))
       .map((r) => {
         const transcript = this.transcripts.get(r.recordingId);
-        return { ...r, transcript: transcript?.text ?? r.transcript };
+        return {
+          ...r,
+          transcript: transcript?.text ?? r.transcript,
+          corrected: r.corrected || this.corrections.has(r.recordingId),
+        };
       });
   }
   async recordingAudio(id: string) {
@@ -93,6 +103,11 @@ class FakeQueue implements RecordingQueue {
       throw new CoachApiError(409, 'no transcript yet');
     }
     this.corrections.set(id, correction);
+  }
+  async postReply(id: string, reply: ReplyPost) {
+    if (this.rejectReply) throw new CoachApiError(this.rejectReply, 'rejected');
+    if (this.replies.has(id)) throw new CoachApiError(409, 'already replied');
+    this.replies.set(id, reply);
   }
 }
 
@@ -138,8 +153,8 @@ const correctorOf = (
   };
 };
 
-const turnOf = (queue: FakeQueue, transcriber: Transcriber, corrector: SpokenCorrector) =>
-  new SpeechTurn(queue, transcriber, corrector);
+const turnOf = (queue: FakeQueue, transcriber: Transcriber, corrector: SpokenCorrector, replier?: Replier) =>
+  new SpeechTurn(queue, transcriber, corrector, replier);
 
 describe('a pass over the recordings', () => {
   it('posts the transcript, then a correction of mistakes and slips apart, each with its usage', async () => {
@@ -150,7 +165,7 @@ describe('a pass over the recordings', () => {
 
     const result = await new RecordingWorker(queue, recorded()).cycle(turnOf(queue, transcriber, corrector));
 
-    expect(result).toEqual({ corrected: 1, failed: 0, deferred: 0 });
+    expect(result).toEqual({ corrected: 1, replied: 0, failed: 0, deferred: 0 });
     // The transcript is what was heard, mistakes and fillers in it, with the audio seconds and the cost of the call.
     expect(queue.transcripts.get('r1')).toEqual({
       text: SPOKEN,
@@ -211,9 +226,9 @@ describe('a pass over the recordings', () => {
     const worker = new RecordingWorker(queue, recorded(), () => now);
     const turn = turnOf(queue, transcriber, correctorOf());
 
-    expect(await worker.cycle(turn)).toEqual({ corrected: 0, failed: 1, deferred: 0 }); // next try after 1 minute
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 1, deferred: 0 }); // next try after 1 minute
     now = 30_000;
-    expect(await worker.cycle(turn)).toEqual({ corrected: 0, failed: 0, deferred: 1 });
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 1 });
     now = 61_000;
     await worker.cycle(turn); // fails again; next try after 2 minutes
     now = 61_000 + 90_000;
@@ -242,7 +257,7 @@ describe('a pass over the recordings', () => {
     await worker.cycle(turn);
     up = true;
     now = 61_000;
-    expect(await worker.cycle(turn)).toEqual({ corrected: 1, failed: 0, deferred: 0 });
+    expect(await worker.cycle(turn)).toEqual({ corrected: 1, replied: 0, failed: 0, deferred: 0 });
     expect(queue.corrections.has('r1')).toBe(true);
   });
 
@@ -252,7 +267,7 @@ describe('a pass over the recordings', () => {
     let calls = 0;
     const transcriber = transcriberOf(() => (calls++ === 0 ? failed('retry', 'network', 'no route') : heard()));
     const result = await new RecordingWorker(queue, recorded()).cycle(turnOf(queue, transcriber, correctorOf()));
-    expect(result).toEqual({ corrected: 1, failed: 1, deferred: 0 });
+    expect(result).toEqual({ corrected: 1, replied: 0, failed: 1, deferred: 0 });
     expect([...queue.corrections.keys()]).toEqual(['good']);
   });
 
@@ -264,8 +279,8 @@ describe('a pass over the recordings', () => {
     const worker = new RecordingWorker(queue, log);
     const turn = turnOf(queue, transcriber, correctorOf());
 
-    expect(await worker.cycle(turn)).toEqual({ corrected: 0, failed: 1, deferred: 0 });
-    expect(await worker.cycle(turn)).toEqual({ corrected: 0, failed: 0, deferred: 1 });
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 1, deferred: 0 });
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 1 });
     expect(transcriber.requests).toHaveLength(1);
     expect(queue.transcripts.size).toBe(0);
     expect(log.lines.filter((l) => l.msg === 'recording could not be transcribed; left in the queue')).toHaveLength(1);
@@ -283,7 +298,7 @@ describe('a pass over the recordings', () => {
       transcriberOf(() => heard('   ')),
       corrector,
     );
-    expect(await worker.cycle(turn)).toEqual({ corrected: 0, failed: 1, deferred: 0 });
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 1, deferred: 0 });
     expect(queue.transcripts.size).toBe(0);
     expect(corrector.calls).toHaveLength(0);
     expect(await worker.cycle(turn)).toMatchObject({ deferred: 1 });
@@ -343,7 +358,7 @@ describe('a pass over the recordings', () => {
       correctorOf(),
     );
 
-    expect(await worker.cycle(turn)).toEqual({ corrected: 0, failed: 1, deferred: 0 });
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 1, deferred: 0 });
     queue.rejectCorrection = undefined;
     expect((await worker.cycle(turn)).corrected).toBe(1);
     expect(log.lines.filter((l) => l.msg === 'recording no longer waiting')).toHaveLength(1);
@@ -369,13 +384,14 @@ describe('a pass over the recordings', () => {
     expect(log.lines.filter((l) => l.level === 'warn' || l.level === 'error')).toHaveLength(0);
   });
 
-  it('leaves a recording whose correction is posted alone: only its reply is left, and that is not made here', async () => {
+  it('leaves a recording whose correction is posted alone when no speech service is set up to make its reply', async () => {
     const queue = new FakeQueue();
     queue.waiting = [recordingOf('r1', { transcript: SPOKEN, corrected: true })];
     const transcriber = transcriberOf(() => heard());
     const corrector = correctorOf();
     expect(await new RecordingWorker(queue, recorded()).cycle(turnOf(queue, transcriber, corrector))).toEqual({
       corrected: 0,
+      replied: 0,
       failed: 0,
       deferred: 1,
     });
@@ -416,5 +432,362 @@ describe('a pass over the recordings', () => {
     });
     for (const spoken of ['markt', 'goedkoop', 'gisteren', 'eh ik ik', 'gegaan'])
       expect(everything).not.toContain(spoken);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The spoken reply (ADR-0035 §4 step 4): the third step of a recording's turn
+// ---------------------------------------------------------------------------
+
+const REPLY_TEXT = 'Dat klinkt als een drukke dag. Wat vond je het leukst?';
+const writtenReply: WrittenReply = {
+  text: REPLY_TEXT,
+  usage: { model: 'claude-haiku-5-5', inputTokens: 300, outputTokens: 40, audioSeconds: 0, costUsd: 0.0005 },
+};
+const REPLY_AUDIO = new Uint8Array([9, 8, 7, 6, 5]);
+const spoken = (over: Partial<Speech> = {}): SpeakOutcome => ({
+  ok: true,
+  speech: {
+    audio: REPLY_AUDIO,
+    mediaType: 'audio/wav',
+    durationSeconds: 4.5,
+    characters: REPLY_TEXT.length,
+    costUsd: 0.004,
+    service: 'stub',
+    model: 'voice-1',
+    ...over,
+  },
+});
+
+const replierOf = (
+  speak: (request: SpeakRequest) => SpeakOutcome = () => spoken(),
+  write: () => WrittenReply | Error = () => writtenReply,
+): Replier & { writes: { id: string; transcript: string }[]; spoke: SpeakRequest[] } => {
+  const writes: { id: string; transcript: string }[] = [];
+  const spoke: SpeakRequest[] = [];
+  const writer: ReplyWriter = {
+    async write(item, transcript) {
+      writes.push({ id: item.recordingId, transcript });
+      const result = write();
+      if (result instanceof Error) throw result;
+      return result;
+    },
+  };
+  const speaker: Speaker = {
+    service: 'stub',
+    model: 'voice-1',
+    async speak(request) {
+      spoke.push(request);
+      return speak(request);
+    },
+  };
+  return { writer, speaker, writes, spoke };
+};
+
+describe('the spoken reply', () => {
+  it('is written from the transcript, spoken, and posted with its audio and usage, which analyses the recording', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1')];
+    const replier = replierOf();
+    const log = recorded();
+
+    const result = await new RecordingWorker(queue, log).cycle(
+      turnOf(
+        queue,
+        transcriberOf(() => heard()),
+        correctorOf(),
+        replier,
+      ),
+    );
+
+    expect(result).toEqual({ corrected: 1, replied: 1, failed: 0, deferred: 0 });
+    expect(replier.writes).toEqual([{ id: 'r1', transcript: SPOKEN }]);
+    // The speech service is given the text and the language, and nothing else.
+    expect(replier.spoke).toEqual([{ text: REPLY_TEXT, language: 'nl' }]);
+    expect(queue.replies.get('r1')).toEqual({
+      text: REPLY_TEXT,
+      audio: Buffer.from(REPLY_AUDIO).toString('base64'),
+      mediaType: 'audio/wav',
+      durationSeconds: 4.5,
+      usage: {
+        model: 'claude-haiku-5-5+stub/voice-1',
+        inputTokens: 300,
+        outputTokens: 40,
+        audioSeconds: 4.5,
+        costUsd: 0.0045,
+      },
+    });
+    // Once analysed, it leaves the queue.
+    expect(await queue.listRecordings()).toEqual([]);
+    expect(log.lines.find((l) => l.msg === 'recording replied')?.fields).toMatchObject({
+      recordingId: 'r1',
+      characters: REPLY_TEXT.length,
+      seconds: 4.5,
+      speaker: 'stub/voice-1',
+      modelCostUsd: 0.0005,
+      speechCostUsd: 0.004,
+    });
+  });
+
+  it('idles with no speech service: the recording is corrected as before, and left until one is set up', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1')];
+    const transcriber = transcriberOf(() => heard());
+    const corrector = correctorOf();
+    const worker = new RecordingWorker(queue, recorded());
+    const turn = turnOf(queue, transcriber, corrector);
+
+    expect(await worker.cycle(turn)).toEqual({ corrected: 1, replied: 0, failed: 0, deferred: 0 });
+    expect(queue.corrections.has('r1')).toBe(true);
+    expect(queue.replies.size).toBe(0);
+    // It is still in the queue, with its correction posted; there is nothing for this process to do for it.
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 1 });
+    expect(transcriber.requests).toHaveLength(1);
+    expect(corrector.calls).toHaveLength(1);
+  });
+
+  it('then replies, with no step redone, once a speech service is set up', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1')];
+    const transcriber = transcriberOf(() => heard());
+    const corrector = correctorOf();
+    const worker = new RecordingWorker(queue, recorded());
+    await worker.cycle(turnOf(queue, transcriber, corrector));
+
+    const replier = replierOf();
+    const later = turnOf(queue, transcriber, corrector, replier);
+    expect(await worker.cycle(later)).toEqual({ corrected: 0, replied: 1, failed: 0, deferred: 0 });
+    expect(transcriber.requests).toHaveLength(1);
+    expect(corrector.calls).toHaveLength(1);
+    expect(queue.audioFetched).toEqual(['r1']);
+    expect(replier.writes).toEqual([{ id: 'r1', transcript: SPOKEN }]);
+    expect(queue.replies.has('r1')).toBe(true);
+  });
+
+  it('takes a recording from whichever step it is at, and does no step twice', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [
+      recordingOf('none'),
+      recordingOf('transcribed', { transcript: SPOKEN }),
+      recordingOf('corrected', { transcript: SPOKEN, corrected: true }),
+    ];
+    const transcriber = transcriberOf(() => heard());
+    const corrector = correctorOf();
+    const replier = replierOf();
+    const worker = new RecordingWorker(queue, recorded());
+    const turn = turnOf(queue, transcriber, corrector, replier);
+
+    expect(await worker.cycle(turn)).toEqual({ corrected: 2, replied: 3, failed: 0, deferred: 0 });
+    // Only the one without a transcript was sent for transcription, and only the two without a correction corrected.
+    expect(transcriber.requests).toHaveLength(1);
+    expect(queue.audioFetched).toEqual(['none']);
+    expect([...queue.transcripts.keys()]).toEqual(['none']);
+    expect(corrector.calls.map((c) => c.id)).toEqual(['none', 'transcribed']);
+    expect([...queue.corrections.keys()]).toEqual(['none', 'transcribed']);
+    expect(replier.writes.map((w) => w.id)).toEqual(['none', 'transcribed', 'corrected']);
+    expect([...queue.replies.keys()]).toEqual(['none', 'transcribed', 'corrected']);
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 0 });
+  });
+
+  it('retries only the reply when the speech service fails, with the waits that grow, and writes it once', async () => {
+    let now = 0;
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1')];
+    let up = false;
+    const replier = replierOf(() =>
+      up ? spoken() : { ok: false, failure: speakFailed('retry', 'server-error', 'the service answered 503').failure },
+    );
+    const transcriber = transcriberOf(() => heard());
+    const corrector = correctorOf();
+    const log = recorded();
+    const worker = new RecordingWorker(queue, log, () => now);
+    const turn = turnOf(queue, transcriber, corrector, replier);
+
+    expect(await worker.cycle(turn)).toEqual({ corrected: 1, replied: 0, failed: 1, deferred: 0 });
+    expect(queue.corrections.has('r1')).toBe(true);
+    now = 30_000;
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 1 });
+
+    up = true;
+    now = 61_000;
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 1, failed: 0, deferred: 0 });
+    expect(queue.replies.has('r1')).toBe(true);
+    // The correction was not made again, and the model was not paid for a second reply.
+    expect(corrector.calls).toHaveLength(1);
+    expect(transcriber.requests).toHaveLength(1);
+    expect(replier.writes).toHaveLength(1);
+    expect(replier.spoke).toHaveLength(2);
+    expect(log.lines.find((l) => l.msg === 'reply not spoken; will retry')?.fields).toMatchObject({
+      reason: 'server-error',
+      attempt: 1,
+    });
+  });
+
+  it('leaves a reply the speech service will not take in the queue, says so once, and asks no more about it', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1')];
+    const replier = replierOf(() => ({
+      ok: false,
+      failure: speakFailed('give-up', 'rejected', 'the service will not take this text').failure,
+    }));
+    const log = recorded();
+    const worker = new RecordingWorker(queue, log);
+    const turn = turnOf(
+      queue,
+      transcriberOf(() => heard()),
+      correctorOf(),
+      replier,
+    );
+
+    expect(await worker.cycle(turn)).toEqual({ corrected: 1, replied: 0, failed: 1, deferred: 0 });
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 1 });
+    expect(replier.spoke).toHaveLength(1);
+    expect(log.lines.filter((l) => l.msg === 'reply could not be spoken; left in the queue')).toHaveLength(1);
+    expect(queue.replies.size).toBe(0);
+  });
+
+  it('backs off as a whole when the speech account is refused', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1'), recordingOf('r2')];
+    const replier = replierOf(() => ({
+      ok: false,
+      failure: speakFailed('retry', 'account', 'the key was refused').failure,
+    }));
+    await expect(
+      new RecordingWorker(queue, recorded()).cycle(
+        turnOf(
+          queue,
+          transcriberOf(() => heard()),
+          correctorOf(),
+          replier,
+        ),
+      ),
+    ).rejects.toThrow('speech: the key was refused');
+    expect(replier.spoke).toHaveLength(1);
+  });
+
+  it('retries a model that fails or declines the reply, and leaves the correction posted', async () => {
+    let now = 0;
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1')];
+    let broken: Error | undefined = new CorrectionRefusedError('declined');
+    const replier = replierOf(undefined, () => broken ?? writtenReply);
+    const log = recorded();
+    const worker = new RecordingWorker(queue, log, () => now);
+    const turn = turnOf(
+      queue,
+      transcriberOf(() => heard()),
+      correctorOf(),
+      replier,
+    );
+
+    expect(await worker.cycle(turn)).toEqual({ corrected: 1, replied: 0, failed: 1, deferred: 0 });
+    expect(log.lines.find((l) => l.msg === 'reply not made; will retry')?.fields?.reason).toBe('refused');
+    expect(replier.spoke).toHaveLength(0);
+    broken = undefined;
+    now = 61_000;
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 1, failed: 0, deferred: 0 });
+  });
+
+  it('lets go of a recording someone else replied to (409) or whose audio is no longer kept, quietly', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1', { transcript: SPOKEN, corrected: true })];
+    queue.rejectReply = 409;
+    const log = recorded();
+    const worker = new RecordingWorker(queue, log, () => 0);
+    const turn = turnOf(
+      queue,
+      transcriberOf(() => heard()),
+      correctorOf(),
+      replierOf(),
+    );
+
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 1, deferred: 0 });
+    expect(log.lines.filter((l) => l.msg === 'recording no longer waiting')).toHaveLength(1);
+    expect(log.lines.filter((l) => l.level === 'warn' || l.level === 'error')).toHaveLength(0);
+
+    queue.rejectReply = 404;
+    await worker.cycle(turn);
+    expect(log.lines.filter((l) => l.level === 'warn' || l.level === 'error')).toHaveLength(0);
+  });
+
+  it('retries a reply post the api failed with a server error', async () => {
+    let now = 0;
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1', { transcript: SPOKEN, corrected: true })];
+    queue.rejectReply = 503;
+    const replier = replierOf();
+    const worker = new RecordingWorker(queue, recorded(), () => now);
+    const turn = turnOf(
+      queue,
+      transcriberOf(() => heard()),
+      correctorOf(),
+      replier,
+    );
+
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 1, deferred: 0 });
+    queue.rejectReply = undefined;
+    now = 61_000;
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 1, failed: 0, deferred: 0 });
+    // The text written for the first try is the one posted: the model is not paid twice for the same reply.
+    expect(replier.writes).toHaveLength(1);
+  });
+
+  it('never posts audio the api would refuse: too large or too long is left in the queue, said once', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('long'), recordingOf('big')];
+    const log = recorded();
+    const replier = replierOf((request) => {
+      void request;
+      return replier.spoke.length === 1
+        ? spoken({ durationSeconds: 61 })
+        : spoken({ audio: new Uint8Array(3 * 1024 * 1024 + 1) });
+    });
+    const worker = new RecordingWorker(queue, log);
+    const turn = turnOf(
+      queue,
+      transcriberOf(() => heard()),
+      correctorOf(),
+      replier,
+    );
+
+    expect(await worker.cycle(turn)).toEqual({ corrected: 2, replied: 0, failed: 2, deferred: 0 });
+    expect(queue.replies.size).toBe(0);
+    expect(log.lines.filter((l) => l.msg === 'reply could not be posted; left in the queue')).toHaveLength(2);
+    expect(await worker.cycle(turn)).toEqual({ corrected: 0, replied: 0, failed: 0, deferred: 2 });
+  });
+
+  it('logs ids, counts and cost, and never the reply, the audio, the transcript or anything of the learner', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [recordingOf('r1'), recordingOf('r2'), recordingOf('r3')];
+    const log = recorded();
+    let spoke = 0;
+    const replier = replierOf(() => {
+      spoke += 1;
+      if (spoke === 2) return { ok: false, failure: speakFailed('retry', 'timeout', 'no answer within 90 s').failure };
+      if (spoke === 3)
+        return { ok: false, failure: speakFailed('give-up', 'rejected', 'will not take this text').failure };
+      return spoken();
+    });
+    await new RecordingWorker(queue, log).cycle(
+      turnOf(
+        queue,
+        transcriberOf(() => heard()),
+        correctorOf(),
+        replier,
+      ),
+    );
+
+    const everything = JSON.stringify(log.lines);
+    expect(log.lines.length).toBeGreaterThan(3);
+    for (const said of [
+      'markt',
+      'goedkoop',
+      'gisteren',
+      'drukke dag',
+      'leukst',
+      Buffer.from(REPLY_AUDIO).toString('base64'),
+    ])
+      expect(everything).not.toContain(said);
   });
 });

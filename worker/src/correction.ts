@@ -104,11 +104,11 @@ For every mistake in an answer give one entry:
 Correct only what is wrong. Leave out a sentence that is right, a matter of taste, or the answer's opinion; if the learner wrote a correct answer, return no mistakes. Do not comment on content or length. Use the profile only to judge what register fits and nothing more.`;
 
 /** JSON with `<` escaped, so no text of the learner's can close the block it sits in. */
-const block = (name: string, value: unknown): string =>
+export const block = (name: string, value: unknown): string =>
   `<${name}>\n${JSON.stringify(value, null, 1).replace(/</g, '\\u003c')}\n</${name}>`;
 
 /** The profile's three fields the model may be told, each a non-empty string; nothing else in it is sent. */
-function profileFields(profile: Profile | null): Record<string, string> {
+export function profileFields(profile: Profile | null): Record<string, string> {
   if (!profile) return {};
   return Object.fromEntries(
     (['domain', 'targetRole', 'register'] as const).flatMap((key) => {

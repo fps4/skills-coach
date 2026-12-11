@@ -2,20 +2,23 @@
  * The worker (ADR-0034, ADR-0035): polls the word-request queue and fills each word in, and polls
  * the written-answer queue and corrects each answer, and polls the drill-request queue and writes six
  * drills for each, and — when a transcription service is configured — polls the recordings queue, has each
- * recording transcribed and corrects the transcript, all through `/coach/v1` as a coach would over MCP. Each task names its own model;
- * correction and drills start on the smallest current Claude model.
+ * recording transcribed, corrects the transcript and, when a speech service is configured too, writes a short
+ * spoken reply to it and posts that, all through `/coach/v1` as a coach would over MCP. Each task names its own
+ * model; correction, drills and the reply start on the smallest current Claude model.
  *
  * A worker started without its secrets (the Anthropic key, the worker client secret) does not
  * crash-loop: it says once which are missing and waits to be stopped, so a deploy can bring it up
  * before they are put in place.
  */
 import { loadTranscriber } from './adapters/index.js';
+import { loadSpeaker } from './adapters/speakers.js';
 import { CoachApi } from './coach-api.js';
 import { taskModels, workerClient } from './config.js';
 import { ClaudeAnswerCorrector } from './corrector.js';
 import { ClaudeDrillModel, ModelDrillWriter } from './drill-writer.js';
 import { costOf, priceTable } from './prices.js';
-import { SpeechTurn } from './speech-turn.js';
+import { ClaudeReplyWriter } from './reply-writer.js';
+import { SpeechTurn, type Replier } from './speech-turn.js';
 import { AnswerWorker, DrillWorker, RecordingWorker, WordWorker, type Logger } from './worker.js';
 import { ClaudeCardWriter } from './writer.js';
 
@@ -83,6 +86,7 @@ async function main(): Promise<void> {
   const prices = priceTable(process.env);
   costOf(prices, MODELS.corrections, 0, 0);
   costOf(prices, MODELS.drills, 0, 0);
+  costOf(prices, MODELS.replies, 0, 0);
 
   const writer = new ClaudeCardWriter(API_KEY, MODELS.words);
   const corrector = new ClaudeAnswerCorrector(API_KEY, MODELS.corrections, prices);
@@ -94,7 +98,15 @@ async function main(): Promise<void> {
   // named, or one that cannot be used, that queue idles, said once here; the other queues are not held up.
   const transcription = loadTranscriber(process.env);
   const recordings = new RecordingWorker(api, log);
-  const speech = transcription.kind === 'ready' ? new SpeechTurn(api, transcription.transcriber, corrector) : undefined;
+  // Speech is the port the reply is spoken through (ADR-0035 §5). With no service named, or one that cannot be
+  // used, the reply step idles, said once here; transcript and correction go on as they do without it.
+  const speaking = loadSpeaker(process.env);
+  const replier: Replier | undefined =
+    speaking.kind === 'ready'
+      ? { writer: new ClaudeReplyWriter(API_KEY, MODELS.replies, prices), speaker: speaking.speaker }
+      : undefined;
+  const speech =
+    transcription.kind === 'ready' ? new SpeechTurn(api, transcription.transcriber, corrector, replier) : undefined;
   if (transcription.kind === 'ready') {
     log.info('recordings: transcribing with', {
       service: transcription.transcriber.service,
@@ -104,6 +116,18 @@ async function main(): Promise<void> {
     log.info('recordings queue idles: WORKER_TRANSCRIBE is not set');
   } else {
     log.warn('recordings queue idles: WORKER_TRANSCRIBE cannot be used', { problem: transcription.problem });
+  }
+  if (speaking.kind === 'ready' && !speech) {
+    log.warn('replies idle: the recordings queue idles, so nothing is replied to');
+  } else if (speaking.kind === 'ready') {
+    log.info('recordings: replying with', {
+      speech: `${speaking.speaker.service}/${speaking.speaker.model}`,
+      model: MODELS.replies,
+    });
+  } else if (speaking.kind === 'none') {
+    log.info('replies idle: speech is not configured, WORKER_SPEECH is not set');
+  } else {
+    log.warn('replies idle: WORKER_SPEECH cannot be used', { problem: speaking.problem });
   }
 
   log.info('worker started', {
@@ -143,7 +167,9 @@ async function main(): Promise<void> {
               queue: 'recordings',
               run: async () => {
                 const result = await recordings.cycle(speech);
-                if (result.corrected + result.failed > 0) log.info('cycle done', { queue: 'recordings', ...result });
+                if (result.corrected + result.replied + result.failed > 0) {
+                  log.info('cycle done', { queue: 'recordings', ...result });
+                }
               },
             },
           ]
