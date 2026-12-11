@@ -74,6 +74,19 @@ export async function clientApi<T>(path: string, options: RequestOptions = {}): 
   return (await response.json()) as T;
 }
 
+/**
+ * Fetch a file — a recording's audio — as bytes, through the same proxy.
+ *
+ * The bytes are held in memory by the caller and nowhere else: not in `localStorage`, not in
+ * IndexedDB, not in a cache (the request is `no-store`). A voice is not kept in the browser.
+ */
+export async function clientBlob(path: string): Promise<Blob> {
+  const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? '/api';
+  const response = await fetch(`${base}${path}`, { cache: 'no-store' });
+  if (!response.ok) throw await toApiError(response);
+  return response.blob();
+}
+
 /** Build a query string, dropping anything unset. */
 export function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
