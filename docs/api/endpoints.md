@@ -90,7 +90,7 @@ reach another's work.
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
 | GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits, and `waitsForWeeklyLimit` → `{ handIns: [{ submission, correction, waitsForWeeklyLimit }] }`. `404` for another learner's article |
-| GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic |
+| GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic; `errorLog.fine` is the pack's fine categories as `GET /error-log/categories` lists them, under the families in `errorLog.entries` |
 | GET | `/error-log/categories` | `progress:read` | Where each of your fine categories stands: Open, Practising, Resting or Closed. `?packId`. See below |
 | GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment |
 | POST | `/archive/import` | `progress:restore` | Put an archive back. `?dryRun=true` reports and writes nothing |
@@ -260,6 +260,8 @@ work come first (Open, Practising), then Resting and Closed, then by pack, famil
   "run": 3, "daysRight": 2,        // right drill answers in a row, and the days they fall on
   "cleanPieces": 0,                // long clean pieces since it began resting
   "since": "2026-03-02T10:00:00.000Z",
+  "implied": false,                // true on a family's `.other`
+  "count": 4, "lastSeen": "2026-03-09T10:00:00.000Z",   // times named, and when last (0 and null if never logged)
   "closing": { "run": 5, "days": 3, "cleanPieces": 2, "minWords": 80 }   // the skill's numbers
 }] }
 ```
