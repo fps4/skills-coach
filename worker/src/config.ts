@@ -31,3 +31,23 @@ export function workerClient(env: NodeJS.ProcessEnv): WorkerClient {
       (id === undefined && legacyId !== undefined) || (secret === undefined && legacySecret !== undefined),
   };
 }
+
+/** The word card's default model, set when the card was the only task (ADR-0034). */
+export const DEFAULT_WORD_MODEL = 'claude-opus-5-5';
+/** The smallest current Claude model: where correction starts, until the task is shown to need more (ADR-0035 §6). */
+export const DEFAULT_CORRECT_MODEL = 'claude-haiku-5-5';
+
+export interface TaskModels {
+  /** `WORKER_MODEL`: filling in a word. */
+  words: string;
+  /** `WORKER_MODEL_CORRECT`: correcting a written answer. */
+  corrections: string;
+}
+
+/** Each task names its model; changing one never changes the other. */
+export function taskModels(env: NodeJS.ProcessEnv): TaskModels {
+  return {
+    words: read(env, 'WORKER_MODEL') ?? DEFAULT_WORD_MODEL,
+    corrections: read(env, 'WORKER_MODEL_CORRECT') ?? DEFAULT_CORRECT_MODEL,
+  };
+}

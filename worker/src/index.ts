@@ -1,14 +1,17 @@
 /**
- * The word worker (ADR-0034): polls the word-request queue and fills each word in through
- * `/coach/v1`, as a coach would over MCP.
+ * The worker (ADR-0034, ADR-0035): polls the word-request queue and fills each word in, and polls
+ * the written-answer queue and corrects each answer, both through `/coach/v1` as a coach would over
+ * MCP. Each task names its own model; correction starts on the smallest current Claude model.
  *
  * A worker started without its secrets (the Anthropic key, the worker client secret) does not
  * crash-loop: it says once which are missing and waits to be stopped, so a deploy can bring it up
  * before they are put in place.
  */
 import { CoachApi } from './coach-api.js';
-import { workerClient } from './config.js';
-import { WordWorker, type Logger } from './worker.js';
+import { taskModels, workerClient } from './config.js';
+import { ClaudeAnswerCorrector } from './corrector.js';
+import { costOf, priceTable } from './prices.js';
+import { AnswerWorker, WordWorker, type Logger } from './worker.js';
 import { ClaudeCardWriter } from './writer.js';
 
 const env = (name: string, fallback?: string): string => {
@@ -29,7 +32,7 @@ function write(level: number, msg: string, fields: Record<string, unknown> = {})
 }
 
 const POLL_MS = Number(env('WORKER_POLL_SECONDS', '5')) * 1000;
-const MODEL = env('WORKER_MODEL', 'claude-opus-5-5');
+const MODELS = taskModels(process.env);
 const API_KEY = process.env.ANTHROPIC_API_KEY?.trim() ?? '';
 const CLIENT = workerClient(process.env);
 
@@ -71,27 +74,56 @@ async function main(): Promise<void> {
       'COACH_CLIENT_ID and COACH_CLIENT_SECRET are read for one more release; set WORKER_CLIENT_ID and WORKER_CLIENT_SECRET',
     );
   }
-  const writer = new ClaudeCardWriter(API_KEY, MODEL);
-  const worker = new WordWorker(api, log);
-  log.info('word worker started', { model: MODEL, pollSeconds: POLL_MS / 1000 });
+  // A model with no price would post its calls as free: refuse to start rather than skew the weekly limit.
+  const prices = priceTable(process.env);
+  costOf(prices, MODELS.corrections, 0, 0);
+
+  const writer = new ClaudeCardWriter(API_KEY, MODELS.words);
+  const corrector = new ClaudeAnswerCorrector(API_KEY, MODELS.corrections, prices);
+  const words = new WordWorker(api, log);
+  const answers = new AnswerWorker(api, log);
+  log.info('worker started', {
+    models: MODELS,
+    pollSeconds: POLL_MS / 1000,
+  });
 
   let backoff = POLL_MS;
   while (!stopping) {
-    try {
-      const result = await worker.cycle(writer);
-      if (result.suggested + result.failed > 0) log.info('cycle done', { ...result });
-      backoff = POLL_MS;
-    } catch (error) {
-      // The queue or the account is unreachable for every word alike: back off as a whole.
-      backoff = Math.min(backoff * 2, 5 * 60_000);
-      log.error('cycle failed', {
-        error: error instanceof Error ? error.message : String(error),
-        retryInSeconds: Math.round(backoff / 1000),
-      });
+    // One pass per queue; a queue that cannot be read does not hold up the other.
+    const passes: { queue: string; run: () => Promise<unknown> }[] = [
+      {
+        queue: 'words',
+        run: async () => {
+          const result = await words.cycle(writer);
+          if (result.suggested + result.failed > 0) log.info('cycle done', { queue: 'words', ...result });
+        },
+      },
+      {
+        queue: 'written answers',
+        run: async () => {
+          const result = await answers.cycle(corrector);
+          if (result.corrected + result.failed > 0) log.info('cycle done', { queue: 'written answers', ...result });
+        },
+      },
+    ];
+    let failed = false;
+    for (const pass of passes) {
+      try {
+        await pass.run();
+      } catch (error) {
+        // The queue or the account is unreachable for every item alike: back off as a whole.
+        failed = true;
+        log.error('cycle failed', {
+          queue: pass.queue,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
+    backoff = failed ? Math.min(backoff * 2, 5 * 60_000) : POLL_MS;
+    if (failed) log.error('backing off', { retryInSeconds: Math.round(backoff / 1000) });
     await sleep(backoff);
   }
-  log.info('word worker stopped');
+  log.info('worker stopped');
 }
 
 main().catch((error: unknown) => {

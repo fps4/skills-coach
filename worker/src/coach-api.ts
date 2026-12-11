@@ -5,6 +5,7 @@
  * expires. A 401 drops it, so a rotated secret or a revoked token heals on the next cycle.
  */
 import type { QueuedTermRequest, TermSuggestion } from './card.js';
+import type { CorrectionPost, QueuedWrittenAnswer } from './correction.js';
 
 export interface CoachApiConfig {
   apiUrl: string;
@@ -39,6 +40,19 @@ export class CoachApi {
 
   async suggest(requestId: string, suggestion: TermSuggestion): Promise<void> {
     await this.call('PUT', `/coach/v1/term-requests/${encodeURIComponent(requestId)}/suggestion`, suggestion);
+  }
+
+  /** The written answers waiting for a correction, oldest first: the work, never the learner. */
+  async listWrittenAnswers(limit: number): Promise<QueuedWrittenAnswer[]> {
+    const body = (await this.call('GET', `/coach/v1/written-answers?status=pending&limit=${limit}`)) as {
+      writtenAnswers: QueuedWrittenAnswer[];
+    };
+    return body.writtenAnswers;
+  }
+
+  /** A second correction is a 409 and the first stands; the caller lets that one go. */
+  async postCorrection(answerId: string, correction: CorrectionPost): Promise<void> {
+    await this.call('POST', `/coach/v1/written-answers/${encodeURIComponent(answerId)}/correction`, correction);
   }
 
   private async call(method: string, path: string, body?: unknown): Promise<unknown> {
