@@ -461,7 +461,7 @@ describeIfMongo('requests for drills', () => {
       expect(otherId).not.toBe(learnerId);
 
       // The learner answers one right: the category is Practising and that drill is not due again today.
-      const first = mine.items[0] as { drillItemId: string; prompt: { prompt: string } };
+      const first = mine.items[0] as unknown as { drillItemId: string; prompt: { prompt: string } };
       const n = Number(/(\d)\.$/.exec(first.prompt.prompt)?.[1]);
       const answered = await call('POST', `/api/v1/drills/${first.drillItemId}/attempts`, 'learner-token', {
         stage: 1,
