@@ -29,6 +29,7 @@ on:
     paths:
       - .github/workflows/publish-images.yml
       - infra/docker/**
+      - scripts/docker-pull-retry.sh
       - .dockerignore
 
 permissions:
@@ -75,6 +76,12 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      # The Dockerfiles' base image is on AWS's public mirror of Docker Hub's official images, not on
+      # Docker Hub (BUG art-3tacskvpnt). Pulled first, with retries, so the build finds it locally and
+      # a registry hiccup does not fail it; the build itself is not retried.
+      - name: Pull the base image
+        run: scripts/docker-pull-retry.sh public.ecr.aws/docker/library/node:20-bookworm-slim
 
       - name: Build
         env:

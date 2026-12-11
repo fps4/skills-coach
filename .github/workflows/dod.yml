@@ -28,8 +28,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: gitleaks
+        # The image comes from GHCR, not Docker Hub, so a Docker Hub outage cannot fail the scan
+        # (BUG art-3tacskvpnt). The pull is retried; the scan itself runs once.
         run: |
-          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.0 \
+          scripts/docker-pull-retry.sh ghcr.io/gitleaks/gitleaks:v8.24.0
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.0 \
             detect --no-git --source=/repo --config=/repo/.gitleaks.toml --redact --no-banner
 
   api-build:
@@ -38,6 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Pull the base image
+        run: scripts/docker-pull-retry.sh public.ecr.aws/docker/library/node:20-bookworm-slim
       - run: docker build -t sc-api:${{ github.run_id }}-${{ github.run_attempt }} -f infra/docker/api.Dockerfile .
 
   web-build:
@@ -45,6 +50,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Pull the base image
+        run: scripts/docker-pull-retry.sh public.ecr.aws/docker/library/node:20-bookworm-slim
       - run: docker build -t sc-web:${{ github.run_id }}-${{ github.run_attempt }} -f infra/docker/web.Dockerfile .
 
   worker-build:
@@ -53,6 +60,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Pull the base image
+        run: scripts/docker-pull-retry.sh public.ecr.aws/docker/library/node:20-bookworm-slim
       - run: docker build -t sc-worker:${{ github.run_id }}-${{ github.run_attempt }} -f infra/docker/worker.Dockerfile .
 
   test:
@@ -61,7 +70,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mongo:
-        image: mongo:7
+        # AWS's public mirror of the official image, not Docker Hub (BUG art-3tacskvpnt): the same
+        # digest as mongo:7 when it was switched. GitHub pulls a service image itself, so no retry here.
+        image: public.ecr.aws/docker/library/mongo:7
         env:
           MONGO_INITDB_ROOT_USERNAME: coach
           MONGO_INITDB_ROOT_PASSWORD: coach
