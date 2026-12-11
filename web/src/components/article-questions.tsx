@@ -18,9 +18,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, Send } from 'lucide-react';
+import { ChevronDown, ChevronRight, Clock, Send } from 'lucide-react';
 
 import { CorrectionView } from './correction-view';
+import { Recorder } from './recorder';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/input';
@@ -44,6 +45,49 @@ interface Props {
   /** The server's clock when it rendered the page, in epoch milliseconds. */
   renderedAt: number;
   dictionary: Dictionary;
+}
+
+/**
+ * A question can also be answered by speaking: the recorder is under a disclosure, so the page asks
+ * for nothing and says nothing of a microphone until the learner opens it (US-0024).
+ */
+function SpokenAnswer({
+  articleId,
+  question,
+  contentLanguage,
+  dictionary,
+}: {
+  articleId: string;
+  question: ArticleQuestion;
+  contentLanguage: string;
+  dictionary: Dictionary;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = `speak-${question.id}`;
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-controls={panelId}
+        className="flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      >
+        {open ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
+        {dictionary.recorder.entry}
+      </button>
+      <div id={panelId}>
+        {open ? (
+          <Recorder
+            prompt={{ kind: 'article', articleId, questionId: question.id }}
+            label={question.prompt}
+            contentLanguage={contentLanguage}
+            dictionary={dictionary}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 export function ArticleQuestions({ articleId, questions, handIns, categories, contentLanguage, renderedAt, dictionary }: Props) {
@@ -173,6 +217,7 @@ export function ArticleQuestions({ articleId, questions, handIns, categories, co
               value={answers[question.id] ?? ''}
               onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))}
             />
+            <SpokenAnswer articleId={articleId} question={question} contentLanguage={contentLanguage} dictionary={dictionary} />
           </div>
         ))}
 

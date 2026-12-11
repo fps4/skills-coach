@@ -270,6 +270,9 @@ correction in the same place (ADR-0035 §1, §11):
 - Each question has a labelled answer box. A **draft** is kept in the browser (`localStorage`, per article) as the
   learner types and restored after a reload; it is dropped when the answers are handed in. A hand-in with no
   answer is refused on the page, before the api is asked.
+- Each question can also be **answered by speaking**: under it, a closed "Answer this by speaking" opens the recorder
+  ([speaking](speaking.md#the-recorder-us-0024)). The recording is a recording, not a hand-in, and has its own page; no
+  audio is ever kept in the browser, unlike the draft.
 - **What you handed in** lists every hand-in, newest first, each with its answers beside the questions and one
   status line, announced as it changes:
 

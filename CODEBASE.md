@@ -172,6 +172,14 @@ worker/src/
   config.ts      the client it signs in as: `WORKER_CLIENT_*`, the old `COACH_CLIENT_*` read for one release;
                  each task's model: `WORKER_MODEL` for words, `WORKER_MODEL_CORRECT` for corrections, `WORKER_MODEL_DRILLS`
                  for drills (ADR-0035 §6)
+  transcribe.ts  the transcription port: audio in, text, words, seconds and cost out, or a failure that says retry
+                 or give up — never a throw; Dutch and verbatim wherever a service offers it (ADR-0035 §4, §5)
+  transcribe-prices.ts  the price table for transcription, per minute or per token (`WORKER_TRANSCRIBE_PRICES`)
+  adapters/      one adapter per service behind the port (openai, deepgram, elevenlabs), chosen by
+                 `WORKER_TRANSCRIBE`, each key held by name; the HTTP call is injected so tests stub it
+  transcribe-check.ts  the test that chooses the first service: which known mistakes a transcript kept;
+                 run by `worker/scripts/transcribe-check.ts` on a folder outside the repository
+                 (`docs/guides/transcription.md`)
   worker.ts      one pass per queue (words, written answers, requests for drills), oldest first, each with its
                  own growing wait for an item that fails; a 409 or 404 is let go; a 400 on drills asks the
                  model once more with the api's message
@@ -238,6 +246,10 @@ web/src/
     listening-list.tsx / listening-player.tsx / listening-questions.tsx  the Listening surface: the texts with their length and
                      questions answered, the player with its speed and the text kept back until asked for, and the questions
                      answered one at a time with the key and why (US-0026). What decides what they say is pure, in lib/listening.ts
+    recorder.tsx     records a spoken answer in the browser: microphone only on Record and every track stopped
+                     after, the take heard and discarded before it is sent, the limits met before the upload, the
+                     api's refusals said with the take kept (US-0024). Its limits and type choice are pure, in
+                     lib/recorder.ts, pinned to the api's domain/recordings.ts
   middleware.ts      old /nl/ and /en/ URLs redirected + session renewal + auth gate, before render
 ```
 
@@ -250,7 +262,7 @@ everything downstream and nothing will warn you, so watch for it in review.
 Pages are server components calling `lib/api.ts` (which reaches the api service directly); the drill
 surfaces are client components calling `lib/api-client.ts`, which goes through
 `app/api/[...path]/route.ts` — a route handler that turns the httpOnly session cookie into an
-`Authorization` header, and which passes bytes through untouched, so a recording's audio plays. Grading is **server-side**, so the browser never learns the answer before
+`Authorization` header, and which passes bytes through untouched in both directions, so a recording's audio plays and a recording uploads. Grading is **server-side**, so the browser never learns the answer before
 the learner does.
 
 The `lib` split is load-bearing: anything importing `next/headers` cannot be reached from a client

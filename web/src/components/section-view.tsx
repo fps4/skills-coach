@@ -40,6 +40,8 @@ interface Props {
   dictionary: Dictionary;
   /** Rendered under a section that asks for written answers. */
   answerSlot?: (ref: string, label: string) => ReactNode;
+  /** Rendered under a speaking section: where the learner records an answer (US-0024). */
+  recorderSlot?: (sectionId: string, label: string) => ReactNode;
 }
 
 const ICONS: Record<Section['kind'], ReactNode> = {
@@ -89,7 +91,7 @@ function Reveal({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function SectionView({ section, contentLanguage, dictionary, answerSlot }: Props) {
+export function SectionView({ section, contentLanguage, dictionary, answerSlot, recorderSlot }: Props) {
   const t = dictionary.lesson;
   const lang = contentLanguage;
 
@@ -170,6 +172,7 @@ export function SectionView({ section, contentLanguage, dictionary, answerSlot }
             </ul>
           ) : null}
           <p className="mt-4 text-sm text-muted-foreground">{t.speakHint}</p>
+          {recorderSlot?.(section.id, section.title ?? t.speak)}
         </Shell>
       );
 

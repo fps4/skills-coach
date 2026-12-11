@@ -1,7 +1,7 @@
 ---
 title: Speaking — read what you said, what was wrong in it, and the reply
 surface: (reached from a recording — it has no rail item of its own)
-status: built (the page that reads a recording; the page that records one is US-0024)
+status: built (the page that reads a recording, US-0019; the recorder that makes one, US-0024)
 ---
 
 # Speaking
@@ -10,7 +10,7 @@ status: built (the page that reads a recording; the page that records one is US-
 |---|---|
 | **Route** | `/recordings/{recordingId}` |
 | **Capability** | `speech:record` |
-| **Reached from** | a sent recording, which links its page (US-0024) |
+| **Reached from** | a sent recording, which links its page (US-0024) — from the recorder under a lesson's `speak` section or an article's question |
 | **Decides** | nothing: it reads `recordings`, and the `corrections` filed through them |
 
 The learner's side of [ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §4 and §9: a
@@ -65,11 +65,58 @@ gone the page still shows what was said and what came back. The audio is **not**
   Reply               the reply's text            [▶ Play the reply]
 ```
 
+## The recorder (US-0024)
+
+The page that makes a recording is not a page: it is `components/recorder.tsx`, a client component under a
+lesson's `speak` section and, under a disclosure ("Answer this by speaking"), under each question of an
+article. It answers one prompt, named to the api as `lessonId` + `sectionId` or `articleId` + `questionId`.
+
+```
+  ▸ Answer this by speaking                      (an article's question; a lesson's section has it open)
+  ┌ Answer by speaking: <the prompt>
+  │ Before you record. <what is kept and for how long>   5 minutes, 10 MB   Pronunciation is not judged
+  │ [ Record ]
+  │ … Recording   0:12 of 5:00   [ Stop recording ]
+  │ Your recording   ▶ ———————  Length 0:42 · Size 310 KB · Type audio/webm;codecs=opus
+  │ [ Send for analysis ]  [ Discard ]
+  │ Sent. Your recording waits for analysis.   [ Open the recording's page ]  [ Record another answer ]
+  └
+```
+
+1. **The microphone is asked for when Record is pressed**, never on load, and **every track is stopped** when
+   recording ends, when the page is left (unmount and `pagehide`), and if the browser hands the microphone over
+   after the learner has gone.
+2. **Before the first recording** the page says, in words: the audio is kept 30 days after it is analysed and then
+   deleted; the transcript and the correction stay; nothing is sent until the learner chooses; nothing is saved in
+   the browser; the limits; and that pronunciation is not judged.
+3. **The take is heard and can be discarded before anything is sent.** It is held in memory — a blob and an object
+   URL for the player — and let go on discard, on send and on leaving. It is never put in `localStorage`, IndexedDB
+   or a cache.
+4. **The limits are met before the upload** (`lib/recorder.ts`, pinned to the api's `domain/recordings.ts` by its
+   test): recording stops by itself at five minutes and says so; a take over 10 MB, empty, or of a type the api does
+   not accept is not sent. The browser is asked to record at 64 kbit/s, which keeps five minutes of speech far
+   under 10 MB.
+5. **The type sent is chosen by `MediaRecorder.isTypeSupported`**, best first: `audio/webm;codecs=opus`, `audio/webm`,
+   `audio/ogg;codecs=opus`, `audio/ogg`, `audio/mp4`. Chrome and Edge send webm/opus; Firefox sends ogg/opus (or
+   webm in recent versions); Safari sends `audio/mp4` (and webm from 18.4). The body is the audio itself, in that
+   type, through the session-cookie proxy, which passes a body on as bytes.
+6. **A refusal by the api is said in words and the take stays**, to send again or discard: too long, too large, the
+   wrong type, the cap on kept audio (a `400` with the api's own sentence). A recording stored while the learner is
+   past the weekly limit says it waits for the limit.
+7. **A browser that cannot record, or a denied microphone, is explained**, with how to allow it, and nothing is sent.
+8. **Accessible**: every control is a native button with a name; the state and the elapsed time are text (`role="timer"`,
+   and a live region that says the state and, every thirty seconds, the time); focus moves to Stop, to the take, to
+   Record after a discard and to the sent line, since the button pressed is gone.
+9. **After a send** the learner is linked to the recording's page, here, and can record another answer.
+
+Not tried with a real microphone in the tree: the tests stub `MediaRecorder` and `getUserMedia`.
+
 ## Deliberate refusals
 
 - **No judgement of pronunciation, and no score of any kind** — it would be a persisted competency
   score about a person (AGENTS.md).
 - **No audio in browser storage**, and none fetched before the learner asks.
+- **No microphone before Record is pressed**, none left on after, and nothing sent before the learner chooses.
 - **No counting of slips**, and no category for one.
 - **No pretending the audio is there** once it is deleted: the page says it is gone and why.
 
@@ -77,4 +124,6 @@ gone the page still shows what was said and what came back. The audio is **not**
 
 `web/src/app/(app)/recordings/[recordingId]/page.tsx` · `web/src/components/recording-view.tsx` ·
 `web/src/components/audio-clip.tsx` · `web/src/components/correction-view.tsx` (`SlipView`) ·
-`web/src/lib/recordings.ts` · `web/src/app/api/[...path]/route.ts` (bytes pass through).
+`web/src/lib/recordings.ts` · `web/src/app/api/[...path]/route.ts` (bytes pass through, both ways) ·
+`web/src/components/recorder.tsx` · `web/src/lib/recorder.ts` (the limits, the type, the refusals of the microphone) ·
+the entry points: `web/src/components/section-view.tsx` (`recorderSlot`, from `lesson-form.tsx`) and `article-questions.tsx`.
