@@ -340,10 +340,24 @@ export const TOOLS: ToolDef[] = [
   }),
 
   tool({
+    name: 'list_unfiled',
+    description:
+      'What was filed under a family’s other in a pack: each mistake with its original and corrected sentence and its ' +
+      'family, and never whose it was. Read it to see whether a new fine category is warranted; the pack’s manifest is ' +
+      'where one is declared.',
+    capability: 'submission:read-all',
+    input: z.object({ packId: z.string().min(1) }),
+    readOnly: true,
+    run: async (ctx, { packId }) => ({ result: { unfiled: await corrections.listUnfiled(ctx, packId) } }),
+  }),
+
+  tool({
     name: 'post_correction',
     description:
       'Correct a submission. Supply judgement, not counters: name the categories each mistake belongs to and the ' +
-      'runtime moves the counts and applies the status transitions. One item per mistake, not per sentence.',
+      'runtime moves the counts and applies the status transitions. One item per mistake, not per sentence. Name a ' +
+      'declared fine category, or a family’s other when none fits; a family id on a family that declares fine ' +
+      'categories is filed under its other. An id the pack does not declare is refused.',
     capability: 'correction:write',
     input: z.object({ submissionId: z.string().min(1), correction: postCorrectionSchema }),
     readOnly: false,

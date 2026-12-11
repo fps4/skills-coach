@@ -191,6 +191,13 @@ export function registerCoachRoutes(app: FastifyInstance, ctx: ServiceContext): 
 
   // --- the work queue -------------------------------------------------------
 
+  /** What fell under any family's other: original and corrected sentence and the family, never a learner (ADR-0036 §3). */
+  app.get('/coach/v1/packs/:packId/unfiled', async (request) => {
+    requireCapability(request, 'submission:read-all');
+    const { packId } = request.params as { packId: string };
+    return { unfiled: await corrections.listUnfiled(ctx, packId) };
+  });
+
   /** Pending submissions, oldest first — the queue a coach works through. */
   app.get('/coach/v1/submissions', async (request) => {
     requireCapability(request, 'submission:read-all');

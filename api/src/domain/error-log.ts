@@ -12,6 +12,7 @@
  * Pure: no I/O, and the clock is always passed in so tests are deterministic.
  */
 
+import { fineCategoriesOf, otherIdOf, type FineCategorySource } from './fine-categories.js';
 import type { ErrorExample, ErrorLogEntry, ErrorStatus } from './types.js';
 
 /** Occurrences before a category is treated as entrenched rather than incidental. */
@@ -45,6 +46,8 @@ export interface ApplyContext {
   packId: string;
   blockOrder: number;
   now: Date;
+  /** Set when the category is a fine one: the family its count also rolls up to (ADR-0036 §2). */
+  fine?: { familyId: string };
 }
 
 /**
@@ -57,13 +60,14 @@ export function applyOccurrences(
   occurrences: OccurrenceInput[],
   context: ApplyContext,
 ): ErrorLogEntry {
-  const { learnerId, packId, blockOrder, now } = context;
+  const { learnerId, packId, blockOrder, now, fine } = context;
   const added: ErrorExample[] = occurrences.map((occurrence) => ({ ...occurrence, at: now }));
 
   const base: ErrorLogEntry = existing ?? {
     learnerId,
     packId,
     category,
+    ...(fine ? { fine } : {}),
     examples: [],
     count: 0,
     firstSeen: now,
@@ -142,4 +146,69 @@ export function tallyCategories(items: { categories: string[] }[]): Record<strin
     }
   }
   return tally;
+}
+
+export interface ResolvedCategories {
+  /** What each named id is recorded as: a fine id as named, a family that has fine ones as its other. */
+  resolved: string[];
+  /** Ids the skill declares neither as a fine category nor as a family. */
+  unknown: string[];
+  /** Every id a correction may name, sorted — what a refusal lists. */
+  declared: string[];
+}
+
+/**
+ * Read the categories a correction names against the skill (ADR-0036 §3). Nothing is invented at
+ * correction time: an id is a declared fine category, a family's other, or a family. A family that
+ * declares fine categories is not a place to file a mistake, so naming it files under its other; a
+ * family that declares none (a skill from before fine categories) still counts as itself.
+ */
+export function resolveCorrectionCategories(manifest: FineCategorySource, named: string[]): ResolvedCategories {
+  const families = new Map(manifest.errorCategories.map((family) => [family.id, (family.fine ?? []).length > 0]));
+  const fineIds = new Set(fineCategoriesOf(manifest).map((fine) => fine.id));
+  const declared = [...new Set([...families.keys(), ...fineIds])].sort();
+
+  const resolved: string[] = [];
+  const unknown: string[] = [];
+  for (const id of named) {
+    if (fineIds.has(id)) resolved.push(id);
+    else if (families.has(id)) resolved.push(families.get(id) ? otherIdOf(id) : id);
+    else unknown.push(id);
+  }
+  return { resolved: [...new Set(resolved)], unknown: [...new Set(unknown)], declared };
+}
+
+export interface RolledUp {
+  /** Occurrences on each fine category, with the family each belongs to. */
+  fine: Map<string, { familyId: string; occurrences: OccurrenceInput[] }>;
+  /** Occurrences on each family: its fine categories' plus any named on the family itself. */
+  family: Map<string, OccurrenceInput[]>;
+}
+
+/**
+ * Every occurrence on a fine category also counts on its family (ADR-0036 §2), so a family's count is
+ * the sum of its fine counts plus what was recorded on the family before fine categories existed.
+ * `familyOf` answers for an id that is a fine category and is undefined for any other.
+ */
+export function rollUpOccurrences(
+  byCategory: Map<string, OccurrenceInput[]>,
+  familyOf: (id: string) => string | undefined,
+): RolledUp {
+  const fine: RolledUp['fine'] = new Map();
+  const family: RolledUp['family'] = new Map();
+  const onFamily = (id: string, occurrences: OccurrenceInput[]): void => {
+    family.set(id, [...(family.get(id) ?? []), ...occurrences]);
+  };
+
+  for (const [id, occurrences] of byCategory) {
+    const familyId = familyOf(id);
+    if (familyId === undefined) {
+      onFamily(id, occurrences);
+      continue;
+    }
+    const kept = fine.get(id);
+    fine.set(id, { familyId, occurrences: [...(kept?.occurrences ?? []), ...occurrences] });
+    onFamily(familyId, occurrences);
+  }
+  return { fine, family };
 }

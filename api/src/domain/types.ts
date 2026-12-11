@@ -615,6 +615,12 @@ export interface ErrorLogEntry {
   learnerId: string;
   packId: string;
   category: string;
+  /**
+   * Present on a fine category's entry (ADR-0036 §2) and naming its family; absent on a family's own.
+   * A family's count includes every occurrence of its fine categories, so the progress page and the
+   * brief, which read families, never read a fine entry.
+   */
+  fine?: { familyId: string };
   examples: ErrorExample[];
   count: number;
   firstSeen: Date;

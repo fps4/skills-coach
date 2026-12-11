@@ -11,11 +11,14 @@ import {
   closeBlock,
   deriveStatus,
   redrillCategories,
+  resolveCorrectionCategories,
+  rollUpOccurrences,
   retireCategories,
   tallyCategories,
   topRecurring,
 } from '../../src/domain/error-log.js';
-import type { ErrorLogEntry } from '../../src/domain/types.js';
+import { familyOfFine, otherIdOf } from '../../src/domain/fine-categories.js';
+import type { ErrorCategoryDef, ErrorLogEntry } from '../../src/domain/types.js';
 
 const AT = new Date('2026-08-01T10:00:00Z');
 const context = { learnerId: 'learner-1', packId: 'pack-1', blockOrder: 1, now: AT };
@@ -163,5 +166,106 @@ describe('tallyCategories', () => {
       { categories: [] },
     ]);
     expect(tally).toEqual({ 'word-order': 1, spelling: 2 });
+  });
+});
+
+// --- fine categories roll up to their family (ADR-0036 §2, §3) ---------------------------------
+
+const fineDef = (id: string) => ({
+  id,
+  name: `Name of ${id}`,
+  rule: `The rule of ${id}.`,
+  example: { wrong: 'a wrong sentence', right: 'a right sentence' },
+});
+
+/** Two families: one with two fine categories, one that declares none (a skill from before ADR-0036). */
+const skill: { errorCategories: ErrorCategoryDef[] } = {
+  errorCategories: [{ id: 'word-order', fine: [fineDef('verb-last'), fineDef('inversion')] }, { id: 'spelling' }],
+};
+
+describe('resolveCorrectionCategories', () => {
+  it('keeps a declared fine id as named', () => {
+    expect(resolveCorrectionCategories(skill, ['verb-last'])).toMatchObject({ resolved: ['verb-last'], unknown: [] });
+  });
+
+  it("files a family id under that family's other when the family declares fine categories", () => {
+    expect(resolveCorrectionCategories(skill, ['word-order']).resolved).toEqual([otherIdOf('word-order')]);
+  });
+
+  it('keeps a family id as the family when it declares no fine categories, as before ADR-0036', () => {
+    expect(resolveCorrectionCategories(skill, ['spelling']).resolved).toEqual(['spelling']);
+  });
+
+  it("accepts a family's other by its own id", () => {
+    expect(resolveCorrectionCategories(skill, ['word-order.other']).resolved).toEqual(['word-order.other']);
+  });
+
+  it('names what the skill declares neither as a fine category nor as a family, and lists the declared ids', () => {
+    const result = resolveCorrectionCategories(skill, ['verb-last', 'invented', 'also-invented']);
+    expect(result.unknown).toEqual(['invented', 'also-invented']);
+    expect(result.declared).toEqual(
+      expect.arrayContaining(['inversion', 'spelling', 'verb-last', 'word-order', 'word-order.other']),
+    );
+  });
+
+  it('counts one mistake once on a category even when it is named as a family and as its other', () => {
+    expect(resolveCorrectionCategories(skill, ['word-order', 'word-order.other']).resolved).toEqual([
+      'word-order.other',
+    ]);
+  });
+});
+
+describe('rollUpOccurrences', () => {
+  const familyOf = (id: string) => familyOfFine(skill, id);
+
+  it('records one occurrence on the fine category and one on its family', () => {
+    const { fine, family } = rollUpOccurrences(new Map([['verb-last', occurrence(1)]]), familyOf);
+    expect(fine.get('verb-last')).toMatchObject({ familyId: 'word-order' });
+    expect(fine.get('verb-last')?.occurrences).toHaveLength(1);
+    expect(family.get('word-order')).toHaveLength(1);
+  });
+
+  it('gives a family the sum of its fine categories plus what was named on the family itself', () => {
+    const { fine, family } = rollUpOccurrences(
+      new Map([
+        ['verb-last', occurrence(2)],
+        ['inversion', occurrence(1)],
+        ['word-order', occurrence(4)],
+      ]),
+      familyOf,
+    );
+    expect(fine.get('verb-last')?.occurrences).toHaveLength(2);
+    expect(fine.get('inversion')?.occurrences).toHaveLength(1);
+    expect(family.get('word-order')).toHaveLength(2 + 1 + 4);
+    expect(fine.has('word-order')).toBe(false);
+  });
+
+  it('leaves a family id alone when nothing under it was named', () => {
+    const { fine, family } = rollUpOccurrences(new Map([['spelling', occurrence(3)]]), familyOf);
+    expect(fine.size).toBe(0);
+    expect([...family.keys()]).toEqual(['spelling']);
+  });
+
+  it('rolls the implied other up like any fine category', () => {
+    const { fine, family } = rollUpOccurrences(new Map([['word-order.other', occurrence(1)]]), familyOf);
+    expect(fine.get('word-order.other')).toMatchObject({ familyId: 'word-order' });
+    expect(family.get('word-order')).toHaveLength(1);
+  });
+});
+
+describe('applyOccurrences on a fine category', () => {
+  it('keeps the family it belongs to on the entry, and keeps it across later sightings', () => {
+    const first = applyOccurrences(undefined, 'verb-last', occurrence(1), {
+      ...context,
+      fine: { familyId: 'word-order' },
+    });
+    expect(first.fine).toEqual({ familyId: 'word-order' });
+    const second = applyOccurrences(first, 'verb-last', occurrence(1), context);
+    expect(second.fine).toEqual({ familyId: 'word-order' });
+    expect(second.count).toBe(2);
+  });
+
+  it('leaves a family entry without a fine field', () => {
+    expect(applyOccurrences(undefined, 'word-order', occurrence(1), context)).not.toHaveProperty('fine');
   });
 });
