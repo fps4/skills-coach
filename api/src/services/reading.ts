@@ -30,6 +30,7 @@ import {
   type ReadingFilter,
   type SourceFacet,
 } from '../domain/reading.js';
+import { bookFieldsOnLoad } from '../domain/books.js';
 import { assignQuestionIds } from '../domain/written-answers.js';
 import type { Article, ArticleQuestion, ArticleSource } from '../domain/types.js';
 import type { ArticleDoc } from '../db/collections.js';
@@ -54,6 +55,10 @@ export interface ArticleSummary {
   labels: string[];
   source?: ArticleSource;
   estimatedMinutes?: number;
+  /** The book this is a chapter of, with its place and topic (US-0034). Absent for an article in none. */
+  book?: string;
+  order?: number;
+  topic?: string;
   addedAt: Date;
   /** Null means unread. There is no row to write for "not yet read". */
   readAt: Date | null;
@@ -97,6 +102,9 @@ const INDEX_PROJECTION = {
   labels: 1,
   source: 1,
   estimatedMinutes: 1,
+  book: 1,
+  order: 1,
+  topic: 1,
   addedAt: 1,
   'bodies.language': 1,
   'bodies.title': 1,
@@ -133,6 +141,7 @@ function summarize(
     labels: doc.labels,
     source: doc.source,
     estimatedMinutes: doc.estimatedMinutes,
+    ...(doc.book !== undefined ? { book: doc.book, order: doc.order, topic: doc.topic } : {}),
     addedAt: doc.addedAt,
     readAt,
     language: picked.body.language,
@@ -293,7 +302,7 @@ export async function upsertArticles(
     const existing = await ctx.store.collections.articles.findOne(
       { _id: articleId },
       {
-        projection: { addedAt: 1, questions: 1, questionIdsEver: 1 },
+        projection: { addedAt: 1, questions: 1, questionIdsEver: 1, book: 1, order: 1, topic: 1, words: 1 },
       },
     );
     // Questions the load names replace the old ones, but a question that is still asked keeps its id,
@@ -321,6 +330,8 @@ export async function upsertArticles(
       ...(questionIdsEver.length > 0 ? { questionIdsEver } : {}),
       ...(parsed.source ? { source: parsed.source } : {}),
       ...(parsed.estimatedMinutes ? { estimatedMinutes: parsed.estimatedMinutes } : {}),
+      // A chapter keeps its place in its book unless the load names the book (US-0034).
+      ...bookFieldsOnLoad(existing ?? undefined, parsed),
       addedAt: existing?.addedAt ?? now,
     };
 

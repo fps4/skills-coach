@@ -11,6 +11,7 @@
 import type { Collection, Db } from 'mongodb';
 import type {
   Article,
+  BookState,
   Attempt,
   Block,
   BlockReview,
@@ -48,6 +49,7 @@ export const COLLECTIONS = {
   quizSessions: 'quizSessions',
   articles: 'articles',
   readingState: 'readingState',
+  bookState: 'bookState',
   termRequests: 'termRequests',
   drillRequests: 'drillRequests',
   usage: 'usage',
@@ -86,6 +88,8 @@ export type QuizSessionDoc = Omit<QuizSession, 'sessionId'> & { _id: string };
 export type ArticleDoc = Omit<Article, 'articleId'> & { _id: string };
 /** Per learner, per article. Present means read — there is no "unread" row to write (ADR-0017). */
 export type ReadingStateDoc = ReadingState & { _id: string };
+/** Per learner, per book: the chapter they set as the one they are on (US-0034). */
+export type BookStateDoc = BookState & { _id: string };
 
 /**
  * A learner's request to have a word filled in, and what a coach suggested for it (ADR-0023).
@@ -185,6 +189,7 @@ export interface Collections {
   quizSessions: Collection<QuizSessionDoc>;
   articles: Collection<ArticleDoc>;
   readingState: Collection<ReadingStateDoc>;
+  bookState: Collection<BookStateDoc>;
   termRequests: Collection<TermRequestDoc>;
   drillRequests: Collection<DrillRequestDoc>;
   usage: Collection<UsageDoc>;
@@ -221,6 +226,7 @@ export function collections(db: Db): Collections {
     quizSessions: db.collection<QuizSessionDoc>(COLLECTIONS.quizSessions),
     articles: db.collection<ArticleDoc>(COLLECTIONS.articles),
     readingState: db.collection<ReadingStateDoc>(COLLECTIONS.readingState),
+    bookState: db.collection<BookStateDoc>(COLLECTIONS.bookState),
     termRequests: db.collection<TermRequestDoc>(COLLECTIONS.termRequests),
     drillRequests: db.collection<DrillRequestDoc>(COLLECTIONS.drillRequests),
     usage: db.collection<UsageDoc>(COLLECTIONS.usage),

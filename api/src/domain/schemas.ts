@@ -319,8 +319,33 @@ export const articleSchema = z
       })
       .optional(),
     estimatedMinutes: z.number().int().positive().max(600).optional(),
+    /** The book this article is a chapter of: a slug shared by its chapters (US-0034). */
+    book: nonEmpty
+      .max(120)
+      .regex(/^[a-z0-9][a-z0-9-]*$/, 'book must be lower-case slug-like, with no dots')
+      .optional(),
+    /** Its place in the book. Only with a book. */
+    order: z.number().int().min(0).max(100_000).optional(),
+    /** What the chapter is about, in a line. Only with a book. */
+    topic: nonEmpty.max(200).optional(),
+    /** The words of the chapter's list, up to two hundred. Only with a book. */
+    words: z.array(nonEmpty.max(120)).max(200).optional(),
   })
   .superRefine((value, ctx) => {
+    if (value.book !== undefined && value.order === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['order'], message: 'a chapter of a book needs its order' });
+    }
+    if (value.book === undefined) {
+      for (const field of ['order', 'topic', 'words'] as const) {
+        if (value[field] !== undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: `${field} belongs to a chapter, which names its book`,
+          });
+        }
+      }
+    }
     // Two variants in one language means one of them is unreachable: resolution is by language, so
     // the second could never be picked and the learner would silently lose it.
     const ids = (value.questions ?? []).flatMap((question) => (question.id ? [question.id] : []));
@@ -352,6 +377,9 @@ export const upsertReadingSchema = z.object({
   learnerId: nonEmpty,
   articles: z.array(articleSchema).min(1).max(50),
 });
+
+/** The chapter a learner is on in a book, or `null` to go back to the first unread (US-0034). */
+export const setCurrentChapterSchema = z.object({ articleId: nonEmpty.max(300).nullable() });
 
 /** Marking an article read, or putting it back. */
 export const setReadSchema = z.object({ read: z.boolean().default(true) });
@@ -985,6 +1013,14 @@ export const archiveSchema = z.object({
     )
     .default([]),
   articles: z.array(archiveArticleSchema).default([]),
+  /**
+   * The chapter a learner set in each book — by slug, because an article's id carries its owner. The
+   * chapters themselves, their order, topics and word lists, travel as articles. An archive from
+   * before books has none (US-0034).
+   */
+  books: z
+    .array(z.object({ pack: nonEmpty.max(120), book: nonEmpty.max(120), current: nonEmpty.max(120) }))
+    .default([]),
 });
 
 export type Archive = z.infer<typeof archiveSchema>;
@@ -994,6 +1030,7 @@ export type PublishBlockInput = z.infer<typeof publishBlockSchema>;
 export type ArticleInput = z.infer<typeof articleSchema>;
 export type CreateArticleAnswersInput = z.infer<typeof createArticleAnswersSchema>;
 export type UpsertReadingInput = z.infer<typeof upsertReadingSchema>;
+export type SetCurrentChapterInput = z.infer<typeof setCurrentChapterSchema>;
 export type SetReadInput = z.infer<typeof setReadSchema>;
 export type UsageInput = z.infer<typeof usageSchema>;
 export type PostCorrectionInput = z.infer<typeof postCorrectionSchema>;

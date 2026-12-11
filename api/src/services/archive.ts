@@ -34,12 +34,14 @@ import {
   type ItemRef,
 } from '../domain/portable.js';
 import { archiveSchema, type Archive, type ArticleInput } from '../domain/schemas.js';
+import { bookFieldsOnLoad } from '../domain/books.js';
 import { assignQuestionIds } from '../domain/written-answers.js';
 import { initialProgress, type DrillProgress } from '../domain/drill-progress.js';
 import { drillOrigin, type ArticleQuestion } from '../domain/types.js';
 import { termFields, termPayload } from '../domain/flashcards.js';
 import type { DrillItemDoc } from '../db/collections.js';
 import { FROM_LEARNER } from './content.js';
+import { bookStateIdFor } from './books.js';
 import { fineCategoryStateIdFor } from './fine-categories.js';
 import {
   articleIdFor,
@@ -68,6 +70,7 @@ const SECTIONS = [
   'blockReviews',
   'quizSessions',
   'articles',
+  'books',
 ] as const;
 
 export type Section = (typeof SECTIONS)[number];
@@ -98,6 +101,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
     quizSessions,
     articles,
     readingState,
+    bookState,
     ownItems,
   ] = await Promise.all([
     c.enrollments.find({ learnerId }).toArray(),
@@ -114,6 +118,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
     c.quizSessions.find({ learnerId }).sort({ startedAt: 1 }).toArray(),
     c.articles.find({ learnerId }).sort({ addedAt: 1 }).toArray(),
     c.readingState.find({ learnerId }).toArray(),
+    c.bookState.find({ learnerId }).toArray(),
     c.drillItems.find({ learnerId, ...FROM_LEARNER }).toArray(),
   ]);
 
@@ -318,6 +323,12 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
       pack: packId,
       readAt: readAtByArticle.get(_id) ?? null,
     })),
+    // The chapter set in each book, named by slug: the chapters, their order, topics and word lists
+    // already travel as the articles above, so a book travels whole (US-0034).
+    books: bookState.flatMap((state) => {
+      const chapter = articles.find((article) => article._id === state.articleId);
+      return chapter ? [{ pack: state.packId, book: state.book, current: chapter.slug }] : [];
+    }),
   } as Archive;
 
   return archive;
@@ -845,6 +856,7 @@ export async function importArchive(
         ...(article.questions?.length ? questionsOf(article.questions) : {}),
         ...(article.source ? { source: article.source } : {}),
         ...(article.estimatedMinutes ? { estimatedMinutes: article.estimatedMinutes } : {}),
+        ...bookFieldsOnLoad(undefined, article),
         // The earlier of the two: when this article actually entered the library.
         addedAt: live && live.addedAt < addedAt ? live.addedAt : addedAt,
       },
@@ -858,6 +870,35 @@ export async function importArchive(
         { upsert: true },
       );
     }
+  }
+
+  // --- the chapter set in each book ----------------------------------------
+  //
+  // Applied only where this system has none: a chapter set here is a choice made *here*, and an
+  // older file has no business moving the learner. Chapters are the articles above, so a chapter
+  // that did not arrive leaves its row unresolved rather than naming a page that is not there.
+
+  for (const entry of archive.books) {
+    const articleId = articleIdFor(entry.pack, learnerId, entry.current);
+    const arrives = archive.articles.some(
+      (article) => article.pack === entry.pack && article.slug === entry.current && article.book === entry.book,
+    );
+    if (!arrives && !(await c.articles.countDocuments({ _id: articleId, book: entry.book }, { limit: 1 }))) {
+      miss('books', `${entry.pack}/${entry.book}`, 'its chapter is not in this library');
+      continue;
+    }
+    const _id = bookStateIdFor(learnerId, entry.pack, entry.book);
+    if (await c.bookState.countDocuments({ _id }, { limit: 1 })) {
+      sections.books.unchanged += 1;
+      continue;
+    }
+    sections.books.applied += 1;
+    if (dryRun) continue;
+    await c.bookState.replaceOne(
+      { _id },
+      { learnerId, packId: entry.pack, book: entry.book, articleId, updatedAt: ctx.now() },
+      { upsert: true },
+    );
   }
 
   // --- the learner's own settings ------------------------------------------
