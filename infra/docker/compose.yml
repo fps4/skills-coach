@@ -161,8 +161,8 @@ services:
       WORKER_TRANSCRIBE_MODEL: ${WORKER_TRANSCRIBE_MODEL:-}
       WORKER_TRANSCRIBE_TIMEOUT_SECONDS: ${WORKER_TRANSCRIBE_TIMEOUT_SECONDS:-}
       WORKER_TRANSCRIBE_PRICES: ${WORKER_TRANSCRIBE_PRICES:-}
-      # The speech service the reply is spoken through (ADR-0035 §5): deepgram or elevenlabs. Unset, the reply
-      # step idles. Only the named service's key is read; see docs/guides/speech.md.
+      # The speech service the reply is spoken through (ADR-0035 §5): deepgram or elevenlabs. Unset, the reply is
+      # posted as text alone; set but unusable, the reply step idles. Only the named service's key is read; see docs/guides/speech.md.
       WORKER_SPEECH: ${WORKER_SPEECH:-}
       WORKER_SPEECH_MODEL: ${WORKER_SPEECH_MODEL:-}
       WORKER_SPEECH_VOICE: ${WORKER_SPEECH_VOICE:-}

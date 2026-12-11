@@ -2,8 +2,8 @@
  * The worker (ADR-0034, ADR-0035): polls the word-request queue and fills each word in, and polls
  * the written-answer queue and corrects each answer, and polls the drill-request queue and writes six
  * drills for each, and — when a transcription service is configured — polls the recordings queue, has each
- * recording transcribed, corrects the transcript and, when a speech service is configured too, writes a short
- * spoken reply to it and posts that, all through `/coach/v1` as a coach would over MCP. Each task names its own
+ * recording transcribed, corrects the transcript and writes a short reply to it — spoken when a speech service is
+ * configured too, otherwise posted as text alone — and posts that, all through `/coach/v1` as a coach would over MCP. Each task names its own
  * model; correction, drills and the reply start on the smallest current Claude model.
  *
  * A worker started without its secrets (the Anthropic key, the worker client secret) does not
@@ -99,13 +99,17 @@ async function main(): Promise<void> {
   // named, or one that cannot be used, that queue idles, said once here; the other queues are not held up.
   const transcription = loadTranscriber(process.env);
   const recordings = new RecordingWorker(api, log);
-  // Speech is the port the reply is spoken through (ADR-0035 §5). With no service named, or one that cannot be
-  // used, the reply step idles, said once here; transcript and correction go on as they do without it.
+  // Speech is the port the reply is spoken through (ADR-0035 §5). With no service named, replies are posted as text
+  // alone (US-0020 AC-2), said once here. One that is named and cannot be used idles the reply step instead, said once
+  // here: a typo must not turn every learner's reply into a voiceless one that cannot be made again.
   const speaking = loadSpeaker(process.env);
   const replier: Replier | undefined =
-    speaking.kind === 'ready'
-      ? { writer: new ClaudeReplyWriter(API_KEY, MODELS.replies, prices), speaker: speaking.speaker }
-      : undefined;
+    speaking.kind === 'misconfigured'
+      ? undefined
+      : {
+          writer: new ClaudeReplyWriter(API_KEY, MODELS.replies, prices),
+          ...(speaking.kind === 'ready' ? { speaker: speaking.speaker } : {}),
+        };
   const speech =
     transcription.kind === 'ready' ? new SpeechTurn(api, transcription.transcriber, corrector, replier) : undefined;
   if (transcription.kind === 'ready') {
@@ -118,7 +122,7 @@ async function main(): Promise<void> {
   } else {
     log.warn('recordings queue idles: WORKER_TRANSCRIBE cannot be used', { problem: transcription.problem });
   }
-  if (speaking.kind === 'ready' && !speech) {
+  if (speaking.kind !== 'misconfigured' && !speech) {
     log.warn('replies idle: the recordings queue idles, so nothing is replied to');
   } else if (speaking.kind === 'ready') {
     log.info('recordings: replying with', {
@@ -126,7 +130,9 @@ async function main(): Promise<void> {
       model: MODELS.replies,
     });
   } else if (speaking.kind === 'none') {
-    log.info('replies idle: speech is not configured, WORKER_SPEECH is not set');
+    log.info('recordings: replies will be text only: speech is not configured, WORKER_SPEECH is not set', {
+      model: MODELS.replies,
+    });
   } else {
     log.warn('replies idle: WORKER_SPEECH cannot be used', { problem: speaking.problem });
   }

@@ -404,6 +404,135 @@ describeIfMongo('the coach API for a recording', () => {
     });
   });
 
+  describe('the reply as text alone (no speech service)', () => {
+    const textOf = (extra: Record<string, unknown> = {}) => ({
+      text: 'Dat klinkt goed. Welke onderdelen heb je nodig?',
+      ...extra,
+    });
+
+    it('is stored with no file, analyses the recording with its thirty days started, and the learner reads that it has no audio', async () => {
+      await postTranscript();
+      await postCorrection({ items: [MISTAKE] });
+      clock = new Date(clock.getTime() + 60_000);
+      const analysedAt = new Date(clock);
+
+      const response = await postReply(textOf());
+
+      expect(response.statusCode).toBe(201);
+      expect(response.json()).toMatchObject({ recordingId, stored: 'reply', status: 'analysed' });
+      expect(await files()).toBe(1); // the recording's own, and no reply file
+      const recording = await read();
+      expect(recording).toMatchObject({
+        status: 'analysed',
+        analysedAt: analysedAt.toISOString(),
+        keptUntil: new Date(analysedAt.getTime() + 30 * DAY).toISOString(),
+        reply: {
+          text: 'Dat klinkt goed. Welke onderdelen heb je nodig?',
+          hasAudio: false,
+          audioKept: false,
+          mediaType: null,
+          durationSeconds: null,
+        },
+      });
+      expect((await call('GET', `/api/v1/recordings/${recordingId}/reply/audio`, 'learner-token')).statusCode).toBe(
+        404,
+      );
+    });
+
+    it('says a spoken reply has audio', async () => {
+      await postTranscript();
+      await postReply(replyOf(bytesOf(2)));
+      expect((await read()).reply).toMatchObject({ hasAudio: true, audioKept: true, durationSeconds: 6 });
+    });
+
+    it('is stored once, also when two arrive at once', async () => {
+      await postTranscript();
+      const both = await Promise.all([postReply(textOf()), postReply(textOf({ text: 'Een andere vraag?' }))]);
+      expect(both.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+      expect(await files()).toBe(1);
+      expect((await postReply(textOf())).statusCode).toBe(409);
+    });
+
+    it('is stored once when a text alone and a spoken one arrive at once, and the loser leaves no file', async () => {
+      await postTranscript();
+      const mixed = await Promise.all([postReply(textOf()), postReply(replyOf(bytesOf(3)))]);
+      expect(mixed.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+      // The recording's own file, and the winner's if it had one.
+      const winnerHadAudio = (await read()).reply.hasAudio;
+      expect(await files()).toBe(winnerHadAudio ? 2 : 1);
+
+      expect((await postReply(textOf())).statusCode).toBe(409);
+      expect((await postReply(replyOf(bytesOf(4)))).statusCode).toBe(409);
+      expect(await files()).toBe(winnerHadAudio ? 2 : 1);
+    });
+
+    it('answers a transcript, and is refused once the audio is no longer kept', async () => {
+      expect((await postReply(textOf())).statusCode).toBe(409); // no transcript yet
+      await postTranscript();
+      expect(await deleteExpiredAudio(ctx, new Date(clock.getTime() + 91 * DAY))).toEqual({ deleted: 1 });
+
+      expect((await postReply(textOf())).statusCode).toBe(409);
+      const recording = await read();
+      expect(recording.status).toBe('pending');
+      expect(recording.reply).toBeNull();
+    });
+
+    it('refuses an empty text, and some audio fields without the others, naming them', async () => {
+      await postTranscript();
+      expect((await postReply({ text: ' ' })).statusCode).toBe(400);
+      expect((await postReply(textOf({ audio: '' }))).statusCode).toBe(400);
+
+      const audioOnly = await postReply(textOf({ audio: bytesOf(2).toString('base64') }));
+      expect(audioOnly.statusCode).toBe(400);
+      expect(
+        audioOnly
+          .json()
+          .error.details.map((d: { path: string }) => d.path)
+          .sort(),
+      ).toEqual(['durationSeconds', 'mediaType']);
+      const typeOnly = await postReply(textOf({ mediaType: 'audio/mpeg', durationSeconds: 6 }));
+      expect(typeOnly.statusCode).toBe(400);
+      expect(typeOnly.json().error.details.map((d: { path: string }) => d.path)).toEqual(['audio']);
+      expect(JSON.stringify(typeOnly.json())).toContain('audio');
+
+      expect((await read()).reply).toBeNull();
+      expect((await postReply(textOf())).statusCode).toBe(201);
+    });
+
+    it('files its usage, and a refused one files none', async () => {
+      await postTranscript();
+      expect((await postReply(textOf({ audio: 'AAAA', usage: { model: 'model-x', costUsd: 0.4 } }))).statusCode).toBe(
+        400,
+      );
+      expect(await harness.store.collections.usage.countDocuments()).toBe(0);
+
+      const posted = await postReply(
+        textOf({ usage: { model: 'model-x', inputTokens: 100, outputTokens: 20, costUsd: 0.02 } }),
+      );
+      expect(posted.statusCode).toBe(201);
+      const filed = await harness.store.collections.usage.find({}).toArray();
+      expect(filed).toHaveLength(1);
+      expect(filed[0]?.source).toMatchObject({ kind: 'reply', id: recordingId });
+    });
+
+    it('goes through the clean-up, the archive and the removal of a skill with no file to find', async () => {
+      await postTranscript();
+      await postReply(textOf());
+
+      const archive = (await call('GET', '/api/v1/archive', 'learner-token')).json();
+      expect(archive.recordings[0]).toMatchObject({ replyText: 'Dat klinkt goed. Welke onderdelen heb je nodig?' });
+      const withAudio = (await call('GET', '/api/v1/archive?audio=true', 'learner-token')).json();
+      expect(withAudio.recordings[0].replyText).toBe('Dat klinkt goed. Welke onderdelen heb je nodig?');
+
+      expect(await deleteExpiredAudio(ctx, new Date(clock.getTime() + 30 * DAY))).toEqual({ deleted: 1 });
+      expect(await files()).toBe(0);
+      expect((await read()).reply).toMatchObject({ hasAudio: false, audioKept: false });
+
+      await removePackWithHistory(ctx, TEST_PACK.packId);
+      expect(await harness.store.collections.recordings.countDocuments()).toBe(0);
+    });
+  });
+
   describe('what each post cost', () => {
     it('is filed against the learner’s week, and the worker is told none of it', async () => {
       const usage = (model: string, extra: Record<string, number>) => ({ model, costUsd: 0.01, ...extra });

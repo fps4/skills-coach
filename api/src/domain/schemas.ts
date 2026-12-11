@@ -699,18 +699,37 @@ export const postSpokenCorrectionSchema = postCorrectionSchema.extend({
 
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
-/** A short spoken reply (ADR-0035 §4 step 4): its text, and its audio — base64, a minute at the most. */
-export const postReplySchema = z.object({
-  text: nonEmpty.max(2_000),
-  audio: z
-    .string()
-    .min(1)
-    .max(Math.ceil((MAX_REPLY_BYTES * 4) / 3) + 4)
-    .regex(BASE64, 'audio is base64'),
-  mediaType: z.enum(RECORDING_MEDIA_TYPES),
-  durationSeconds: z.number().positive().max(MAX_REPLY_SECONDS),
-  usage: usageSchema.optional(),
-});
+/**
+ * A short reply (ADR-0035 §4 step 4): its text, and — when the worker has a speech service — its audio,
+ * base64, a minute at the most. With no speech service the worker posts the text alone (US-0020 AC-2).
+ * The three audio fields go together: some without the others is a `400` that names the missing ones.
+ */
+export const postReplySchema = z
+  .object({
+    text: nonEmpty.max(2_000),
+    audio: z
+      .string()
+      .min(1)
+      .max(Math.ceil((MAX_REPLY_BYTES * 4) / 3) + 4)
+      .regex(BASE64, 'audio is base64')
+      .optional(),
+    mediaType: z.enum(RECORDING_MEDIA_TYPES).optional(),
+    durationSeconds: z.number().positive().max(MAX_REPLY_SECONDS).optional(),
+    usage: usageSchema.optional(),
+  })
+  .superRefine((reply, ctx) => {
+    const fields = ['audio', 'mediaType', 'durationSeconds'] as const;
+    const sent = fields.filter((field) => reply[field] !== undefined);
+    if (sent.length === 0 || sent.length === fields.length) return;
+    const missing = fields.filter((field) => reply[field] === undefined);
+    for (const field of missing) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: `a reply with audio needs ${fields.join(', ')}; ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing`,
+      });
+    }
+  });
 
 export const postBlockReviewSchema = z.object({
   whatWentWell: z.string().optional(),

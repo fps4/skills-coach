@@ -210,7 +210,9 @@ export function RecordingView({ recording, promptText, categories, contentLangua
               <p className="whitespace-pre-wrap" lang={contentLanguage}>
                 {reply.text}
               </p>
-              {reply.audioKept ? (
+              {!reply.hasAudio ? (
+                <p className="text-sm text-muted-foreground">{t.replyTextOnly}</p>
+              ) : reply.audioKept && reply.mediaType ? (
                 <AudioClip
                   path={replyAudioPath(recording.recordingId)}
                   mediaType={reply.mediaType}

@@ -330,7 +330,18 @@ export interface Recording {
   waitsForWeeklyLimit: boolean;
   transcript: { text: string; at: string } | null;
   correction: SpokenCorrection | null;
-  reply: { text: string; mediaType: string; durationSeconds: number; at: string; audioKept: boolean } | null;
+  /**
+   * `hasAudio` is false for a reply posted as text alone (no speech service); `audioKept` is whether its
+   * audio can be played now, so it is false too once the recording's audio is deleted.
+   */
+  reply: {
+    text: string;
+    hasAudio: boolean;
+    mediaType: string | null;
+    durationSeconds: number | null;
+    at: string;
+    audioKept: boolean;
+  } | null;
 }
 
 /** A spoken restart or filler: kept as said and counted nowhere (ADR-0036 §9). It names no category. */

@@ -53,7 +53,7 @@ import {
   type RecordingStatus,
 } from '../domain/recordings.js';
 import type { Correction, CorrectionItem, LearnerProfile } from '../domain/types.js';
-import type { RecordingDoc } from '../db/collections.js';
+import type { RecordingDoc, RecordingReply } from '../db/collections.js';
 import { getBlock, getLesson, getLessonFor, getPack } from './content.js';
 import { correctPiece } from './corrections.js';
 import { newEventId, type ServiceContext } from './context.js';
@@ -94,8 +94,18 @@ export interface Recording {
   transcript: { text: string; at: Date } | null;
   /** The correction of the transcript: its mistakes, and its slips marked apart. Null until posted. */
   correction: SpokenCorrection | null;
-  /** The short spoken reply: its text, and whether its audio can be played (it goes with the recording's). */
-  reply: { text: string; mediaType: string; durationSeconds: number; at: Date; audioKept: boolean } | null;
+  /**
+   * The short reply: its text, whether it has audio at all (`hasAudio` — a reply posted as text alone has
+   * none, US-0020), and whether that audio can still be played (`audioKept`: it goes with the recording's).
+   */
+  reply: {
+    text: string;
+    hasAudio: boolean;
+    mediaType: string | null;
+    durationSeconds: number | null;
+    at: Date;
+    audioKept: boolean;
+  } | null;
 }
 
 /** A transcript's correction as its learner reads it — the cost and who made it are not theirs to see. */
@@ -146,10 +156,11 @@ const toRecording = (
   reply: doc.reply
     ? {
         text: doc.reply.text,
-        mediaType: doc.reply.mediaType,
-        durationSeconds: doc.reply.durationSeconds,
+        hasAudio: doc.reply.fileId !== undefined,
+        mediaType: doc.reply.mediaType ?? null,
+        durationSeconds: doc.reply.durationSeconds ?? null,
         at: doc.reply.at,
-        audioKept: doc.audioKept,
+        audioKept: doc.reply.fileId !== undefined && doc.audioKept,
       }
     : null,
 });
@@ -314,11 +325,15 @@ export async function openOwnReplyAudio(
   recordingId: string,
 ): Promise<RecordingAudio> {
   const doc = await ownDoc(ctx, learnerId, recordingId);
-  if (!doc.reply || !doc.audioKept) throw notFound(`reply to recording ${recordingId}`);
+  const { reply } = doc;
+  // A reply posted as text alone has no file: nothing to play.
+  if (!reply || !doc.audioKept || !reply.fileId || !reply.mediaType || reply.bytes === undefined) {
+    throw notFound(`audio of the reply to recording ${recordingId}`);
+  }
   return {
-    mediaType: doc.reply.mediaType,
-    bytes: doc.reply.bytes,
-    stream: recordingBucket(ctx.store.db).openDownloadStream(doc.reply.fileId),
+    mediaType: reply.mediaType,
+    bytes: reply.bytes,
+    stream: recordingBucket(ctx.store.db).openDownloadStream(reply.fileId),
   };
 }
 
@@ -537,12 +552,13 @@ async function placeOf(ctx: ServiceContext, doc: RecordingDoc): Promise<{ blockO
 }
 
 /**
- * Store the short spoken reply (step 4): its text, and its audio, a minute at the most, held beside the
- * recording's own. Storing it finishes the analysis, so in the same write the recording is analysed and
- * its thirty days start (ADR-0035 §9) — the first instant stands, as `markAnalysed` leaves it. A second
- * reply is a `409`: the write is conditioned on there being none, and the audio that lost the race goes
- * out again, so a refused post leaves nothing behind. The transcript must be there first: a reply
- * answers what was said.
+ * Store the short reply (step 4): its text, and — when the worker has a speech service — its audio, a
+ * minute at the most, held beside the recording's own. A reply may be text alone (US-0020 AC-2): it
+ * stores no file, and the learner reads that it has no audio. Storing it finishes the analysis, so in the
+ * same write the recording is analysed and its thirty days start (ADR-0035 §9) — the first instant
+ * stands, as `markAnalysed` leaves it. A second reply, of either kind, is a `409`: the write is
+ * conditioned on there being none, and the audio that lost the race goes out again, so a refused post
+ * leaves nothing behind. The transcript must be there first: a reply answers what was said.
  */
 export async function postReply(ctx: ServiceContext, recordingId: string, input: PostReplyInput): Promise<PostedReply> {
   const parsed = postReplySchema.parse(input);
@@ -551,42 +567,51 @@ export async function postReply(ctx: ServiceContext, recordingId: string, input:
   if (doc.reply) throw conflict(`recording ${recordingId} already has its reply`);
   if (!doc.audioKept) throw conflict(`recording ${recordingId} no longer keeps its audio, so it takes no reply`);
 
-  const audio = Buffer.from(parsed.audio, 'base64');
-  const problems = checkReplyAudio(audio.length);
-  if (problems.length > 0) throw invalid(problems.join('; '), { problems });
-
-  const bucket = recordingBucket(ctx.store.db);
-  const fileId = new ObjectId();
-  await pipeline(Readable.from([audio]), bucket.openUploadStreamWithId(fileId, `${recordingId}.reply`));
-
   const at = ctx.now();
-  let stored;
+  const bucket = recordingBucket(ctx.store.db);
+  // The schema holds that the three audio fields come together.
+  const spoken =
+    parsed.audio !== undefined && parsed.mediaType !== undefined && parsed.durationSeconds !== undefined
+      ? {
+          audio: Buffer.from(parsed.audio, 'base64'),
+          mediaType: parsed.mediaType,
+          durationSeconds: parsed.durationSeconds,
+        }
+      : null;
+  let stored: RecordingReply = { text: parsed.text, at };
+  let fileId: ObjectId | null = null;
+  if (spoken) {
+    const problems = checkReplyAudio(spoken.audio.length);
+    if (problems.length > 0) throw invalid(problems.join('; '), { problems });
+    fileId = new ObjectId();
+    await pipeline(Readable.from([spoken.audio]), bucket.openUploadStreamWithId(fileId, `${recordingId}.reply`));
+    stored = {
+      text: parsed.text,
+      fileId,
+      mediaType: spoken.mediaType,
+      bytes: spoken.audio.length,
+      durationSeconds: spoken.durationSeconds,
+      at,
+    };
+  }
+
+  const dropFile = async () => {
+    if (fileId) await bucket.delete(fileId).catch(() => undefined);
+  };
+  let written;
   try {
-    stored = await ctx.store.collections.recordings.updateOne(
+    written = await ctx.store.collections.recordings.updateOne(
       // `audioKept` is part of the condition: a reply stored after the clean-up has been through would
       // hold audio that no later run selects, so it would never be deleted.
       { _id: recordingId, audioKept: true, transcript: { $exists: true }, reply: { $exists: false } },
-      {
-        $set: {
-          reply: {
-            text: parsed.text,
-            fileId,
-            mediaType: parsed.mediaType,
-            bytes: audio.length,
-            durationSeconds: parsed.durationSeconds,
-            at,
-          },
-          status: 'analysed' as const,
-          analysedAt: doc.analysedAt ?? at,
-        },
-      },
+      { $set: { reply: stored, status: 'analysed' as const, analysedAt: doc.analysedAt ?? at } },
     );
   } catch (error) {
-    await bucket.delete(fileId).catch(() => undefined);
+    await dropFile();
     throw error;
   }
-  if (stored.matchedCount === 0) {
-    await bucket.delete(fileId).catch(() => undefined);
+  if (written.matchedCount === 0) {
+    await dropFile();
     const now = await queuedDoc(ctx, recordingId);
     if (!now.audioKept) throw conflict(`recording ${recordingId} no longer keeps its audio, so it takes no reply`);
     throw conflict(`recording ${recordingId} already has its reply`);
@@ -650,7 +675,7 @@ export async function deleteExpiredAudio(ctx: ServiceContext, now: Date = ctx.no
       const docs = await c.recordings.find(filter).limit(100).toArray();
       if (docs.length === 0) break;
       for (const doc of docs) {
-        for (const fileId of [doc.fileId, ...(doc.reply ? [doc.reply.fileId] : [])]) {
+        for (const fileId of [doc.fileId, ...(doc.reply?.fileId ? [doc.reply.fileId] : [])]) {
           await bucket.delete(fileId).catch((error: unknown) => {
             // The driver says "File not found for id …" when the bytes are already gone.
             if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
@@ -663,7 +688,7 @@ export async function deleteExpiredAudio(ctx: ServiceContext, now: Date = ctx.no
           { $set: { audioKept: false, audioDeletedAt: now } },
           { returnDocument: 'after' },
         );
-        if (marked?.reply && !doc.reply) await bucket.delete(marked.reply.fileId).catch(ignoreMissingFile);
+        if (marked?.reply?.fileId && !doc.reply) await bucket.delete(marked.reply.fileId).catch(ignoreMissingFile);
         deleted += 1;
       }
     }
@@ -680,7 +705,7 @@ export async function deleteRecordingsOfPack(ctx: ServiceContext, packId: string
   const bucket = recordingBucket(ctx.store.db);
   const docs = await c.recordings.find({ packId }, { projection: { fileId: 1, reply: 1 } }).toArray();
   for (const doc of docs) {
-    for (const fileId of [doc.fileId, ...(doc.reply ? [doc.reply.fileId] : [])]) {
+    for (const fileId of [doc.fileId, ...(doc.reply?.fileId ? [doc.reply.fileId] : [])]) {
       await bucket.delete(fileId).catch((error: unknown) => {
         if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
       });

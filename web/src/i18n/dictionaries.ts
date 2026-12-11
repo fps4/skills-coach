@@ -243,6 +243,7 @@ export const dictionary = {
     replyHint: 'A short reply to what you said. It asks you one thing back.',
     noReply: 'The reply is not here yet.',
     replyAudioDeleted: 'The reply’s audio was deleted with your recording. Its text stays.',
+    replyTextOnly: 'This reply has no audio.',
   },
   recorder: {
     title: 'Answer by speaking',

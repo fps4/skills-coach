@@ -143,9 +143,11 @@ export async function registerRecordingRoutes(app: FastifyInstance, ctx: Service
     });
 
     /**
-     * The short spoken reply (ADR-0035 §4 step 4): `{ text, audio (base64), mediaType, durationSeconds, usage? }`,
-     * up to a minute of audio → `201`, and the recording is analysed. A second is a `409`. It is here and not
-     * in `coach.ts` because it carries audio: a tool cannot send it, and its body is larger than a coach post's.
+     * The short reply (ADR-0035 §4 step 4): `{ text, audio (base64), mediaType, durationSeconds, usage? }`, up to
+     * a minute of audio, or `{ text, usage? }` alone when the worker has no speech service (US-0020) → `201`, and
+     * the recording is analysed. Some audio fields without the others is a `400` naming them. A second is a
+     * `409`. It is here and not in `coach.ts` because it may carry audio: a tool cannot send it, and its body is
+     * larger than a coach post's.
      */
     scope.post('/coach/v1/recordings/:recordingId/reply', REPLY_ROUTE, async (request, reply) => {
       const auth = requireCapability(request, 'queue:work');

@@ -230,9 +230,20 @@ export interface RecordingDoc {
   correctedAt?: Date;
   /**
    * The short reply (step 4): its text, and its audio, a file in the `recordings` bucket that is
-   * deleted with the recording's own. Posting it finishes the analysis.
+   * deleted with the recording's own. A reply posted as text alone (no speech service, US-0020 AC-2)
+   * has no file, and so none of the four audio fields. Posting it finishes the analysis.
    */
-  reply?: { text: string; fileId: ObjectId; mediaType: string; bytes: number; durationSeconds: number; at: Date };
+  reply?: RecordingReply;
+}
+
+/** A recording's reply as stored: with its audio's four fields, or without any of them. */
+export interface RecordingReply {
+  text: string;
+  fileId?: ObjectId;
+  mediaType?: string;
+  bytes?: number;
+  durationSeconds?: number;
+  at: Date;
 }
 
 /**
