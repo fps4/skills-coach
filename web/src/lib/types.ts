@@ -220,6 +220,25 @@ export interface Library {
   counts: ReadingCounts;
 }
 
+// --- usage -----------------------------------------------------------------
+
+/** The learner's own ISO week of model spend, `GET /api/v1/me/usage` (ADR-0035 §7). */
+export interface WeekUsage {
+  week: string;
+  from: string;
+  /** The week's end — and the moment the next one starts, when held-back work is let through. */
+  to: string;
+  /** At list price. */
+  costUsd: number;
+  inputTokens: number;
+  outputTokens: number;
+  audioSeconds: number;
+  /** `null` when no weekly limit is configured. */
+  limitUsd: number | null;
+  /** True once the cost is past the limit; at the limit is not past it. */
+  overLimit: boolean;
+}
+
 // --- the coaching loop -----------------------------------------------------
 
 export interface Submission {
