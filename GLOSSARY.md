@@ -104,6 +104,14 @@ An article is **parallel text** — one **variant** per language — and is iden
 re-loading it corrects it in place. See
 [ADR-0017](https://maestro.fps4.nl/artifacts/art-vt9f6r3q03).
 
+**Book** *(textbook)* — an ordered set of **chapters** in one learner's library: the articles that name the
+same `book` slug. Not a document of its own — it exists while it has chapters, and the learner's own copy is theirs
+alone. The learner says which chapter they are on; otherwise it is the first unread. See
+[ADR-0017](https://maestro.fps4.nl/artifacts/art-vt9f6r3q03) and US-0034.
+
+**Chapter** — an article that belongs to a book: its place in the book's `order`, a **topic** (the word as a
+card's topic: what it is about) and a list of up to 200 words. Re-loading it by slug keeps its read mark.
+
 **Variant** — one language's rendering of an article: a language tag, a title, and markdown. An
 article opens in the pack's content language; the learner can open another variant by name from the
 article page.
@@ -138,6 +146,9 @@ and whether the item is **mastered**. This is the spaced-repetition state.
 article for the reason drill state is kept apart from the drill item — content gets re-loaded, and a
 corrected translation must not arrive as something unread. Reversible: read is a filter the learner
 sets, never a measurement of them.
+
+**Book state** — per learner, per book: the chapter they set as the one they are on. Absent means none was set
+and the first unread chapter is current. The only thing kept for a book; the rest is derived on read.
 
 **Stage** — a direction of practice for one drill item. Stage 2 is gated behind mastering stage 1.
 For `term` items: stage 1 is term → meaning (content language → translation), stage 2 the reverse

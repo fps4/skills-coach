@@ -288,7 +288,8 @@ export const TOOLS: ToolDef[] = [
       'domain brought into the pack, and nobody else ever sees it. Each article carries one variant per language — ' +
       'it opens in the pack’s content language and links to the others, so an article with a single variant has ' +
       'nothing to compare with. Idempotent by slug: re-loading a slug replaces that article in place and leaves the learner’s read ' +
-      'mark and its position in the library alone, which is how a translation gets corrected. Always carry ' +
+      'mark and its position in the library alone, which is how a translation gets corrected. An article that is a ' +
+      'chapter of the learner’s textbook names its `book` (a slug) and its `order`, and may carry a `topic` and up to 200 `words`. Always carry ' +
       '`source.url` for material that is not yours.',
     capability: 'pack:publish',
     input: z.object({
