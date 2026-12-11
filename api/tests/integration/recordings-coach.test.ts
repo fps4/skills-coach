@@ -306,6 +306,35 @@ describeIfMongo('the coach API for a recording', () => {
       expect(await files()).toBe(2);
     });
 
+    it('is refused once the recording’s audio is no longer kept, and leaves no file behind', async () => {
+      await postTranscript();
+      // Never replied to, so never analysed: the backstop takes the audio ninety days after it was made.
+      expect(await deleteExpiredAudio(ctx, new Date(clock.getTime() + 91 * DAY))).toEqual({ deleted: 1 });
+      expect(await files()).toBe(0);
+
+      const late = await postReply(replyOf(bytesOf(2)));
+
+      expect(late.statusCode).toBe(409);
+      expect(await files()).toBe(0);
+      const recording = await read();
+      expect(recording.status).toBe('pending');
+      expect(recording.reply).toBeNull();
+    });
+
+    it('and the clean-up at once leave no audio that nothing will delete', async () => {
+      await postTranscript();
+      const due = new Date(clock.getTime() + 91 * DAY);
+
+      const [reply] = await Promise.all([postReply(replyOf(bytesOf(2))), deleteExpiredAudio(ctx, due)]);
+
+      // Either the reply was refused, or it was stored and went with the recording's audio in this run
+      // or goes in the next: in every order no file outlives the clean-up.
+      expect([201, 409]).toContain(reply.statusCode);
+      await deleteExpiredAudio(ctx, new Date(due.getTime() + 31 * DAY));
+      expect(await files()).toBe(0);
+      expect((await read()).audioKept).toBe(false);
+    });
+
     it('is deleted with the recording’s audio thirty days after, and what was said and corrected stays', async () => {
       await postTranscript();
       await postCorrection({ items: [MISTAKE, SLIP] });

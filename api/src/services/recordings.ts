@@ -549,6 +549,7 @@ export async function postReply(ctx: ServiceContext, recordingId: string, input:
   const doc = await queuedDoc(ctx, recordingId);
   if (!doc.transcript) throw conflict(`recording ${recordingId} has no transcript to reply to yet`);
   if (doc.reply) throw conflict(`recording ${recordingId} already has its reply`);
+  if (!doc.audioKept) throw conflict(`recording ${recordingId} no longer keeps its audio, so it takes no reply`);
 
   const audio = Buffer.from(parsed.audio, 'base64');
   const problems = checkReplyAudio(audio.length);
@@ -562,7 +563,9 @@ export async function postReply(ctx: ServiceContext, recordingId: string, input:
   let stored;
   try {
     stored = await ctx.store.collections.recordings.updateOne(
-      { _id: recordingId, transcript: { $exists: true }, reply: { $exists: false } },
+      // `audioKept` is part of the condition: a reply stored after the clean-up has been through would
+      // hold audio that no later run selects, so it would never be deleted.
+      { _id: recordingId, audioKept: true, transcript: { $exists: true }, reply: { $exists: false } },
       {
         $set: {
           reply: {
@@ -584,7 +587,8 @@ export async function postReply(ctx: ServiceContext, recordingId: string, input:
   }
   if (stored.matchedCount === 0) {
     await bucket.delete(fileId).catch(() => undefined);
-    await queuedDoc(ctx, recordingId);
+    const now = await queuedDoc(ctx, recordingId);
+    if (!now.audioKept) throw conflict(`recording ${recordingId} no longer keeps its audio, so it takes no reply`);
     throw conflict(`recording ${recordingId} already has its reply`);
   }
 
@@ -613,6 +617,11 @@ export async function markAnalysed(ctx: ServiceContext, recordingId: string): Pr
   ) {
     throw notFound(`recording ${recordingId}`);
   }
+}
+
+/** The driver says "File not found for id …" when the bytes are already gone, which is no error here. */
+function ignoreMissingFile(error: unknown): void {
+  if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
 }
 
 /**
@@ -647,7 +656,14 @@ export async function deleteExpiredAudio(ctx: ServiceContext, now: Date = ctx.no
             if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
           });
         }
-        await c.recordings.updateOne({ _id: doc._id }, { $set: { audioKept: false, audioDeletedAt: now } });
+        // The document as it is once marked: a reply stored after this run read the recording is seen
+        // here and its audio goes too; one that comes later is refused, because the audio is not kept.
+        const marked = await c.recordings.findOneAndUpdate(
+          { _id: doc._id },
+          { $set: { audioKept: false, audioDeletedAt: now } },
+          { returnDocument: 'after' },
+        );
+        if (marked?.reply && !doc.reply) await bucket.delete(marked.reply.fileId).catch(ignoreMissingFile);
         deleted += 1;
       }
     }
