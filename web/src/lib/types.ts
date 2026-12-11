@@ -292,6 +292,51 @@ export interface Correction {
   at: string;
 }
 
+/**
+ * A recorded spoken answer, as its learner reads it (ADR-0035 §4, §9).
+ *
+ * The audio is never in this payload: it is fetched on request from `/recordings/:id/audio`, and only
+ * while `audioKept`. The transcript, the correction and the reply are each null until the worker has
+ * posted them; the recording is `analysed` once the reply is.
+ */
+export interface Recording {
+  recordingId: string;
+  prompt: { kind: 'lesson'; lessonId: string; sectionId: string } | { kind: 'article'; articleId: string; questionId: string };
+  status: 'pending' | 'analysed';
+  mediaType: string;
+  bytes: number;
+  durationSeconds: number;
+  createdAt: string;
+  analysedAt: string | null;
+  /** False once the audio is deleted. */
+  audioKept: boolean;
+  /** When the audio will be deleted, while it is kept. */
+  keptUntil: string | null;
+  audioDeletedAt: string | null;
+  /** True while it is pending and the learner is past the weekly model limit (ADR-0035 §7). */
+  waitsForWeeklyLimit: boolean;
+  transcript: { text: string; at: string } | null;
+  correction: SpokenCorrection | null;
+  reply: { text: string; mediaType: string; durationSeconds: number; at: string; audioKept: boolean } | null;
+}
+
+/** A spoken restart or filler: kept as said and counted nowhere (ADR-0036 §9). It names no category. */
+export interface Slip {
+  original: string;
+  explanation?: string;
+}
+
+/** What a transcript's correction holds: the mistakes, which are counted, and the slips, which are not. */
+export interface SpokenCorrection {
+  correctionId: string;
+  items: Correction['items'];
+  slips: Slip[];
+  categoryTally: Record<string, number>;
+  ratings?: Correction['ratings'];
+  note?: string;
+  at: string;
+}
+
 export type ErrorStatus = 'new' | 'recurring' | 'improving' | 'mastered';
 
 export interface ErrorLogEntry {
