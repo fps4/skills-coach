@@ -38,7 +38,9 @@ export default async function ListeningPage({ searchParams }: { searchParams: Pr
     texts.map(async (article) => {
       if (isPreparing(article)) return null;
       try {
-        return (await api<{ article: Article }>(`/api/v1/reading/${encodeURIComponent(article.articleId)}`)).article.listening ?? null;
+        return (
+          (await api<{ article: Article }>(`/api/v1/reading/${encodeURIComponent(article.articleId)}`)).article.listening ?? null
+        );
       } catch {
         return null;
       }

@@ -119,7 +119,16 @@ describe('resolvePalette', () => {
 
 describe('surfaces', () => {
   it('offers every surface by default — a pack opts out, never in', () => {
-    expect(DEFAULT_SURFACES).toEqual(['lessons', 'guides', 'reading', 'listening', 'drills:terms', 'drills:word-order', 'drills:fix', 'quiz']);
+    expect(DEFAULT_SURFACES).toEqual([
+      'lessons',
+      'guides',
+      'reading',
+      'listening',
+      'drills:terms',
+      'drills:word-order',
+      'drills:fix',
+      'quiz',
+    ]);
     expect(Object.keys(SURFACES).sort()).toEqual([...DEFAULT_SURFACES].sort());
   });
 
@@ -192,7 +201,10 @@ describe('visibleSurfaces', () => {
 
   it('leaves a pack with nothing in it yet with nothing under it', () => {
     expect(
-      visibleSurfaces(undefined, material({ blocks: 0, terms: 0, wordOrder: 0, quiz: 0, reading: 0, guides: 0, fix: 0, listening: 0 })),
+      visibleSurfaces(
+        undefined,
+        material({ blocks: 0, terms: 0, wordOrder: 0, quiz: 0, reading: 0, guides: 0, fix: 0, listening: 0 }),
+      ),
     ).toEqual([]);
   });
 

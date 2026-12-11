@@ -85,7 +85,10 @@ export function ListeningList({ entries, dictionary }: { entries: ListeningEntry
             {preparing ? (
               body
             ) : (
-              <Link href={listeningHref(article.articleId)} className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Link
+                href={listeningHref(article.articleId)}
+                className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 {body}
               </Link>
             )}

@@ -35,7 +35,9 @@ const dictionary = getDictionary();
 const t = dictionary.listening;
 
 function show() {
-  return render(<ListeningPlayer articleId="demo.r1.verhuizing" title="Luister: een verhuizing" language="nl" dictionary={dictionary} />);
+  return render(
+    <ListeningPlayer articleId="demo.r1.verhuizing" title="Luister: een verhuizing" language="nl" dictionary={dictionary} />,
+  );
 }
 
 describe('ListeningPlayer', () => {

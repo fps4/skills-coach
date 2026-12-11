@@ -178,7 +178,9 @@ export function ListeningQuestions({ questions, total, answeredBefore, contentLa
       <Card>
         <CardContent className="space-y-3 pt-5">
           <QuestionStrip marks={marks} current={index} label={fill(t.questionOf, { n: index + 1, total: questions.length })} />
-          <h3 className="text-sm font-medium text-muted-foreground">{fill(t.questionOf, { n: index + 1, total: questions.length })}</h3>
+          <h3 className="text-sm font-medium text-muted-foreground">
+            {fill(t.questionOf, { n: index + 1, total: questions.length })}
+          </h3>
           <p className="max-w-prose font-medium leading-relaxed" lang={contentLanguage}>
             {prompt.prompt}
           </p>

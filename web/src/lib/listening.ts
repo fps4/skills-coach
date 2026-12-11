@@ -54,11 +54,7 @@ export function answeredQuestions(itemIds: string[], dealt: DueItem[], pageWasFu
 }
 
 /** How a count of questions reads in a list: `2 of 3 questions answered`. */
-export function questionsLine(
-  template: { many: string; one: string },
-  answered: number,
-  total: number,
-): string {
+export function questionsLine(template: { many: string; one: string }, answered: number, total: number): string {
   return (total === 1 ? template.one : template.many).replace('{answered}', String(answered)).replace('{total}', String(total));
 }
 

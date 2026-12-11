@@ -73,7 +73,9 @@ describe('ListeningList', () => {
   });
 
   it('reads a single question in the singular', () => {
-    render(<ListeningList entries={[{ article: text('demo.r4'), questions: { total: 1, answered: 0 } }]} dictionary={dictionary} />);
+    render(
+      <ListeningList entries={[{ article: text('demo.r4'), questions: { total: 1, answered: 0 } }]} dictionary={dictionary} />,
+    );
     expect(screen.getByText('0 of 1 question answered')).toBeTruthy();
   });
 });

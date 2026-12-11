@@ -31,7 +31,15 @@ vi.mock('@/lib/api-client', () => ({
 const dictionary = getDictionary();
 const t = dictionary.listening;
 
-const progress = { stage: 1, streak: 0, stage1Cleared: false, stage2Cleared: false, mastered: false, attempts: 0, correct: 0 } as const;
+const progress = {
+  stage: 1,
+  streak: 0,
+  stage1Cleared: false,
+  stage2Cleared: false,
+  mastered: false,
+  attempts: 0,
+  correct: 0,
+} as const;
 
 const question = (id: string, prompt: string, extra: Partial<DueItem['prompt']> = {}): DueItem => ({
   drillItemId: id,

@@ -29,7 +29,11 @@ import { cn } from '@/lib/utils';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Article } from '@/lib/types';
 
-type TextPhase = { name: 'hidden' } | { name: 'loading' } | { name: 'failed'; message: string } | { name: 'loaded'; body: string; shown: boolean };
+type TextPhase =
+  | { name: 'hidden' }
+  | { name: 'loading' }
+  | { name: 'failed'; message: string }
+  | { name: 'loaded'; body: string; shown: boolean };
 
 const fill = (template: string, values: Record<string, string | number>): string =>
   template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? `{${key}}`));
@@ -66,7 +70,9 @@ export function ListeningPlayer({
     }
     setText({ name: 'loading' });
     try {
-      const { article } = await clientApi<{ article: Article }>(`/v1/reading/${encodeURIComponent(articleId)}${query({ language, show: 'true' })}`);
+      const { article } = await clientApi<{ article: Article }>(
+        `/v1/reading/${encodeURIComponent(articleId)}${query({ language, show: 'true' })}`,
+      );
       setText({ name: 'loaded', body: article.body, shown: true });
     } catch (cause) {
       setText({
@@ -88,7 +94,13 @@ export function ListeningPlayer({
         <CardContent className="space-y-4 pt-5">
           <h2 className="text-lg font-semibold tracking-tight">{t.playerTitle}</h2>
 
-          <AudioClip path={audioPath(articleId)} label={`${t.play}: ${title}`} dictionary={dictionary} rate={rate} restart={restart} />
+          <AudioClip
+            path={audioPath(articleId)}
+            label={`${t.play}: ${title}`}
+            dictionary={dictionary}
+            rate={rate}
+            restart={restart}
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => setRestart((count) => count + 1)}>
@@ -147,7 +159,12 @@ export function ListeningPlayer({
         <section id="listening-text" lang={language} hidden={!text.shown} aria-labelledby="listening-text-title">
           <Card>
             <CardContent className="space-y-3 pt-5">
-              <h2 id="listening-text-title" ref={textHeading} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">
+              <h2
+                id="listening-text-title"
+                ref={textHeading}
+                tabIndex={-1}
+                className="text-lg font-semibold tracking-tight outline-none"
+              >
                 {t.textTitle}
               </h2>
               <div className="article-prose">
