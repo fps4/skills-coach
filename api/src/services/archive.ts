@@ -41,6 +41,7 @@ import { drillOrigin, type ArticleQuestion } from '../domain/types.js';
 import { termFields, termPayload } from '../domain/flashcards.js';
 import type { DrillItemDoc } from '../db/collections.js';
 import { FROM_LEARNER } from './content.js';
+import { archiveRecordings } from './recordings.js';
 import { bookStateIdFor } from './books.js';
 import { fineCategoryStateIdFor } from './fine-categories.js';
 import {
@@ -85,7 +86,12 @@ export type Section = (typeof SECTIONS)[number];
  * Read whole rather than paged. An archive is a snapshot and a half-written one is a trap: a learner
  * who restores it would find a deck that stops mid-alphabet with nothing saying so.
  */
-export async function exportArchive(ctx: ServiceContext, learnerId: string, generator?: string): Promise<Archive> {
+export async function exportArchive(
+  ctx: ServiceContext,
+  learnerId: string,
+  generator?: string,
+  options: { audio?: boolean } = {},
+): Promise<Archive> {
   const c = ctx.store.collections;
 
   const learner = await c.learners.findOne({ _id: learnerId });
@@ -323,6 +329,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
       pack: packId,
       readAt: readAtByArticle.get(_id) ?? null,
     })),
+    recordings: await archiveRecordings(ctx, learnerId, { withAudio: options.audio === true }),
     // The chapter set in each book, named by slug: the chapters, their order, topics and word lists
     // already travel as the articles above, so a book travels whole (US-0034).
     books: bookState.flatMap((state) => {

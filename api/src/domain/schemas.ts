@@ -1013,6 +1013,10 @@ export const archiveSchema = z.object({
     )
     .default([]),
   articles: z.array(archiveArticleSchema).default([]),
+  // Recorded answers (ADR-0035 §9): each one's record, and its audio only when the learner asked for it
+  // (`archiveRecordingSchema`). Read on import and not restored — a recording is made through its route —
+  // so what is in the list is never looked at: an import is not refused for recordings it ignores.
+  recordings: z.array(z.unknown()).default([]),
   /**
    * The chapter a learner set in each book — by slug, because an article's id carries its owner. The
    * chapters themselves, their order, topics and word lists, travel as articles. An archive from

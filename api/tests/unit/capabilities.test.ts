@@ -38,6 +38,12 @@ describe('resolveCapabilities', () => {
     expect(resolveCapabilities(['worker']).capabilities.has('queue:work')).toBe(true);
   });
 
+  it('lets only a learner record, and keeps it from the worker and a coach', () => {
+    expect(resolveCapabilities(['learner']).capabilities.has('speech:record')).toBe(true);
+    expect(resolveCapabilities(['coach']).capabilities.has('speech:record')).toBe(false);
+    expect(resolveCapabilities(['worker']).capabilities.has('speech:record')).toBe(false);
+  });
+
   it('keeps a learner out of the coach’s queue of everyone’s submissions', () => {
     expect(resolveCapabilities(['learner']).capabilities.has('submission:read-all')).toBe(false);
   });

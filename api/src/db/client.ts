@@ -135,6 +135,11 @@ export async function ensureIndexes(db: Db, auditRetentionDays: number): Promise
   await c.usage.createIndex({ learnerId: 1, week: 1 }, { name: 'usage_by_learner_week' });
   await c.usage.createIndex({ week: 1, learnerId: 1 }, { name: 'usage_by_week' });
 
+  // Recordings (ADR-0035 §4, §9): the queue, oldest first; a learner's own; and the audio due for deletion.
+  await c.recordings.createIndex({ status: 1, createdAt: 1 }, { name: 'recording_queue' });
+  await c.recordings.createIndex({ learnerId: 1, createdAt: -1 }, { name: 'recording_by_learner' });
+  await c.recordings.createIndex({ audioKept: 1, analysedAt: 1 }, { name: 'recording_audio_due' });
+
   // Retention rather than pruning logic — the whole point of the TTL index.
   await c.auditEvents.createIndex(
     { at: 1 },
@@ -164,4 +169,7 @@ export async function dropAll(db: Db): Promise<void> {
   for (const name of Object.values(COLLECTIONS)) {
     await db.collection(name).deleteMany({});
   }
+  // The recordings' audio lives in GridFS, outside the list above.
+  await db.collection('recordings.files').deleteMany({});
+  await db.collection('recordings.chunks').deleteMany({});
 }
