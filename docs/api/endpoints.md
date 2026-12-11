@@ -87,7 +87,8 @@ reach another's work.
 | DELETE | `/term-requests/:requestId` | `drill:curate` | Throw it away. It can be asked for again |
 | GET | `/search` | `lesson:read` | `?q` (≤ 200 chars), `?kind=guide\|card`, `?skill`, `?limit` (≤ 50, default 20) — guide sections and cards, ranked, with marked snippets, per-kind and per-skill counts. Only cards you may see; an empty `q` is an empty answer, not an error. Records nothing, and the query is not logged (ADR-0030) |
 | GET | `/packs/:packId/reading` | `lesson:read` | Your reading library for this pack. `?labels`, `?sources`, `?unread`, `?language` |
-| GET | `/reading/:articleId` | `lesson:read` | One article, in the resolved language. `?language`. A listening article's text is kept back until `?show=true` — see below |
+| GET | `/reading/:articleId` | `lesson:read` | One article, in the resolved language. `?language`. A listening article's text is kept back until `?show=true`, and it opens only once its audio has arrived (`409` before) — see below |
+| GET | `/reading/:articleId/audio` | `lesson:read` | The audio of your own listening text, in the type it was posted. `404` for another's, for a text that is not for listening, and while the audio has not arrived. See below |
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
 | GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits, and `waitsForWeeklyLimit` → `{ handIns: [{ submission, correction, waitsForWeeklyLimit }] }`. `404` for another learner's article |
@@ -539,6 +540,36 @@ article is a `404`, not a `403`: to them it does not exist.
 a wrong answer recording an occurrence on each category the question names. Nothing is added to the learner's route list: it is the
 same route, and the question handling is the drills'.
 
+**The audio of a listening text** (US-0028). The runtime makes no audio and calls no speech service: loading a listening text
+queues one request for its audio, the worker or a coach speaks the text and posts the bytes, and the runtime keeps and serves them.
+
+- **The queue.** `GET /coach/v1/listening-audio` (`queue:work`, for the worker and a coach) hands the work and never the learner:
+  `{ requests: [{ requestId, createdAt, text, contentLanguage, characters }] }`, oldest first. `requestId` is random and opaque; there
+  is no learner id, name or email in it, and no article id (those embed a hash of the owner). A learner past `WEEKLY_MODEL_LIMIT_USD`
+  has their requests left out until the week turns. Two loads of the same wording at once ask once.
+- **Posting.** `POST /coach/v1/listening-audio/:requestId` takes **the audio as the body** (`Content-Type` one of `audio/webm`,
+  `audio/ogg`, `audio/mp4`, `audio/mpeg`, `audio/wav`, `audio/x-wav`; at most 10 MB, as a recording is; a body past it is refused by
+  its declared length, or as soon as it passes the limit when sent chunked, and is never buffered beyond it). Optional
+  `?model&costUsd&audioSeconds` — `model` and `costUsd` together — are filed as the learner's usage for the week, as any post's cost
+  is (`GET /me/usage`), and are never echoed back. `201 { audio: { requestId, mediaType, bytes } }`; `400` for another type, no
+  audio, too much, or a cost without a model; `404` for a request that is not there; **`409` when the request already has its audio
+  or is being given it** — the first post stands, also when two arrive at once.
+- **Once per wording.** A request is keyed by a digest of the text and its language. Loading the same wording again queues nothing;
+  changed wording queues one new request, and the old audio is served until the new arrives, then replaced. A text that becomes a
+  reading text takes its requests and audio away.
+- **The learner.** `GET /packs/:packId/reading` lists a listening text with `audio: "preparing"` until its audio has arrived, then
+  `"ready"` (absent for a reading text). A text whose audio has not arrived cannot be opened: `GET /reading/:articleId` is a `409`.
+  `GET /reading/:articleId/audio` serves the bytes with `Cache-Control: private, no-cache` — the learner's own only, another's is a
+  `404`. The text itself stays withheld as above.
+- **Its questions wait for the audio.** While a listening text has never had audio, its keyed questions are not offered anywhere a
+  learner meets drills — `GET /drills` and its counts, `GET /drills/today`, a quiz sitting's questions — and `POST /drills/:id/attempts` on
+  one is a `409` saying the audio is being prepared. They appear when the first audio arrives. While the audio is made again after
+  changed wording the old audio still plays, so the questions the load left stay offered. Derived on every read; nothing is stored for it.
+- **Kept, and removed.** The audio is kept as long as the text is: removing the article (`DELETE /coach/v1/reading/:articleId`) or
+  the pack (`remove-pack --including-history`) removes the bytes. **It does not travel in the learner's archive** — the text does,
+  and importing a listening text asks for its audio again, as loading it does.
+- There is no MCP tool for either coach route: a tool result is JSON text, and `/mcp` is shut to the worker.
+
 ### `GET /packs/:packId/books/:book`
 
 `?language=nl` picks the language the chapter titles are shown in, as for the library.
@@ -744,6 +775,8 @@ pack's `contentLanguage`, else the first value.
 | GET | `/packs/:packId/disputed-drills` | `submission:read-all` | The drills learners disputed in a skill, newest first, and the share disputed out of those answered. `?limit`. No learner. See below |
 | GET | `/drill-requests` | `queue:work` | Requests for drills a correction queued, oldest first. `?status=requested\|answered`, `?limit`. No learner. See below |
 | POST | `/drill-requests/:requestId/drills` | `queue:work` | Answer a request with six drills → `201`; a second answer is `409`. May carry `usage`. See below |
+| GET | `/listening-audio` | `queue:work` | Listening texts waiting for their audio, oldest first: the words to speak and their language. `?limit`. No learner. See below. No MCP tool |
+| POST | `/listening-audio/:requestId` | `queue:work` | The body is the audio, `Content-Type` its type; `?model&costUsd&audioSeconds` say what it cost → `201` `{ audio }`; a second post is `409`. See below. No MCP tool |
 | GET | `/recordings` | `queue:work` | Recorded answers waiting, oldest first, whose audio is still kept. `?status=pending\|analysed`, `?limit`. No learner. See Recordings below. No MCP tool |
 | GET | `/recordings/:recordingId/audio` | `queue:work` | The audio of one, in the type it was sent. `404` once deleted. No MCP tool |
 | POST | `/recordings/:recordingId/transcript` | `queue:work` | `{ text, usage? }` — what was said → `201`; a second is `409`. Tool `post_recording_transcript`. See Recordings below |

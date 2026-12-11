@@ -194,6 +194,90 @@ describeIfMongo('the worker role', () => {
     expect((await call('GET', `/api/v1/recordings/${id}/audio`, 'worker-token')).statusCode).toBe(403);
   });
 
+  it('lists the listening texts waiting for audio and posts the audio of one, and only that', async () => {
+    await call('POST', '/coach/v1/packs', 'coach-token', {
+      ...WORDS,
+      errorCategories: [
+        {
+          id: 'detail',
+          label: 'Detail',
+          fine: [{ id: 'topic', name: 'Topic', rule: 'Hear what it is about.', example: { wrong: 'a', right: 'b' } }],
+        },
+      ],
+    });
+    const me = await call('GET', '/api/v1/me', 'learner-token');
+    const learnerId = me.json().learner.learnerId as string;
+    const loaded = await call('POST', `/coach/v1/packs/${WORDS.packId}/reading`, 'coach-token', {
+      learnerId,
+      articles: [
+        {
+          slug: 'een-gesprek',
+          mode: 'listen',
+          bodies: [{ language: 'nl', title: 'Een gesprek', body: 'Twee mensen praten over het weer.' }],
+          listeningQuestions: [
+            {
+              kind: 'mcq',
+              stem: 'Waarover praten ze?',
+              options: [
+                { ref: 'a', text: 'Het weer' },
+                { ref: 'b', text: 'Fietsen' },
+              ],
+              correct: ['a'],
+              explanation: 'Zo staat het in de tekst.',
+              categories: ['detail'],
+            },
+          ],
+        },
+      ],
+    });
+    expect(loaded.statusCode).toBe(201);
+    const articleId = loaded.json().articleIds[0] as string;
+
+    const listed = await call('GET', '/coach/v1/listening-audio', 'worker-token');
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json().requests).toHaveLength(1);
+    expect(listed.json().requests[0]).toMatchObject({
+      text: 'Twee mensen praten over het weer.',
+      contentLanguage: 'nl',
+    });
+    expect(JSON.stringify(listed.json())).not.toContain(learnerId);
+    expect(JSON.stringify(listed.json())).not.toContain(articleId);
+
+    const requestId = listed.json().requests[0].requestId as string;
+    const audio = Buffer.from([2, 7, 1, 8, 2, 8]);
+    const posted = await harness.app.inject({
+      method: 'POST',
+      url: `/coach/v1/listening-audio/${requestId}?model=voice-x&costUsd=0.01`,
+      headers: { ...auth('worker-token'), 'content-type': 'audio/mpeg' },
+      payload: audio,
+    });
+    expect(posted.statusCode).toBe(201);
+    expect(JSON.stringify(posted.json())).not.toContain(learnerId);
+    const again = await harness.app.inject({
+      method: 'POST',
+      url: `/coach/v1/listening-audio/${requestId}`,
+      headers: { ...auth('worker-token'), 'content-type': 'audio/mpeg' },
+      payload: audio,
+    });
+    expect(again.statusCode).toBe(409);
+
+    // It hears nobody's audio through the learner's route, and the learner cannot post or list.
+    expect((await call('GET', `/api/v1/reading/${articleId}/audio`, 'worker-token')).statusCode).toBe(403);
+    expect((await call('GET', '/coach/v1/listening-audio', 'learner-token')).statusCode).toBe(403);
+    expect(
+      (
+        await harness.app.inject({
+          method: 'POST',
+          url: `/coach/v1/listening-audio/${requestId}`,
+          headers: { ...auth('learner-token'), 'content-type': 'audio/mpeg' },
+          payload: audio,
+        })
+      ).statusCode,
+    ).toBe(403);
+    const heard = await call('GET', `/api/v1/reading/${articleId}/audio`, 'learner-token');
+    expect(heard.rawPayload.equals(audio)).toBe(true);
+  });
+
   it('posts the transcript, the correction and the reply of a recording, and only those', async () => {
     const me = await call('GET', '/api/v1/me', 'learner-token');
     const learnerId = me.json().learner.learnerId as string;

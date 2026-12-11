@@ -39,6 +39,7 @@ import type { PostAttemptInput } from '../domain/schemas.js';
 import type { DrillItem, DrillKind, McqPayload, PackManifest, Stage } from '../domain/types.js';
 import type { DrillStateDoc } from '../db/collections.js';
 import { getBlock, getDrillItem, getPack, listDrillItems } from './content.js';
+import { assertQuestionOffered } from './listening-audio.js';
 import { recordOccurrences } from './error-log.js';
 import { disputedAmong } from './drill-disputes.js';
 import { recordDisputedDrill, recordDrillAnswer } from './fine-categories.js';
@@ -259,6 +260,8 @@ export async function recordAttempt(
   // Someone else's own word is not practisable by id — and a 404 rather than a 403, because its
   // existence is not this caller's business (ADR-0012).
   if (item.learnerId && item.learnerId !== learnerId) throw notFound(`drill item ${drillItemId}`);
+  // A listening question takes no answer until its text's audio has arrived (US-0028).
+  if (item.payload.kind === 'mcq' && item.learnerId) await assertQuestionOffered(ctx, learnerId, drillItemId);
   // A drill whose key was disputed is withdrawn: it takes no more answers (ADR-0036 §8).
   if ((await disputedAmong(ctx, learnerId, [drillItemId])).size > 0) {
     throw conflict(`drill item ${drillItemId} has been withdrawn: its key was disputed`);
