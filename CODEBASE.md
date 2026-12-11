@@ -172,6 +172,14 @@ worker/src/
   config.ts      the client it signs in as: `WORKER_CLIENT_*`, the old `COACH_CLIENT_*` read for one release;
                  each task's model: `WORKER_MODEL` for words, `WORKER_MODEL_CORRECT` for corrections, `WORKER_MODEL_DRILLS`
                  for drills (ADR-0035 §6)
+  transcribe.ts  the transcription port: audio in, text, words, seconds and cost out, or a failure that says retry
+                 or give up — never a throw; Dutch and verbatim wherever a service offers it (ADR-0035 §4, §5)
+  transcribe-prices.ts  the price table for transcription, per minute or per token (`WORKER_TRANSCRIBE_PRICES`)
+  adapters/      one adapter per service behind the port (openai, deepgram, elevenlabs), chosen by
+                 `WORKER_TRANSCRIBE`, each key held by name; the HTTP call is injected so tests stub it
+  transcribe-check.ts  the test that chooses the first service: which known mistakes a transcript kept;
+                 run by `worker/scripts/transcribe-check.ts` on a folder outside the repository
+                 (`docs/guides/transcription.md`)
   worker.ts      one pass per queue (words, written answers, requests for drills), oldest first, each with its
                  own growing wait for an item that fails; a 409 or 404 is let go; a 400 on drills asks the
                  model once more with the api's message

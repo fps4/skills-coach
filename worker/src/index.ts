@@ -8,6 +8,7 @@
  * crash-loop: it says once which are missing and waits to be stopped, so a deploy can bring it up
  * before they are put in place.
  */
+import { loadTranscriber } from './adapters/index.js';
 import { CoachApi } from './coach-api.js';
 import { taskModels, workerClient } from './config.js';
 import { ClaudeAnswerCorrector } from './corrector.js';
@@ -87,6 +88,20 @@ async function main(): Promise<void> {
   const words = new WordWorker(api, log);
   const answers = new AnswerWorker(api, log);
   const drills = new DrillWorker(api, log);
+  // Transcription is the port the recordings queue will be worked through (ADR-0035 §5). With no
+  // service named, or one that cannot be used, that queue idles; the other queues are not held up.
+  const transcription = loadTranscriber(process.env);
+  if (transcription.kind === 'ready') {
+    log.info('recordings: transcribing with', {
+      service: transcription.transcriber.service,
+      model: transcription.transcriber.model,
+    });
+  } else if (transcription.kind === 'none') {
+    log.info('recordings queue idles: WORKER_TRANSCRIBE is not set');
+  } else {
+    log.warn('recordings queue idles: WORKER_TRANSCRIBE cannot be used', { problem: transcription.problem });
+  }
+
   log.info('worker started', {
     models: MODELS,
     pollSeconds: POLL_MS / 1000,
