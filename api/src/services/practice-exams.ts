@@ -161,7 +161,7 @@ export async function startExam(ctx: ServiceContext, learnerId: string, packId: 
     if (!held) continue;
     if (!sittingOver(held.parts, now)) {
       throw conflict(
-        `practice exam ${held._id} of this skill is still under way: finish its parts or let their time run out before starting another`,
+        `practice exam ${held._id} of this skill is still under way: let its parts run out, or end it with POST /api/v1/practice-exams/${held._id}/end, before starting another`,
       );
     }
     await c.updateOne({ _id: held._id, underway: true }, { $unset: { underway: '' } });
@@ -309,7 +309,7 @@ export async function listExams(
       packId: doc.packId,
       createdAt: doc.createdAt,
       parts,
-      finished: parts.every((part) => part.status === 'closed'),
+      finished: sittingOver(doc.parts, now),
     };
   });
 }
@@ -346,7 +346,12 @@ export async function startNextPart(ctx: ServiceContext, learnerId: string, id: 
 
   const path = `parts.${next.index}`;
   const { matchedCount } = await ctx.store.collections.practiceExams.updateOne(
-    filterOf({ _id: id, learnerId, [`${path}.startedAt`]: { $exists: false } }),
+    filterOf({
+      _id: id,
+      learnerId,
+      [`${path}.startedAt`]: { $exists: false },
+      [`${path}.closedAt`]: { $exists: false },
+    }),
     updateOf({ $set: { [`${path}.startedAt`]: now } }),
   );
   if (matchedCount === 0) throw conflict(`part ${next.index + 1} has already been started`);
@@ -381,6 +386,45 @@ export async function finishPart(
       updateOf({ $set: { [`${path}.closedAt`]: now } }),
     );
   }
+  return getExam(ctx, learnerId, id);
+}
+
+/**
+ * End the learner's own sitting: every part not yet closed is closed at the runtime's time, started or
+ * not, and the sitting gives up its place in the skill, in one write — so an answer or a start arriving at
+ * the same moment is either before it (and counted) or after it (and refused as the part is closed), never
+ * between. A part that was started is graded on what was answered, as one that ran out is; a part never
+ * started is `not-taken`. Ending it again changes nothing: a part closed keeps its closing, and the place
+ * is already given up. This is `endPart` over every part, written as an update the store applies whole.
+ */
+export async function endExam(ctx: ServiceContext, learnerId: string, id: string): Promise<SittingView> {
+  await ownDoc(ctx, learnerId, id);
+  const now = ctx.now();
+  const closedAlready = { $ne: [{ $type: '$$part.closedAt' }, 'missing'] };
+  const startedAlready = { $ne: [{ $type: '$$part.startedAt' }, 'missing'] };
+  const timeIsUp = {
+    $lte: [{ $add: ['$$part.startedAt', { $multiply: ['$$part.minutes', 60_000] }] }, now],
+  };
+  await ctx.store.collections.practiceExams.updateOne({ _id: id, learnerId }, [
+    {
+      $set: {
+        parts: {
+          $map: {
+            input: '$parts',
+            as: 'part',
+            in: {
+              $cond: [
+                { $or: [closedAlready, { $and: [startedAlready, timeIsUp] }] },
+                '$$part',
+                { $mergeObjects: ['$$part', { closedAt: now }] },
+              ],
+            },
+          },
+        },
+      },
+    },
+    { $unset: 'underway' },
+  ]);
   return getExam(ctx, learnerId, id);
 }
 
@@ -648,6 +692,8 @@ export async function readResult(ctx: ServiceContext, learnerId: string, id: str
     const status = partStatus(part, now);
     const result: PartResult = { part: index + 1, kind: part.kind, status };
 
+    // A part not started, or never taken, shows only where it stands: its prompts are not shown before it is asked for.
+    if (status === 'not-started' || status === 'not-taken') return result;
     if (isKeyed(part.kind)) {
       if (status === 'closed') result.keyed = keyedPartResult(part);
       return result;
@@ -685,7 +731,7 @@ export async function readResult(ctx: ServiceContext, learnerId: string, id: str
     packId: doc.packId,
     source: doc.source,
     now,
-    finished: parts.every((part) => part.status === 'closed'),
+    finished: sittingOver(doc.parts, now),
     passMarkNote: PASS_MARK_NOTE,
     parts,
   };

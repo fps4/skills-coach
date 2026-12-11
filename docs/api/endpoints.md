@@ -83,6 +83,7 @@ reach another's work.
 | POST | `/practice-exams/:id/parts/:part/answers` | `drill:practice` · `submission:write` for `text` | `{ taskId, chosen: [ref…] }` on a keyed part, `{ taskId, text }` on a written one → `201`. `409` once the part is closed or the task answered |
 | POST | `/practice-exams/:id/parts/:part/recordings` | `speech:record` | `?taskId&durationSeconds`, the audio as the body — a spoken answer, stored and queued as `POST /recordings` does → `201 { recording, practiceExam }` |
 | POST | `/practice-exams/:id/parts/:part/finish` | `drill:practice` | Close a part before its time runs out. Closing a closed part changes nothing |
+| POST | `/practice-exams/:id/end` | `drill:practice` | End your sitting: every part not yet closed is closed now, started or not, and the skill is free for another sitting. A part never started reads `not-taken`; one ended early is graded on what was answered. Repeating it changes nothing |
 | GET | `/practice-exams/:id/result` | `drill:practice` | Derived on read: a closed keyed part's share right against its pass mark, a written or spoken part's corrections as they arrive |
 | POST | `/blocks/:blockId/terms` | `drill:curate` | Add a word of your own to this block's deck → `201` |
 | GET | `/blocks/:blockId/terms` | `drill:curate` | The words you added to this block |
@@ -418,7 +419,7 @@ Idempotent: finishing twice keeps the first `finishedAt`.
 ([US-0036](https://maestro.fps4.nl/artifacts/art-64atr78kn1), on ADR-0035 §1, §4 and ADR-0014.) The skill's `practiceExam` (see below) says
 how a sitting is laid out; the runtime draws it, keeps the clock and works out the result. It calls no model.
 
-**Starting.** One sitting of a skill at a time: while you have one with a part not yet closed (a part not started counts as not closed; one whose time ran out counts as closed), a start is a `409` naming it. Decided in the store, so two starts at once leave one sitting. `POST /practice-exams { "packId": "…" }` draws each declared part, in order, and starts the **first part's clock** in the runtime.
+**Starting.** One sitting of a skill at a time: while you have one with a part not yet closed (a part not started counts as not closed; one whose time ran out counts as closed), a start is a `409` naming it and saying it can be ended (`POST /practice-exams/:id/end`). Decided in the store, so two starts at once leave one sitting. `POST /practice-exams { "packId": "…" }` draws each declared part, in order, and starts the **first part's clock** in the runtime.
 The sitting copies each part's declaration, so a republish does not change one under way. The draw takes whole groups from what is loaded for you:
 a **reading** part from the `mcq` questions of the skill's published blocks (not a drill you disputed, and not the drafts your listening
 questions and drills are filed in); a **listening** part from the questions on your listening texts **whose audio has arrived** (a text with no
@@ -442,6 +443,11 @@ sitting. The weekly limit holds these as it holds any (`waitsForWeeklyLimit` in 
 **What you are shown.** The sitting names each part's `status` (`not-started`, `open`, `closed`), `startedAt`, `deadline` and `secondsLeft`, and
 the tasks of the parts that have started. A keyed task is its question and options — the key is not in it, nor in anything else, **until the part is
 closed**. `current` is the part under way and `next` the one you may start, both from 1; `now` is the runtime's clock when it was read.
+
+**Ending a sitting.** `POST /practice-exams/:id/end` closes every part not yet closed, started or not, at the runtime's time, and gives up the
+skill's place in the same write; an answer or a start arriving at the same moment is either before it, and counted, or after it, and refused. A part
+ended early is graded on what was answered, as one that ran out is; a part never started has status `not-taken` and shows no tasks, and in the
+result is not a result of nothing right. Ending twice changes nothing; another learner's sitting is a `404`. Answers already handed in stay queued.
 
 **The result** is worked out from the draw and the answers on every read and is never stored:
 

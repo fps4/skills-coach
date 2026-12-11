@@ -124,6 +124,7 @@ describeIfMongo('sitting a practice exam', () => {
     call('POST', '/api/v1/practice-exams', token, { packId });
   const get = (id: string, token = 'learner-token') => call('GET', `/api/v1/practice-exams/${id}`, token);
   const next = (id: string, token = 'learner-token') => call('POST', `/api/v1/practice-exams/${id}/parts/next`, token);
+  const end = (id: string, token = 'learner-token') => call('POST', `/api/v1/practice-exams/${id}/end`, token);
   const finish = (id: string, part: number, token = 'learner-token') =>
     call('POST', `/api/v1/practice-exams/${id}/parts/${part}/finish`, token);
   const answer = (id: string, part: number, body: unknown, token = 'learner-token') =>
@@ -465,6 +466,170 @@ describeIfMongo('sitting a practice exam', () => {
     it('takes no answer for a part not started', async () => {
       const response = await answer(id, 2, { taskId: 'p2t1', chosen: ['a'] });
       expect(response.statusCode).toBe(409);
+    });
+  });
+
+  // --- ending a sitting ---------------------------------------------------
+
+  describe('ending a sitting', () => {
+    let id: string;
+    let sitting: Sitting;
+
+    beforeEach(async () => {
+      await loadEverything();
+      sitting = sittingOf(await start());
+      id = sitting.practiceExamId;
+    });
+
+    it('closes every part not yet closed, started or not, at the runtime’s time', async () => {
+      clock = later(3);
+      const ended = await end(id);
+      expect(ended.statusCode).toBe(200);
+      const view = sittingOf(ended);
+      expect(view.parts.map((part) => part.status)).toEqual(['closed', 'not-taken', 'not-taken', 'not-taken']);
+      expect(view).toMatchObject({ finished: true, current: null, next: null });
+      // The tasks of a part never taken are not shown.
+      expect(view.parts[1]?.tasks).toBeUndefined();
+
+      const doc = (await stored())[0];
+      expect(doc?.parts.map((part) => part.closedAt)).toEqual([later(3), later(3), later(3), later(3)]);
+      expect(doc?.parts[0]?.startedAt).toEqual(START);
+      expect(doc?.parts.slice(1).some((part) => part.startedAt !== undefined)).toBe(false);
+    });
+
+    it('releases the place in the same write, so a start right after is allowed', async () => {
+      clock = later(1);
+      expect((await start()).statusCode).toBe(409);
+      expect((await end(id)).statusCode).toBe(200);
+      expect((await stored())[0]).not.toHaveProperty('underway');
+      expect((await start()).statusCode).toBe(201);
+      expect(await stored()).toHaveLength(2);
+    });
+
+    it('is safe to repeat: a second call changes nothing', async () => {
+      clock = later(3);
+      await end(id);
+      const first = JSON.stringify(await stored());
+      clock = later(30);
+      expect((await end(id)).statusCode).toBe(200);
+      expect(JSON.stringify(await stored())).toBe(first);
+    });
+
+    it('keeps the closing a part already had, by the learner or by its time', async () => {
+      clock = later(2);
+      await finish(id, 1);
+      clock = later(11);
+      await next(id);
+      clock = later(17, 1); // part 2 (5 minutes) has run out; nobody closed it
+      await end(id);
+      const doc = (await stored())[0];
+      expect(doc?.parts[0]?.closedAt).toEqual(later(2));
+      expect(doc?.parts[1]).not.toHaveProperty('closedAt');
+      expect(doc?.parts[2]?.closedAt).toEqual(later(17, 1));
+    });
+
+    it('takes no answer and starts no part afterwards', async () => {
+      const task = sitting.parts[0]?.tasks?.[0] as Task;
+      clock = later(1);
+      await end(id);
+      expect((await answer(id, 1, { taskId: task.taskId, chosen: ['a'] })).statusCode).toBe(409);
+      expect((await next(id)).statusCode).toBe(409);
+      expect((await answer(id, 3, { taskId: 'p3t1', text: 'Te laat.' })).statusCode).toBe(409);
+      expect((await finish(id, 2)).statusCode).toBe(200); // a part never taken: nothing to close, nothing changes
+      expect((await stored())[0]?.parts[1]).not.toHaveProperty('startedAt');
+      expect((await call('GET', '/coach/v1/written-answers', 'worker-token')).json().writtenAnswers).toHaveLength(0);
+    });
+
+    it('grades a part ended early on what was answered, and shows a part never started as not taken', async () => {
+      const tasks = sitting.parts[0]?.tasks as Task[];
+      await answer(id, 1, { taskId: tasks[0]?.taskId, chosen: ['a'] });
+      clock = later(4);
+      await end(id);
+
+      const { result: read } = (await result(id)).json();
+      expect(read.finished).toBe(true);
+      expect(read.parts[0].keyed).toMatchObject({ asked: 3, answered: 1, correct: 1 });
+      expect(read.parts[0].keyed.share).toBeCloseTo(1 / 3);
+      for (const part of read.parts.slice(1)) {
+        expect(part).toEqual({ part: part.part, kind: part.kind, status: 'not-taken' });
+      }
+    });
+
+    it('does not show the prompts of a part not yet started in the result', async () => {
+      const read = (await result(id)).json().result.parts;
+      expect(read[2]).toEqual({ part: 3, kind: 'written', status: 'not-started' });
+      expect(JSON.stringify(read)).not.toContain('Wat vind je van');
+    });
+
+    it('keeps what was handed in before it: the written answer stays queued and is corrected as ever', async () => {
+      clock = later(11);
+      await next(id);
+      clock = later(17);
+      await next(id);
+      await answer(id, 3, { taskId: 'p3t1', text: 'Een antwoord.' });
+      await end(id);
+      expect((await call('GET', '/coach/v1/written-answers', 'worker-token')).json().writtenAnswers).toHaveLength(1);
+      const task = (await result(id)).json().result.parts[2].prompts.tasks[0];
+      expect(task.status).toBe('waiting');
+      expect((await result(id)).json().result.parts[3]).toMatchObject({ status: 'not-taken' });
+    });
+
+    it('is the learner’s own: another learner’s is a 404 and nothing of it changes', async () => {
+      const before = JSON.stringify(await stored());
+      expect((await end(id, 'other-token')).statusCode).toBe(404);
+      expect((await end('no-such-sitting')).statusCode).toBe(404);
+      expect((await end(id, 'coach-token')).statusCode).toBe(403);
+      expect(JSON.stringify(await stored())).toBe(before);
+    });
+
+    it('leaves one consistent state against answers and starts arriving at the same moment', async () => {
+      const tasks = sitting.parts[0]?.tasks as Task[];
+      clock = later(11);
+      const responses = await Promise.all([
+        end(id),
+        end(id),
+        next(id),
+        ...tasks.map((task) => answer(id, 1, { taskId: task.taskId, chosen: ['a'] })),
+        next(id),
+      ]);
+      // Whatever got in before the end counts; nothing after it does.
+      const doc = (await stored())[0];
+      expect(doc).not.toHaveProperty('underway');
+      const answered = doc?.parts[0]?.answers.length ?? 0;
+      expect(responses.slice(3, 6).filter((response) => response.statusCode === 201)).toHaveLength(answered);
+      // Part 1's time ran out when the clock was set past it, so no answer got in at all; the end closed the rest.
+      expect(answered).toBe(0);
+      const view = sittingOf(await get(id));
+      expect(view.finished).toBe(true);
+      // Every part is closed or never taken, and one that started has the first start it was given.
+      expect(view.parts.every((part) => part.status === 'closed' || part.status === 'not-taken')).toBe(true);
+      expect(doc?.parts.every((part) => part.closedAt !== undefined || part.startedAt !== undefined)).toBe(true);
+    });
+
+    it('is either before an answer, which counts, or after it, which is refused: never both', async () => {
+      const tasks = sitting.parts[0]?.tasks as Task[];
+      clock = later(1);
+      const responses = await Promise.all([
+        ...tasks.map((task) => answer(id, 1, { taskId: task.taskId, chosen: ['a'] })),
+        end(id),
+      ]);
+      const doc = (await stored())[0];
+      const kept = doc?.parts[0]?.answers.length ?? 0;
+      expect(responses.slice(0, 3).filter((response) => response.statusCode === 201)).toHaveLength(kept);
+      expect(
+        responses
+          .slice(0, 3)
+          .filter((response) => response.statusCode !== 201)
+          .every((r) => r.statusCode === 409),
+      ).toBe(true);
+      expect(doc?.parts[0]?.closedAt).toEqual(later(1));
+    });
+
+    it('is named in the refusal of a second start, which says it can be ended', async () => {
+      const refused = await start();
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().error.message).toContain(id);
+      expect(refused.json().error.message).toContain(`/api/v1/practice-exams/${id}/end`);
     });
   });
 

@@ -532,6 +532,12 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
     return { practiceExam: await practiceExams.finishPart(ctx, learner.learnerId, practiceExamId, partNumber(part)) };
   });
 
+  app.post('/api/v1/practice-exams/:practiceExamId/end', async (request) => {
+    const learner = await caller(request, 'drill:practice');
+    const { practiceExamId } = request.params as { practiceExamId: string };
+    return { practiceExam: await practiceExams.endExam(ctx, learner.learnerId, practiceExamId) };
+  });
+
   app.get('/api/v1/practice-exams/:practiceExamId/result', async (request) => {
     const learner = await caller(request, 'drill:practice');
     const { practiceExamId } = request.params as { practiceExamId: string };

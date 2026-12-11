@@ -69,7 +69,7 @@ export interface SittingPart {
   tasks: SittingTask[];
   /** The part's clock starts here. Absent until the learner asks for the part (the first starts with the sitting). */
   startedAt?: Date;
-  /** When the learner closed the part before its time ran out. */
+  /** When the learner closed the part before its time ran out; on a part never started, when they ended the sitting. */
   closedAt?: Date;
   answers: SittingAnswer[];
 }
@@ -257,7 +257,8 @@ export function drawSitting(
 // The clock
 // ---------------------------------------------------------------------------
 
-export type PartStatus = 'not-started' | 'open' | 'closed';
+/** `not-taken` is a part the learner ended the sitting before starting: it has no start and no tasks shown, and is not a result of nothing right. */
+export type PartStatus = 'not-started' | 'open' | 'closed' | 'not-taken';
 
 /** The instant a started part's time runs out. */
 export function deadlineOf(part: Pick<SittingPart, 'startedAt' | 'minutes'>): Date | null {
@@ -266,7 +267,7 @@ export function deadlineOf(part: Pick<SittingPart, 'startedAt' | 'minutes'>): Da
 
 /** Whether a part has not been started, is under way, or is closed — by the learner or by its time running out. */
 export function partStatus(part: Pick<SittingPart, 'startedAt' | 'closedAt' | 'minutes'>, now: Date): PartStatus {
-  if (!part.startedAt) return 'not-started';
+  if (!part.startedAt) return part.closedAt ? 'not-taken' : 'not-started';
   if (part.closedAt) return 'closed';
   const deadline = deadlineOf(part) as Date;
   return now.getTime() >= deadline.getTime() ? 'closed' : 'open';
@@ -296,7 +297,18 @@ export function sittingOver(
   parts: readonly Pick<SittingPart, 'startedAt' | 'closedAt' | 'minutes'>[],
   now: Date,
 ): boolean {
-  return parts.every((part) => partStatus(part, now) === 'closed');
+  return parts.every((part) => ['closed', 'not-taken'].includes(partStatus(part, now)));
+}
+
+/**
+ * What ending a sitting does to a part, as the document the store keeps says it: a part not yet closed
+ * is closed at `now`, started or not, and one already closed — by the learner, or by its time — is left
+ * as it is. The store applies this in one write (`services/practice-exams.ts` says the same in an update
+ * pipeline); this is what that write means, for the rule to be read and tested.
+ */
+export function endPart(part: SittingPart, now: Date): SittingPart {
+  const status = partStatus(part, now);
+  return status === 'open' || status === 'not-started' ? { ...part, closedAt: now } : part;
 }
 
 export type NextPart = { ok: true; index: number } | { ok: false; reason: 'finished' | 'under-way' };
@@ -306,7 +318,7 @@ export type NextPart = { ok: true; index: number } | { ok: false; reason: 'finis
  * before it is closed; there is none to start when every part has been started.
  */
 export function nextPartToStart(parts: readonly SittingPart[], now: Date): NextPart {
-  const index = parts.findIndex((part) => !part.startedAt);
+  const index = parts.findIndex((part) => !part.startedAt && !part.closedAt);
   if (index === -1) return { ok: false, reason: 'finished' };
   if (index > 0 && partStatus(parts[index - 1] as SittingPart, now) !== 'closed') {
     return { ok: false, reason: 'under-way' };
@@ -325,6 +337,7 @@ export function answerRefusal(
 ): AnswerRefusal | null {
   const status = partStatus(part, now);
   if (status === 'not-started') return 'not-started';
+  if (status === 'not-taken') return 'closed';
   const partKind = isKeyed(part.kind) ? 'keyed' : part.kind;
   if (partKind !== kind) return 'wrong-kind';
   if (!part.tasks.some((task) => task.taskId === taskId)) return 'unknown-task';

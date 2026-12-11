@@ -17,6 +17,7 @@ import {
   deadlineOf,
   drawGrouped,
   drawSitting,
+  endPart,
   keyedPartResult,
   keyedPrompt,
   nextPartToStart,
@@ -437,5 +438,48 @@ describe('whether a sitting is over', () => {
     expect(sittingOver([part({ startedAt: T0 }), second], after(1_199))).toBe(false);
     expect(sittingOver([part({ startedAt: T0 }), second], after(1_200))).toBe(true);
     expect(sittingOver([part({ startedAt: T0 }), { ...second, closedAt: after(700) }], after(700))).toBe(true);
+  });
+});
+
+describe('ending a part', () => {
+  const part = (over: Partial<SittingPart> = {}): SittingPart => ({
+    kind: 'written',
+    minutes: 10,
+    tasks: [],
+    answers: [],
+    ...over,
+  });
+
+  it('closes a part under way at the instant given, and its status reads closed', () => {
+    const ended = endPart(part({ startedAt: T0 }), after(60));
+    expect(ended.closedAt).toEqual(after(60));
+    expect(partStatus(ended, after(61))).toBe('closed');
+  });
+
+  it('closes a part never started without starting it: it reads not taken, and no answer can be taken in it', () => {
+    const ended = endPart(part(), after(60));
+    expect(ended.startedAt).toBeUndefined();
+    expect(partStatus(ended, after(61))).toBe('not-taken');
+    expect(
+      answerRefusal(
+        { ...ended, tasks: [{ taskId: 'p1t1', articleId: 'a', questionId: 'q', prompt: 'p' }] },
+        'p1t1',
+        after(61),
+        'written',
+      ),
+    ).toBe('closed');
+  });
+
+  it('leaves a part already closed as it was, by the learner or by its time', () => {
+    const byLearner = part({ startedAt: T0, closedAt: after(5) });
+    expect(endPart(byLearner, after(60))).toBe(byLearner);
+    const byTime = part({ startedAt: T0 });
+    expect(endPart(byTime, after(700))).toBe(byTime);
+  });
+
+  it('leaves no part to start, and a sitting over', () => {
+    const ended = [part({ startedAt: T0 }), part(), part()].map((each) => endPart(each, after(30)));
+    expect(nextPartToStart(ended, after(31))).toEqual({ ok: false, reason: 'finished' });
+    expect(sittingOver(ended, after(31))).toBe(true);
   });
 });
