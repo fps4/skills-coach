@@ -31,6 +31,7 @@ import {
 import * as brief from '../services/brief.js';
 import * as content from '../services/content.js';
 import * as corrections from '../services/corrections.js';
+import * as drillDisputes from '../services/drill-disputes.js';
 import * as drillRequests from '../services/drill-requests.js';
 import * as learners from '../services/learners.js';
 import * as reading from '../services/reading.js';
@@ -352,6 +353,19 @@ export const TOOLS: ToolDef[] = [
     input: z.object({ packId: z.string().min(1) }),
     readOnly: true,
     run: async (ctx, { packId }) => ({ result: { unfiled: await corrections.listUnfiled(ctx, packId) } }),
+  }),
+
+  tool({
+    name: 'list_disputed_drills',
+    description:
+      'The drills a learner disputed in a pack, newest first: each with its form, prompt, key, variants and why, the ' +
+      'learner’s reason and its fine category — and never whose it was. Also the share of the pack’s drills disputed ' +
+      'out of those answered (`disputed`, `answered`, `share`): the test of whether generated keys can be trusted, ' +
+      'and the reason to reopen the decision when it passes one in ten. A disputed drill is already withdrawn.',
+    capability: 'submission:read-all',
+    input: z.object({ packId: z.string().min(1), limit: z.number().int().positive().max(200).default(50) }),
+    readOnly: true,
+    run: async (ctx, { packId, limit }) => ({ result: await drillDisputes.listDisputedDrills(ctx, packId, { limit }) }),
   }),
 
   tool({

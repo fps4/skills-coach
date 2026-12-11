@@ -292,6 +292,7 @@ describeIfMongo('mcp', () => {
         'PUT /coach/v1/term-requests/:requestId/suggestion': 'suggest_term',
         'GET /coach/v1/written-answers': 'list_written_answers',
         'POST /coach/v1/written-answers/:answerId/correction': 'post_written_answer_correction',
+        'GET /coach/v1/packs/:packId/disputed-drills': 'list_disputed_drills',
         'GET /coach/v1/drill-requests': 'list_drill_requests',
         'POST /coach/v1/drill-requests/:requestId/drills': 'post_drills',
       };

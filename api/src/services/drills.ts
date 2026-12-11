@@ -6,7 +6,7 @@
  * upgrade over them, and it is why `nextItems` returns prompts, not items.
  */
 
-import { invalid, notFound } from '../http/errors.js';
+import { conflict, invalid, notFound } from '../http/errors.js';
 import { grade, promptFor, stagesFor, type DrillPrompt, type GradeResult } from '../domain/grading.js';
 import {
   initialProgress,
@@ -30,7 +30,10 @@ import type { DrillItem, DrillKind, McqPayload, PackManifest, Stage } from '../d
 import type { DrillStateDoc } from '../db/collections.js';
 import { getBlock, getDrillItem, getPack, listDrillItems } from './content.js';
 import { recordOccurrences } from './error-log.js';
-import { recordDrillAnswer } from './fine-categories.js';
+import { disputedAmong } from './drill-disputes.js';
+import { recordDisputedDrill, recordDrillAnswer } from './fine-categories.js';
+import type { DisputeInput } from '../domain/drill-dispute.js';
+import { familyOfFine } from '../domain/fine-categories.js';
 import { drillStateIdFor, newEventId, type ServiceContext } from './context.js';
 
 const stripState = (doc: DrillStateDoc): DrillProgress => {
@@ -106,13 +109,20 @@ export interface NextItemsQuery {
  * attempted twice, so a session works through the deck rather than re-showing favourites.
  */
 export async function nextItems(ctx: ServiceContext, query: NextItemsQuery): Promise<DeckPage> {
-  const inScope = await listDrillItems(ctx, {
+  const listed = await listDrillItems(ctx, {
     blockId: query.blockId,
     packId: query.packId,
     lessonOrder: query.lessonOrder,
     kind: query.kind,
     learnerId: query.learnerId,
   });
+  // A drill whose key the learner disputed is withdrawn and never offered again (ADR-0036 §8).
+  const withdrawn = await disputedAmong(
+    ctx,
+    query.learnerId,
+    listed.filter((item) => item.payload.kind === 'fix').map((item) => item.drillItemId),
+  );
+  const inScope = withdrawn.size === 0 ? listed : listed.filter((item) => !withdrawn.has(item.drillItemId));
   if (inScope.length === 0) return { items: [], summary: summarize([], 0), topics: [] };
 
   const progressById = await loadProgress(
@@ -191,6 +201,10 @@ export async function recordAttempt(
   // Someone else's own word is not practisable by id — and a 404 rather than a 403, because its
   // existence is not this caller's business (ADR-0012).
   if (item.learnerId && item.learnerId !== learnerId) throw notFound(`drill item ${drillItemId}`);
+  // A drill whose key was disputed is withdrawn: it takes no more answers (ADR-0036 §8).
+  if ((await disputedAmong(ctx, learnerId, [drillItemId])).size > 0) {
+    throw conflict(`drill item ${drillItemId} has been withdrawn: its key was disputed`);
+  }
   const pack = await getPack(ctx, item.packId);
 
   if (input.stage === 2 && stagesFor(item) === 1) {
@@ -257,6 +271,77 @@ export async function recordAttempt(
   }
 
   return { ...result, drillItemId };
+}
+
+/** What a learner is told once a drill is disputed: it is withdrawn, and the reason they gave stands. */
+export interface DisputeOutcome {
+  drillItemId: string;
+  withdrawn: true;
+  reason: string;
+  at: Date;
+  /** False when the drill had been disputed before: the first dispute stands and nothing is rewritten. */
+  filed: boolean;
+}
+
+/**
+ * A learner marks a drill's key as wrong (ADR-0036 §8).
+ *
+ * The drill is withdrawn in the same write that files the dispute, so it is never offered or answered
+ * again. Its answers are then left out of its category's state. Disputing a drill already disputed is
+ * the same dispute, and the first reason stands: the unique key lets one of two at once be filed, and
+ * the other reads it back.
+ *
+ * Only a drill that fixes a mistake has a key a learner can dispute; the other kinds are published
+ * content a coach corrects by republishing. Someone else's drill is a `404`, as it is everywhere.
+ */
+export async function disputeDrill(
+  ctx: ServiceContext,
+  learnerId: string,
+  drillItemId: string,
+  input: DisputeInput,
+): Promise<DisputeOutcome> {
+  const item: DrillItem = await getDrillItem(ctx, drillItemId);
+  if (item.learnerId !== undefined && item.learnerId !== learnerId) throw notFound(`drill item ${drillItemId}`);
+  const payload = item.payload;
+  if (payload.kind !== 'fix') throw invalid('only a drill that fixes a mistake has a key to dispute');
+  // A drill of the skill's own, shared by everyone, is not this learner's to withdraw.
+  if (item.learnerId === undefined) throw notFound(`drill item ${drillItemId}`);
+
+  const familyId = familyOfFine(await getPack(ctx, item.packId), payload.fineCategory);
+  const now = ctx.now();
+  const disputes = ctx.store.collections.drillDisputes;
+
+  let filed = true;
+  try {
+    await disputes.insertOne({
+      _id: newEventId(),
+      learnerId,
+      drillItemId,
+      packId: item.packId,
+      fineCategory: payload.fineCategory,
+      ...(familyId ? { familyId } : {}),
+      reason: input.reason,
+      drill: {
+        form: payload.form,
+        prompt: payload.prompt,
+        ...(payload.options ? { options: payload.options } : {}),
+        ...(payload.parts ? { parts: payload.parts } : {}),
+        key: payload.key,
+        variants: payload.variants,
+        why: payload.why,
+      },
+      at: now,
+    });
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error;
+    filed = false;
+  }
+
+  // Worked out again even for a repeat: a first dispute interrupted before it got here is finished.
+  await recordDisputedDrill(ctx, learnerId, item, now);
+
+  const stored = await disputes.findOne({ learnerId, drillItemId });
+  return { drillItemId, withdrawn: true, reason: stored?.reason ?? input.reason, at: stored?.at ?? now, filed };
 }
 
 export interface RevealOutcome extends CardFace {

@@ -11,6 +11,7 @@ import { closingRuleOf, fineCategoriesOf, familyOfFine } from '../domain/fine-ca
 import {
   drillAnswered,
   pieceCorrected,
+  replayDrillAnswers,
   wordCount,
   type FineCategoryState,
   type FineCategoryStatus,
@@ -19,6 +20,7 @@ import type { ClosingRule, DrillItem, SubmissionAnswer } from '../domain/types.j
 import type { FineCategoryStateDoc } from '../db/collections.js';
 import { conflict } from '../http/errors.js';
 import { getPack } from './content.js';
+import { disputedAmong } from './drill-disputes.js';
 import type { ServiceContext } from './context.js';
 
 export const fineCategoryStateIdFor = (learnerId: string, packId: string, fineCategory: string): string =>
@@ -47,25 +49,36 @@ interface StateKey {
  * Two answers from one learner can arrive together, and a plain read-then-replace would let the second
  * overwrite the first. The write names the revision it read (or, for a first write, relies on the
  * unique key); on a miss the whole read-compute-write runs again against what the other left, so every
- * answer is counted. `next` returns `undefined` for nothing to write.
+ * answer is counted. `next` returns `undefined` for nothing to write; it may read what it needs, and
+ * is called again on each retry.
+ *
+ * `openedAt` is kept beside the state: it is when a correction last named the category, and moves only
+ * when the state is Open again — an answer or a rest leaves it where it was.
  */
 async function update(
   ctx: ServiceContext,
   key: StateKey,
   now: Date,
-  next: (current: FineCategoryState | undefined) => FineCategoryState | undefined,
+  next: (
+    current: FineCategoryState | undefined,
+    doc: FineCategoryStateDoc | null,
+  ) => FineCategoryState | undefined | Promise<FineCategoryState | undefined>,
 ): Promise<void> {
   const c = ctx.store.collections.fineCategoryState;
   const _id = fineCategoryStateIdFor(key.learnerId, key.packId, key.fineCategory);
 
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
     const existing = await c.findOne({ _id });
-    const state = next(existing ? toState(existing) : undefined);
+    const state = await next(existing ? toState(existing) : undefined, existing);
     if (!state) return;
+    const openedAt =
+      state.status === 'open'
+        ? state.since
+        : (existing?.openedAt ?? (existing?.status === 'open' ? existing.since : state.since));
 
     if (!existing) {
       try {
-        await c.insertOne({ _id, ...key, ...state, updatedAt: now, rev: 0 });
+        await c.insertOne({ _id, ...key, ...state, openedAt, updatedAt: now, rev: 0 });
         return;
       } catch (error) {
         if ((error as { code?: number }).code === 11000) continue;
@@ -75,7 +88,7 @@ async function update(
 
     const written = await c.replaceOne(
       { _id, rev: existing.rev },
-      { ...key, ...state, updatedAt: now, rev: existing.rev + 1 },
+      { ...key, ...state, openedAt, updatedAt: now, rev: existing.rev + 1 },
     );
     if (written.matchedCount === 1) return;
   }
@@ -86,6 +99,12 @@ async function update(
  * A drill that fixes a mistake was answered: move its category by the rule. Any other drill is not
  * this story's, and nothing is written for it. `correct` is the verdict that counted, an override
  * included.
+ *
+ * Once a learner has disputed any drill of the category, the state is worked out again from the
+ * answers that count (`workedOut`) instead of moved by this one answer. That is what keeps an answer
+ * and a dispute at once from counting it twice: the answer's row is already written, so a dispute that
+ * worked the state out a moment before has counted it, and moving the state by it again would be the
+ * second time.
  */
 export async function recordDrillAnswer(
   ctx: ServiceContext,
@@ -96,16 +115,114 @@ export async function recordDrillAnswer(
 ): Promise<void> {
   if (item.payload.kind !== 'fix') return;
   const fineCategory = item.payload.fineCategory;
+  // A drill whose key was disputed is withdrawn: an answer that reached here a moment before it was is not counted.
+  if ((await disputedAmong(ctx, learnerId, [item.drillItemId])).size > 0) return;
 
   const pack = await getPack(ctx, item.packId);
   const familyId = familyOfFine(pack, fineCategory);
   // Publishing refuses a drill for a category the skill does not declare; a skill edited since is the
   // only way here, and a state for a category the skill no longer has would be shown under no family.
   if (familyId === undefined) return;
+  const rule = closingRuleOf(pack);
+  const key = { learnerId, packId: item.packId, fineCategory, familyId };
 
-  await update(ctx, { learnerId, packId: item.packId, fineCategory, familyId }, now, (current) =>
-    drillAnswered(current, { correct, at: now }, closingRuleOf(pack)),
+  await update(ctx, key, now, async (current, doc) => {
+    // Read inside the write, so a dispute filed after it is seen on the retry its own write forces.
+    if (current && doc && (await hasDispute(ctx, key))) {
+      const worked = await workedOut(ctx, key, current, doc, rule);
+      if (worked) return worked.state;
+    }
+    return drillAnswered(current, { correct, at: now }, rule);
+  });
+}
+
+const hasDispute = async (ctx: ServiceContext, { learnerId, packId, fineCategory }: StateKey): Promise<boolean> =>
+  (await ctx.store.collections.drillDisputes.countDocuments({ learnerId, packId, fineCategory }, { limit: 1 })) > 0;
+
+/**
+ * Where a category stands on the answers that count: those of this learner's drills for it that are
+ * not withdrawn, given since a correction last named it, each by the rule it was given by
+ * (`replayDrillAnswers`). `state` is what to write, or `undefined` when the state as it is stands;
+ * `null` when it cannot be worked out — a Resting state written before `openedAt` was kept — and the
+ * caller moves it as it would have.
+ */
+async function workedOut(
+  ctx: ServiceContext,
+  key: StateKey,
+  current: FineCategoryState,
+  doc: FineCategoryStateDoc,
+  rule: ClosingRule,
+): Promise<{ state: FineCategoryState | undefined } | null> {
+  // Closed is finished by written work: no answer moves it, and none is taken back from it.
+  if (current.status === 'closed') return { state: undefined };
+  const openedAt = doc.openedAt ?? (current.status === 'resting' ? undefined : current.since);
+  if (!openedAt) return null;
+  const c = ctx.store.collections;
+
+  const own = await c.drillItems
+    .find(
+      {
+        learnerId: key.learnerId,
+        packId: key.packId,
+        'payload.kind': 'fix',
+        'payload.fineCategory': key.fineCategory,
+      },
+      { projection: { _id: 1 } },
+    )
+    .toArray();
+  const ids = own.map((drill) => drill._id);
+  const withdrawn = await disputedAmong(ctx, key.learnerId, ids);
+  const kept = ids.filter((id) => !withdrawn.has(id));
+  const answers =
+    kept.length === 0
+      ? []
+      : await c.attempts
+          .find({ learnerId: key.learnerId, drillItemId: { $in: kept } })
+          .project<{ correct: boolean; at: Date }>({ correct: 1, at: 1 })
+          .toArray();
+
+  const worked = replayDrillAnswers(
+    openedAt,
+    answers.map((answer) => ({ correct: answer.correct, at: answer.at })),
+    rule,
   );
+  // Still resting on the answers that remain: its clean pieces are kept as they are.
+  if (current.status === 'resting' && worked.status === 'resting') return { state: undefined };
+  const same =
+    worked.status === current.status &&
+    worked.run === current.run &&
+    worked.days.join() === current.days.join() &&
+    worked.since.getTime() === current.since.getTime();
+  return { state: same ? undefined : worked };
+}
+
+/**
+ * A drill's key was disputed: leave its answers out of its category's state (ADR-0036 §8).
+ *
+ * The state is worked out again from the answers that remain (`workedOut`). Open and Practising are
+ * worked out so; a Resting category is moved only if the answers that remain no longer rest it, and a
+ * Closed one is finished and stays. A state written before `openedAt` was kept reads from `since`,
+ * and a Resting one then cannot be worked out and is left as it is. The write names the revision it
+ * read like every other, so a dispute and an answer at once both stand.
+ */
+export async function recordDisputedDrill(
+  ctx: ServiceContext,
+  learnerId: string,
+  item: DrillItem,
+  now: Date,
+): Promise<void> {
+  if (item.payload.kind !== 'fix') return;
+  const fineCategory = item.payload.fineCategory;
+  const pack = await getPack(ctx, item.packId);
+  const familyId = familyOfFine(pack, fineCategory);
+  if (familyId === undefined) return;
+  const rule = closingRuleOf(pack);
+  const key = { learnerId, packId: item.packId, fineCategory, familyId };
+
+  await update(ctx, key, now, async (current, doc) => {
+    if (!current || !doc) return undefined;
+    return (await workedOut(ctx, key, current, doc, rule))?.state;
+  });
 }
 
 /** The words of a learner's own piece: what they wrote, not what a coach put right. */
