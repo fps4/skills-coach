@@ -40,6 +40,7 @@ import { drillOrigin, type ArticleQuestion } from '../domain/types.js';
 import { termFields, termPayload } from '../domain/flashcards.js';
 import type { DrillItemDoc } from '../db/collections.js';
 import { FROM_LEARNER } from './content.js';
+import { archiveRecordings } from './recordings.js';
 import { fineCategoryStateIdFor } from './fine-categories.js';
 import {
   articleIdFor,
@@ -318,6 +319,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
       pack: packId,
       readAt: readAtByArticle.get(_id) ?? null,
     })),
+    recordings: await archiveRecordings(ctx, learnerId),
   } as Archive;
 
   return archive;

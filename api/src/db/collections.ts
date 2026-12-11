@@ -8,7 +8,7 @@
  * comes from every write passing through a service that validated against `domain/schemas.ts`.
  */
 
-import type { Collection, Db } from 'mongodb';
+import type { Collection, Db, ObjectId } from 'mongodb';
 import type {
   Article,
   Attempt,
@@ -30,6 +30,7 @@ import type { DrillProgress } from '../domain/drill-progress.js';
 import type { DrillRequestStatus, Mistake } from '../domain/drill-request.js';
 import type { FineCategoryState } from '../domain/fine-category-state.js';
 import type { TermRequestStatus, TermSuggestion } from '../domain/term-request.js';
+import type { RecordingPrompt, RecordingStatus } from '../domain/recordings.js';
 
 export const COLLECTIONS = {
   packs: 'packs',
@@ -51,6 +52,7 @@ export const COLLECTIONS = {
   termRequests: 'termRequests',
   drillRequests: 'drillRequests',
   usage: 'usage',
+  recordings: 'recordings',
   auditEvents: 'auditEvents',
 } as const;
 
@@ -158,6 +160,29 @@ export type DrillStateDoc = DrillProgress & {
   updatedAt: Date;
 };
 
+/**
+ * A learner's recorded answer to a speaking prompt (ADR-0035 §4, §9). The audio is not here: it is a
+ * file in the `recordings` GridFS bucket, `fileId`, and `audioKept` says whether it is still there. The prompt's words are copied at the time, so a republish does not change what was asked.
+ */
+export interface RecordingDoc {
+  _id: string;
+  learnerId: string;
+  packId: string;
+  prompt: RecordingPrompt;
+  promptText: string;
+  requirements?: string[];
+  fileId: ObjectId;
+  mediaType: string;
+  bytes: number;
+  durationSeconds: number;
+  status: RecordingStatus;
+  createdAt: Date;
+  /** Set when the recording is analysed; the thirty days run from it (ADR-0035 §9). */
+  analysedAt?: Date;
+  audioKept: boolean;
+  audioDeletedAt?: Date;
+}
+
 /** Append-only. Bounded by a TTL index rather than by pruning logic (ADR-0003). */
 export interface AuditEventDoc {
   _id: string;
@@ -188,6 +213,7 @@ export interface Collections {
   termRequests: Collection<TermRequestDoc>;
   drillRequests: Collection<DrillRequestDoc>;
   usage: Collection<UsageDoc>;
+  recordings: Collection<RecordingDoc>;
   auditEvents: Collection<AuditEventDoc>;
 }
 
@@ -224,6 +250,7 @@ export function collections(db: Db): Collections {
     termRequests: db.collection<TermRequestDoc>(COLLECTIONS.termRequests),
     drillRequests: db.collection<DrillRequestDoc>(COLLECTIONS.drillRequests),
     usage: db.collection<UsageDoc>(COLLECTIONS.usage),
+    recordings: db.collection<RecordingDoc>(COLLECTIONS.recordings),
     auditEvents: db.collection<AuditEventDoc>(COLLECTIONS.auditEvents),
   };
 }

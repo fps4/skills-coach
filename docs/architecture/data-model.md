@@ -131,6 +131,8 @@ article unread again deletes the row rather than writing a flag.
 | `errorLog` | derived | `(learnerId, packId, category)` unique |
 | `blockReviews` | derived | `(blockId, learnerId)` unique |
 | `quizSessions` | random | `(learnerId, startedAt)` · `(learnerId, blockId, startedAt)` |
+| `recordings` | random | `(status, createdAt)` — the queue · `(learnerId, createdAt)` · `(audioKept, analysedAt)` — the clean-up |
+| `recordings.files`, `recordings.chunks` | GridFS | the audio itself, named by the recording's id; deleted 30 days after the analysis |
 | `auditEvents` | random | `at` **TTL** · `(actor.subject, at)` |
 
 `errorLog` now has **two** writers ([ADR-0014](https://maestro.fps4.nl/artifacts/art-xs9jprraf6)):

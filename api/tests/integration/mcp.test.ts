@@ -296,6 +296,21 @@ describeIfMongo('mcp', () => {
         'POST /coach/v1/drill-requests/:requestId/drills': 'post_drills',
       };
 
+      // The recordings' two routes live in `http/recordings.ts` with the learner's, because the audio
+      // body needs a parser of its own, and so are read from there. They have no tool on purpose: a
+      // tool's result is JSON text, a recording is up to ten megabytes of someone's voice, and `/mcp`
+      // keys on the coach role, so the worker, which is who fetches it, is shut out of it anyway
+      // (ADR-0035 §10). Both are `queue:work` over HTTP, for the worker and a coach's own client.
+      const noTool: Record<string, string> = {
+        'GET /coach/v1/recordings': 'audio queue: the worker reads it over HTTP, bytes do not travel as a tool result',
+        'GET /coach/v1/recordings/:recordingId/audio': 'audio: bytes do not travel as a tool result',
+      };
+      const recordingSource = await readFile(new URL('../../src/http/recordings.ts', import.meta.url), 'utf8');
+      const recordingRoutes = [
+        ...recordingSource.matchAll(/scope\.(get|post|put|patch|delete)\('(\/coach\/v1[^']*)'/g),
+      ].map((match) => `${match[1]?.toUpperCase()} ${match[2]}`);
+      expect(recordingRoutes.sort()).toEqual(Object.keys(noTool).sort());
+
       expect(routes.length).toBeGreaterThan(0);
       const names = new Set(TOOLS.map((tool) => tool.name));
       for (const route of routes) {

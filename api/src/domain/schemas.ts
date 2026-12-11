@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { TOPIC_ID } from './topics.js';
 import { ARCHIVE_KIND } from './portable.js';
 import { fixDrillProblems } from './fix-drill.js';
+import { archiveRecordingSchema } from './recordings.js';
 import type { FixPayload } from './types.js';
 
 const nonEmpty = z.string().trim().min(1);
@@ -985,6 +986,9 @@ export const archiveSchema = z.object({
     )
     .default([]),
   articles: z.array(archiveArticleSchema).default([]),
+  // Recorded answers: the audio of the ones still kept, and only a note of the ones deleted (ADR-0035 §9).
+  // Read on import and not restored: a recording is made through its route, not put back from a file.
+  recordings: z.array(archiveRecordingSchema).default([]),
 });
 
 export type Archive = z.infer<typeof archiveSchema>;

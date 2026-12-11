@@ -15,11 +15,13 @@ import { registerErrorHandler } from './http/errors.js';
 import { registerCoachRoutes } from './http/coach.js';
 import { registerFineCategoryRoutes } from './http/fine-categories.js';
 import { registerLearnerRoutes } from './http/learner.js';
+import { registerRecordingRoutes } from './http/recordings.js';
 import { registerTodaysDrillRoutes } from './http/todays-drills.js';
 import { PUBLIC_PATHS, registerOpsRoutes } from './http/ops.js';
 import { registerWellKnownRoutes, wellKnownPaths } from './http/well-known.js';
 import { registerMcpRoutes } from './mcp/route.js';
 import { createContext } from './services/context.js';
+import { createAudioRetention } from './services/recordings.js';
 import { createSearchIndex } from './services/search.js';
 
 export interface BuildOptions {
@@ -82,6 +84,11 @@ export async function buildApp(options: BuildOptions): Promise<FastifyInstance> 
   registerFineCategoryRoutes(app, ctx);
   registerTodaysDrillRoutes(app, ctx);
   registerCoachRoutes(app, ctx);
+  await registerRecordingRoutes(app, ctx);
+  // The daily deletion of audio thirty days after its analysis (ADR-0035 §9).
+  const retention = createAudioRetention({ ctx, log: app.log, runAtStart: config.env !== 'test' });
+  retention.start();
+  app.addHook('onClose', async () => retention.stop());
   // Only when a resource URL is configured, so a deployment without an MCP endpoint is byte for
   // byte the app it was before this existed.
   registerMcpRoutes(app, ctx);

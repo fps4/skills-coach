@@ -17,7 +17,7 @@ Every request carries `Authorization: Bearer <token>` issued by identity-service
 
 | Role | Capabilities |
 |---|---|
-| `learner` | `lesson:read` `drill:practice` `drill:curate` `reading:track` `submission:write` `progress:read` `progress:restore` |
+| `learner` | `lesson:read` `drill:practice` `drill:curate` `reading:track` `submission:write` `progress:read` `progress:restore` `speech:record` |
 | `coach` | `lesson:read` `pack:publish` `submission:read-all` `correction:write` `review:write` `term:suggest` `queue:work` |
 | `worker` | `queue:work` `term:suggest` |
 
@@ -90,6 +90,9 @@ reach another's work.
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
 | GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits, and `waitsForWeeklyLimit` → `{ handIns: [{ submission, correction, waitsForWeeklyLimit }] }`. `404` for another learner's article |
+| POST | `/recordings` | `speech:record` | The body is the audio, `Content-Type` its type; `?lessonId&sectionId` or `?articleId&questionId`, and `?durationSeconds` — a recorded answer to a speaking prompt → `201` `{ recording }`. See Recordings below |
+| GET | `/recordings/:recordingId` | `speech:record` | Your own recording: status, whether its audio is still kept and until when. `404` for another's |
+| GET | `/recordings/:recordingId/audio` | `speech:record` | Your own audio, in the type it was sent. `404` for another's, and once deleted |
 | GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic; `errorLog.fine` is the pack's fine categories as `GET /error-log/categories` lists them, under the families in `errorLog.entries` |
 | GET | `/error-log/categories` | `progress:read` | Where each of your fine categories stands: Open, Practising, Resting or Closed. `?packId`. See below |
 | GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment |
@@ -294,7 +297,7 @@ The learner's portable archive ([ADR-0020](https://maestro.fps4.nl/artifacts/art
     "updatedAt": "2026-08-30T20:11:00.000Z"
   }],
   "ownTerms": [], "attempts": [], "submissions": [], "corrections": [],
-  "errorLog": [], "fineCategoryStates": [], "blockReviews": [], "quizSessions": [], "articles": []
+  "errorLog": [], "fineCategoryStates": [], "blockReviews": [], "quizSessions": [], "articles": [], "recordings": []
 }
 ```
 
@@ -523,6 +526,53 @@ weekly model limit). It is how the article
 page shows what was handed in, and what was said of it, when the learner comes back. Empty when nothing was
 handed in. Another learner's article is a `404`; a hand-in is never returned to anyone but its writer.
 
+### Recordings — `/api/v1/recordings` and `/coach/v1/recordings`
+
+[ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §4 step 1, §8, §9. A learner's spoken answer to a speaking prompt: a
+lesson's `speak` section or one of an article's questions. The audio is kept in the runtime's own MongoDB (GridFS, [ADR-0003](https://maestro.fps4.nl/artifacts/art-r0zn05qxrp)),
+which is a sizing point: at most 10 MB a recording.
+
+`POST /recordings` takes **the audio itself as the body**, not JSON. `Content-Type` is one of `audio/webm`, `audio/ogg`,
+`audio/mp4`, `audio/mpeg`, `audio/wav`, `audio/x-wav` (parameters such as `;codecs=opus` are allowed and not kept).
+The query says which prompt it answers, and how long it lasts (the length is the client's word; the size is checked on the bytes):
+
+```
+POST /api/v1/recordings?lessonId=<lesson>&sectionId=<speak section>&durationSeconds=42
+POST /api/v1/recordings?articleId=<article>&questionId=<q1>&durationSeconds=42
+```
+
+`201 { recording }`, stored `pending`: `{ recordingId, prompt, status, mediaType, bytes, durationSeconds, createdAt,
+analysedAt, audioKept, keptUntil, audioDeletedAt, waitsForWeeklyLimit }`. `400` for audio over 10 MB (refused by its declared
+length before it is read), another media type, no audio, a length over 300 seconds or none, a section that is not a speaking
+prompt, an article question that does not exist, or a prompt named in both ways or neither. `404` for a lesson or article that is
+another learner's, as for reading it. Another learner's recording, and its audio, are a `404`.
+
+**Thirty days.** The audio is kept for 30 days after the recording is analysed, then deleted by the runtime. The api runs the
+clean-up once when it starts and then every 24 hours (`services/recordings.ts::deleteExpiredAudio`): it removes the file and its
+chunks from GridFS and marks the recording `audioKept: false` with `audioDeletedAt`. Nothing else of the recording is touched, so
+its transcript and correction stay. Until it is analysed (the worker's post, `markAnalysed`) `keptUntil` is `null`; a recording never
+analysed is not deleted. A learner's archive (`GET /archive`) holds a `recordings` list: the audio, base64, of each one still kept,
+and for one deleted `audio: null` and when. An import reads the list and restores nothing from it.
+
+**The queue** (`GET /coach/v1/recordings`, for the worker and a coach, both `queue:work`) hands the work and never the learner:
+
+```jsonc
+{ "recordings": [{
+  "recordingId": "…",                       // opaque, random; the path of the audio
+  "status": "pending", "createdAt": "…", "mediaType": "audio/webm", "bytes": 61440, "durationSeconds": 42,
+  "contentLanguage": "nl",
+  "prompt": { "text": "…", "requirements": ["…"] },
+  "article": { "title": "…", "language": "nl", "text": "…" },     // for an article's question, else null
+  "fineCategories": [{ "id": "word-order.verb-last", "familyId": "word-order", "name": "…", "rule": "…", "example": { "wrong": "…", "right": "…" }, "implied": false }],
+  "profile": { "domain": "…" }                                    // the learner's working world, or null
+}] }
+```
+
+No learner id, name or email, and no lesson or article id (those embed a hash of the owner). A learner past
+`WEEKLY_MODEL_LIMIT_USD` has their recordings left out until the week turns. `GET /coach/v1/recordings/:recordingId/audio`
+returns the bytes with `Cache-Control: private, no-store`. There is no MCP tool for either: a tool result is JSON text,
+and `/mcp` is shut to the worker. Posting the transcript and its correction is a later story's, not this one's.
+
 ## Coach API — `/coach/v1`
 
 The only way content and corrections enter the system
@@ -557,6 +607,8 @@ pack's `contentLanguage`, else the first value.
 | POST | `/written-answers/:answerId/correction` | `queue:work` | Post a correction → `201`; a second is `409` and the first stands. See below |
 | GET | `/drill-requests` | `queue:work` | Requests for drills a correction queued, oldest first. `?status=requested\|answered`, `?limit`. No learner. See below |
 | POST | `/drill-requests/:requestId/drills` | `queue:work` | Answer a request with six drills → `201`; a second answer is `409`. May carry `usage`. See below |
+| GET | `/recordings` | `queue:work` | Recorded answers waiting, oldest first, whose audio is still kept. `?status=pending\|analysed`, `?limit`. No learner. See Recordings below. No MCP tool |
+| GET | `/recordings/:recordingId/audio` | `queue:work` | The audio of one, in the type it was sent. `404` once deleted. No MCP tool |
 | GET | `/term-requests` | `queue:work` or `term:suggest` | Words waiting to be filled in, oldest first. `?status=requested\|suggested`, `?limit`. No learner |
 | PUT | `/term-requests/:requestId/suggestion` | `term:suggest` | Propose the card for one word. May carry `usage` — see below |
 

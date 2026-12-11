@@ -37,6 +37,9 @@ export const CAPABILITIES = [
   // exactly as the worker does. `/mcp` keys on the coach's own capabilities, not on this one, so it
   // stays shut to the worker.
   'queue:work',
+  // Recording a spoken answer and hearing it back (ADR-0035 §4). The learner's, on their own recordings
+  // only. Separate from `submission:write` because it stores a person's voice, which is more than text.
+  'speech:record',
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -56,6 +59,7 @@ export const ROLE_CAPABILITIES: Record<string, readonly Capability[]> = {
     'submission:write',
     'progress:read',
     'progress:restore',
+    'speech:record',
   ],
   coach: [
     'lesson:read',
