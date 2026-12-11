@@ -235,6 +235,10 @@ web/src/
                      slips apart, and the reply (US-0019). Where it stands is pure, in lib/recordings.ts
     audio-clip.tsx   a recording's audio or its reply's, fetched when asked and held in memory only — never in
                      browser storage (ADR-0035 §9)
+    recorder.tsx     records a spoken answer in the browser: microphone only on Record and every track stopped
+                     after, the take heard and discarded before it is sent, the limits met before the upload, the
+                     api's refusals said with the take kept (US-0024). Its limits and type choice are pure, in
+                     lib/recorder.ts, pinned to the api's domain/recordings.ts
   middleware.ts      old /nl/ and /en/ URLs redirected + session renewal + auth gate, before render
 ```
 
@@ -247,7 +251,7 @@ everything downstream and nothing will warn you, so watch for it in review.
 Pages are server components calling `lib/api.ts` (which reaches the api service directly); the drill
 surfaces are client components calling `lib/api-client.ts`, which goes through
 `app/api/[...path]/route.ts` — a route handler that turns the httpOnly session cookie into an
-`Authorization` header, and which passes bytes through untouched, so a recording's audio plays. Grading is **server-side**, so the browser never learns the answer before
+`Authorization` header, and which passes bytes through untouched in both directions, so a recording's audio plays and a recording uploads. Grading is **server-side**, so the browser never learns the answer before
 the learner does.
 
 The `lib` split is load-bearing: anything importing `next/headers` cannot be reached from a client

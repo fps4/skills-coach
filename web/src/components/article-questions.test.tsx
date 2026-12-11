@@ -16,8 +16,10 @@ const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh }) }));
 
 const clientApi = vi.hoisted(() => vi.fn());
+const getUserMedia = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api-client', () => ({
   clientApi,
+  clientUpload: vi.fn(),
   isSessionExpired: () => false,
   ApiError: class ApiError extends Error {},
 }));
@@ -86,6 +88,26 @@ describe('ArticleQuestions', () => {
     expect(screen.getByLabelText('Waarom faalt het?')).toBeInstanceOf(HTMLTextAreaElement);
     expect(screen.getByLabelText('Wat doe je dan?')).toBeInstanceOf(HTMLTextAreaElement);
     expect(screen.getByText('Aim for at least 40 words.')).toBeTruthy();
+  });
+
+  it('puts a recorder under each question, closed, and asks for no microphone until the learner presses Record (US-0024)', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+    vi.stubGlobal('MediaRecorder', class {});
+    renderQuestions();
+
+    const entries = screen.getAllByRole('button', { name: dictionary.recorder.entry });
+    expect(entries).toHaveLength(2);
+    expect(entries[0]?.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('group')).toBeNull();
+
+    fireEvent.click(entries[1] as HTMLElement);
+    const group = await screen.findByRole('group', { name: /Answer by speaking: Wat doe je dan\?/ });
+    expect(entries[1]?.getAttribute('aria-expanded')).toBe('true');
+    expect(within(group).getByText(/kept for 30 days after it has been analysed/)).toBeTruthy();
+    expect(within(group).getByRole('button', { name: dictionary.recorder.record })).toBeTruthy();
+    expect(screen.getAllByRole('group')).toHaveLength(1);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it('keeps a draft in the browser and restores it after a reload', async () => {

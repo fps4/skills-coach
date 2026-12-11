@@ -16,6 +16,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Send } from 'lucide-react';
 
+import { Recorder } from './recorder';
 import { SectionView } from './section-view';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -127,6 +128,9 @@ export function LessonForm({ lesson, contentLanguage, dictionary, existingSubmis
           contentLanguage={contentLanguage}
           dictionary={dictionary}
           answerSlot={answerSlot}
+          recorderSlot={(sectionId, label) => (
+            <Recorder prompt={{ kind: 'lesson', lessonId: lesson.lessonId, sectionId }} label={label} dictionary={dictionary} />
+          )}
         />
       ))}
 

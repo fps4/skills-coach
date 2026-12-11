@@ -87,6 +87,24 @@ export async function clientBlob(path: string): Promise<Blob> {
   return response.blob();
 }
 
+/**
+ * Send a file — a recording — as the body of a POST, in its own type, through the same proxy.
+ *
+ * The api takes the audio itself as the body, not JSON, so the type is the blob's. The bytes are not
+ * kept by this call: the caller holds the blob in memory and lets it go.
+ */
+export async function clientUpload<T>(path: string, body: Blob, contentType: string): Promise<T> {
+  const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? '/api';
+  const response = await fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': contentType },
+    body,
+    cache: 'no-store',
+  });
+  if (!response.ok) throw await toApiError(response);
+  return (await response.json()) as T;
+}
+
 /** Build a query string, dropping anything unset. */
 export function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
