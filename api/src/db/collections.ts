@@ -118,6 +118,11 @@ export interface TermRequestDoc {
   resolvedAt?: Date;
   /** The word it became, once added. */
   drillItemId?: string;
+  /**
+   * The topic of the chapter the word came from (US-0032): the accepted word is filed under it. The
+   * learner's own, so it is never in what a coach reads.
+   */
+  topic?: string;
 }
 
 /**

@@ -93,6 +93,7 @@ reach another's work.
 | GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits, and `waitsForWeeklyLimit` → `{ handIns: [{ submission, correction, waitsForWeeklyLimit }] }`. `404` for another learner's article |
 | GET | `/packs/:packId/books/:book` | `lesson:read` | One of your textbooks: its chapters in order, each with topic, word count and read mark, and the chapter you are on → `{ book }`. `404` for a book that is not yours. See below |
 | PUT | `/packs/:packId/books/:book/current` | `reading:track` | `{ articleId }` — the chapter you are on; `{ articleId: null }` goes back to the first unread → `{ book }`. `404` for a chapter that is not in your book |
+| POST | `/reading/:articleId/words` | `drill:curate` | `{ blockId? }` — a chapter's word list becomes word requests under the chapter's topic, skipping words already in the deck or already requested; at most 50 per call → `201` `{ requests, made, skipped, remaining }`. `404` for another learner's article; `409` for an article that is not a chapter. See below |
 | GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic; `errorLog.fine` is the pack's fine categories as `GET /error-log/categories` lists them, under the families in `errorLog.entries`; `decks.fix` counts your drills that fix a mistake |
 | GET | `/error-log/categories` | `progress:read` | Where each of your fine categories stands: Open, Practising, Resting or Closed. `?packId`. See below |
 | GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment |
@@ -437,6 +438,21 @@ A learner names words; a coach fills them in; the learner decides
 // POST /api/v1/term-requests/:requestId/accept — edits win field by field; `omit` leaves fields off
 { "translation": "to disappear", "omit": ["antonyms"] }
 ```
+
+A chapter's words come in the same way (US-0032):
+
+```jsonc
+// POST /api/v1/reading/:articleId/words    — body optional; `blockId` names the deck when the skill has more than one block
+{ "blockId": "woordtrainer-nl.b1" }
+// → 201
+{ "requests": [{ "requestId": "…", "term": "verdwijnen", "status": "requested", "topic": "the chapter's topic", … }],
+  "made": 1, "skipped": 3, "remaining": 0 }
+```
+
+A word already in the deck, or already requested and not yet decided, is skipped. No more than 50 are asked for in
+one call; `remaining` counts the new words past that, to be added by calling again. The request keeps the chapter's
+topic, and accepting it files the word there — the learner's own edit of the topic wins, and the suggestion's topic
+yields to the chapter's. The topic is the learner's: the coach queue does not carry it.
 
 A suggestion may also carry `hint`, and `details.analogy`, `details.code` and `details.source` — the
 lines of a concept card ([ADR-0027](https://maestro.fps4.nl/artifacts/art-ayah48kv09));

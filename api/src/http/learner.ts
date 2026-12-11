@@ -16,6 +16,7 @@ import {
   acceptTermRequestSchema,
   createLearnerTermSchema,
   type SetTermTopicInput,
+  requestChapterWordsSchema,
   requestTermsSchema,
   createArticleAnswersSchema,
   createSubmissionSchema,
@@ -448,6 +449,14 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
       requestTermsSchema.parse(request.body),
     );
     return reply.code(201).send({ requests });
+  });
+
+  // A chapter's words become word requests under its topic (US-0032).
+  app.post('/api/v1/reading/:articleId/words', async (request, reply) => {
+    const learner = await caller(request, 'drill:curate');
+    const { articleId } = request.params as { articleId: string };
+    const input = requestChapterWordsSchema.parse(request.body ?? {});
+    return reply.code(201).send(await termRequests.requestChapterWords(ctx, learner.learnerId, articleId, input));
   });
 
   app.get('/api/v1/blocks/:blockId/term-requests', async (request) => {

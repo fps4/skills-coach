@@ -29,6 +29,7 @@ import {
 } from '../domain/schemas.js';
 import {
   acceptedTerm,
+  chapterWordPlan,
   nextStatus,
   requestedTerms,
   TermRequestTransitionError,
@@ -38,7 +39,7 @@ import {
 } from '../domain/term-request.js';
 import type { DrillItem, PackManifest } from '../domain/types.js';
 import type { TermRequestDoc } from '../db/collections.js';
-import { getBlockFor, getPack } from './content.js';
+import { getBlockFor, getPack, listBlocks, listDrillItems } from './content.js';
 import { addTerm } from './learner-terms.js';
 import type { ServiceContext } from './context.js';
 import * as usage from './usage.js';
@@ -55,6 +56,8 @@ export interface TermRequest {
   suggestedAt?: Date;
   resolvedAt?: Date;
   drillItemId?: string;
+  /** The topic of the chapter it was asked for from; the accepted word is filed under it (US-0032). */
+  topic?: string;
   /**
    * True while the request waits on the weekly model limit (ADR-0035 §7): the learner is past it, so
    * the request is left out of the worker's queue until the week turns. Set where requests are listed.
@@ -136,6 +139,81 @@ export async function requestTerms(
   return result;
 }
 
+/** What adding a chapter's words did. */
+export interface ChapterWordsResult {
+  /** The requests made now, in the order of the chapter's list. */
+  requests: TermRequest[];
+  made: number;
+  /** Words already in the deck or already waiting: nothing was asked for them. */
+  skipped: number;
+  /** New words past the limit of one call, left to be added next. */
+  remaining: number;
+}
+
+/**
+ * Add a chapter's words to the learner's deck (US-0032): a word request for each one that is not in
+ * the deck and not already asked for, filed under the chapter's topic. Accepting is as for any
+ * request; the topic is the learner's own and only the request holds it, so it never reaches a coach.
+ *
+ * No more than a request may hold are asked for in one call; the answer counts the rest, and calling
+ * again — the first fifty are now waiting, so skipped — takes the next. A chapter that is not the
+ * learner's is not found.
+ */
+export async function requestChapterWords(
+  ctx: ServiceContext,
+  learnerId: string,
+  articleId: string,
+  input: { blockId?: string } = {},
+): Promise<ChapterWordsResult> {
+  const c = ctx.store.collections;
+  const chapter = await c.articles.findOne(
+    { _id: articleId, learnerId },
+    { projection: { packId: 1, book: 1, topic: 1, words: 1 } },
+  );
+  if (!chapter) throw notFound(`article ${articleId}`);
+  if (chapter.book === undefined) throw conflict('this article is not a chapter of a book');
+  if (!chapter.words || chapter.words.length === 0) throw invalid('this chapter has no word list');
+
+  // The deck: the one named, or the only one the chapter's skill has.
+  let block;
+  if (input.blockId) {
+    block = await getBlockFor(ctx, input.blockId, learnerId);
+  } else {
+    const blocks = await listBlocks(ctx, chapter.packId, { learnerId });
+    if (blocks.length !== 1) throw invalid('this skill has no single deck for the words: say which with blockId');
+    block = blocks[0]!;
+  }
+  const blockId = block.blockId;
+
+  const [deck, open] = await Promise.all([
+    listDrillItems(ctx, { blockId, kind: 'term', learnerId }),
+    c.termRequests.find({ learnerId, blockId, status: { $in: ['requested', 'suggested'] } }).toArray(),
+  ]);
+  const plan = chapterWordPlan(
+    chapter.words,
+    deck.flatMap((item) => (item.payload.kind === 'term' ? [item.payload.term] : [])),
+    open.map((doc) => doc.term),
+  );
+
+  const now = ctx.now();
+  const requests: TermRequest[] = [];
+  for (const term of plan.fresh) {
+    const doc: TermRequestDoc = {
+      _id: randomUUID(),
+      learnerId,
+      packId: block.packId,
+      blockId,
+      term,
+      status: 'requested',
+      requestedAt: now,
+      ...(chapter.topic ? { topic: chapter.topic } : {}),
+    };
+    await c.termRequests.insertOne(doc);
+    requests.push(toRequest(doc));
+  }
+  return { requests, made: requests.length, skipped: plan.skipped, remaining: plan.remaining };
+}
+
 /**
  * This learner's requests for one deck: everything open, plus what was resolved recently — a list
  * that grows forever is not a list anyone reads.
@@ -197,7 +275,7 @@ export async function acceptRequest(
 
   let card;
   try {
-    card = acceptedTerm(doc.term, doc.suggestion, edits, omit);
+    card = acceptedTerm(doc.term, doc.suggestion, edits, omit, doc.topic);
   } catch (error) {
     throw invalid(error instanceof Error ? error.message : String(error));
   }
