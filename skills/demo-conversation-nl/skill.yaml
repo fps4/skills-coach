@@ -302,6 +302,30 @@ matchArticles:
   nl: [de, het, een, "'t"]
   en: [the, a, an]
 
+# A practice exam, in parts (US-0037, ADR-0008): its kinds, minutes, tasks and, on a keyed part, its
+# pass mark. Declared here and read by the runtime; nothing about an exam is written into the code.
+#
+# EVERY FIGURE BELOW IS INVENTED, so that this demo has a worked example CI validates. It is not the
+# shape of any real exam and must not be presented as one. A skill that sits a real exam records its
+# parts from the exam's official description and names that as `source` (ADR-0004).
+practiceExam:
+  source: Invented for this demo; not read from any real exam.
+  parts:
+    - kind: keyed-reading
+      minutes: 30
+      tasks: 12
+      passMark: 0.6
+    - kind: keyed-listening
+      minutes: 20
+      tasks: 8
+      passMark: 0.5
+    - kind: written
+      minutes: 45
+      tasks: 2
+    - kind: spoken
+      minutes: 10
+      tasks: 3
+
 # How this pack presents itself past the landing page. Everything here is a *declaration*: the
 # runtime carries it, the viewer resolves it against its own registries, and nothing branches on
 # which pack it is (ADR-0004, ADR-0009).
