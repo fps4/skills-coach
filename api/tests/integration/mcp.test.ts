@@ -277,6 +277,7 @@ describeIfMongo('mcp', () => {
         'GET /coach/v1/packs/:packId/reading': 'list_reading',
         'DELETE /coach/v1/reading/:articleId': 'remove_reading',
         'GET /coach/v1/blocks/:blockId': 'get_block',
+        'GET /coach/v1/packs/:packId/unfiled': 'list_unfiled',
         'GET /coach/v1/submissions': 'list_submissions',
         'GET /coach/v1/submissions/:submissionId': 'get_submission',
         'POST /coach/v1/submissions/:submissionId/correction': 'post_correction',

@@ -435,6 +435,7 @@ The only way content and corrections enter the system
 | GET | `/packs/:packId/reading` | `submission:read-all` | What a learner has been given. `?learnerId` required |
 | DELETE | `/reading/:articleId` | `pack:publish` | Remove an article and its read mark. `?learnerId` → `204` |
 | GET | `/blocks/:blockId` | `lesson:read` | Block with full lessons and its drill deck |
+| GET | `/packs/:packId/unfiled` | `submission:read-all` | What fell under any family's other: original and corrected sentence and family, no learner |
 | GET | `/submissions` | `submission:read-all` | The work queue. `?status=pending` first-in-first-out |
 | GET | `/submissions/:id` | `submission:read-all` | Submission, correction and the lesson it answers |
 | POST | `/submissions/:id/correction` | `correction:write` | Post a correction → `201` |
@@ -576,9 +577,34 @@ piece came from travels with it and is shown next to it.
 occurrences and the service layer moves the counters, applies the status transitions, and decides
 what gets re-drilled. A coach cannot write a counter.
 
-Categories are validated against the pack's declared vocabulary — an invented one is a `400`,
-because it would accumulate its own history and never join anything. Correcting a submission twice
-is a `409`. Ratings are advisory and never a persisted consequential score.
+Categories are validated against the pack's declared vocabulary — an invented one is a `400`
+(`details.unknownCategories`, with `details.declared` listing every id that could have been named),
+because it would accumulate its own history and never join anything, and nothing of the correction
+is counted. A category is a declared fine category, a family's implied `<family>.other`, or a family
+([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §2–§3):
+
+- a **fine id** is one occurrence on the fine category and one on its family, so a family's count is
+  the sum of its fine counts plus whatever was recorded on it before the skill declared fine
+  categories, and the progress page and every brief, which read families, keep reading families;
+- a **family id** on a family that declares fine categories is recorded as `<family>.other`; on a
+  family that declares none it counts as itself, exactly as before. The correction as read back
+  carries the id it was recorded under;
+- the response's `errorLog` lists the families' entries first, then the fine ones, each carrying
+  `fine: { familyId }`.
+
+Correcting a submission twice is a `409`. Ratings are advisory and never a persisted consequential score.
+
+### `GET /coach/v1/packs/:packId/unfiled`
+
+Everything recorded under a family's other, oldest first, so a coach can see whether a new fine
+category is warranted:
+
+```jsonc
+{ "unfiled": [{ "family": "word-order", "category": "word-order.other",
+                "original": "…", "corrected": "…", "at": "2026-12-11T10:00:00.000Z" }] }
+```
+
+No learner id and no submission id: the list says what was mistaken, not by whom. Unknown pack is a `404`.
 
 ### `GET /coach/v1/blocks/:blockId/brief`
 
@@ -631,6 +657,7 @@ Streamable HTTP, JSON responses, no session. Mounted only when `MCP_RESOURCE_URL
 | `list_reading` | `submission:read-all` | `GET /coach/v1/packs/:packId/reading` |
 | `upsert_reading` | `pack:publish` | `POST /coach/v1/packs/:packId/reading` |
 | `remove_reading` | `pack:publish` | `DELETE /coach/v1/reading/:articleId` |
+| `list_unfiled` | `submission:read-all` | `GET /coach/v1/packs/:packId/unfiled` |
 | `post_correction` | `correction:write` | `POST /coach/v1/submissions/:id/correction` |
 | `post_block_review` | `review:write` | `POST /coach/v1/blocks/:blockId/review` |
 | `list_term_requests` | `term:suggest` | `GET /coach/v1/term-requests` |

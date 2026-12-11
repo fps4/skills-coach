@@ -12,7 +12,8 @@
  */
 
 import { conflict, invalid, notFound } from '../http/errors.js';
-import { tallyCategories } from '../domain/error-log.js';
+import { resolveCorrectionCategories, tallyCategories } from '../domain/error-log.js';
+import { otherIdOf } from '../domain/fine-categories.js';
 import { postCorrectionSchema, type PostCorrectionInput } from '../domain/schemas.js';
 import type { Correction, ErrorLogEntry } from '../domain/types.js';
 import type { CorrectionDoc, ErrorLogDoc } from '../db/collections.js';
@@ -50,22 +51,28 @@ export async function postCorrection(
   }
 
   const pack = await getPack(ctx, submission.packId);
-  const known = new Set(pack.errorCategories.map((category) => category.id));
-  const unknown = [...new Set(parsed.items.flatMap((item) => item.categories))].filter((id) => !known.has(id));
+  // Nothing is invented at correction time (ADR-0036 §3): an id is a declared fine category, a family's
+  // other, or a family — and a family that declares fine categories files under its other.
+  const named = [...new Set(parsed.items.flatMap((item) => item.categories))];
+  const { unknown, declared } = resolveCorrectionCategories(pack, named);
   if (unknown.length > 0) {
     throw invalid(`pack ${pack.packId} does not declare these error categories: ${unknown.join(', ')}`, {
       unknownCategories: unknown,
-      declared: [...known].sort(),
+      declared,
     });
   }
+  const items = parsed.items.map((item) => ({
+    ...item,
+    categories: resolveCorrectionCategories(pack, item.categories).resolved,
+  }));
 
   const now = ctx.now();
   const doc: CorrectionDoc = {
     _id: newEventId(),
     submissionId,
     learnerId: submission.learnerId,
-    items: parsed.items,
-    categoryTally: tallyCategories(parsed.items),
+    items,
+    categoryTally: tallyCategories(items),
     ratings: parsed.ratings,
     note: parsed.note,
     correctedBy: 'external-coach',
@@ -84,7 +91,7 @@ export async function postCorrection(
     learnerId: submission.learnerId,
     packId: submission.packId,
     blockOrder: block.order,
-    byCategory: groupByCategory(parsed.items, submission.lessonId),
+    byCategory: groupByCategory(items, submission.lessonId),
     now,
   });
 
@@ -98,8 +105,46 @@ export async function getCorrection(ctx: ServiceContext, submissionId: string): 
 }
 
 export async function listErrorLog(ctx: ServiceContext, learnerId: string, packId?: string): Promise<ErrorLogEntry[]> {
-  const filter: Record<string, unknown> = { learnerId };
+  // Families only: a fine category's count is already inside its family's, and the progress page and
+  // every brief read families (ADR-0036 §2).
+  const filter: Record<string, unknown> = { learnerId, fine: { $exists: false } };
   if (packId) filter.packId = packId;
   const docs = await ctx.store.collections.errorLog.find(filter).toArray();
   return docs.map(toEntry).sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
+}
+
+/** One mistake filed under a family's other: what was written, how it was put right, and the family. Never whose. */
+export interface UnfiledOccurrence {
+  family: string;
+  category: string;
+  original: string;
+  corrected: string;
+  at: Date;
+}
+
+/**
+ * What fell under any family's other in a pack, oldest first (ADR-0036 §3) — what a coach reads to
+ * decide whether a new fine category is warranted. Read from the corrections, not the error log: a
+ * log entry keeps only its latest few examples and is per learner, and neither is wanted here.
+ */
+export async function listUnfiled(ctx: ServiceContext, packId: string): Promise<UnfiledOccurrence[]> {
+  const pack = await getPack(ctx, packId);
+  const familyOfOther = new Map(pack.errorCategories.map((family) => [otherIdOf(family.id), family.id]));
+
+  const submissionIds = await ctx.store.collections.submissions.distinct('_id', { packId });
+  const docs = await ctx.store.collections.corrections
+    .find({ submissionId: { $in: submissionIds }, 'items.categories': { $in: [...familyOfOther.keys()] } })
+    .sort({ at: 1 })
+    .toArray();
+
+  return docs.flatMap((doc) =>
+    doc.items.flatMap((item) =>
+      item.categories.flatMap((category) => {
+        const family = familyOfOther.get(category);
+        return family === undefined
+          ? []
+          : [{ family, category, original: item.original, corrected: item.corrected, at: doc.at }];
+      }),
+    ),
+  );
 }
