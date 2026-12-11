@@ -13,6 +13,7 @@ import { registerAuth } from './auth/plugin.js';
 import { createVerifier, type Verifier } from './auth/verifier.js';
 import { registerErrorHandler } from './http/errors.js';
 import { registerCoachRoutes } from './http/coach.js';
+import { registerFineCategoryRoutes } from './http/fine-categories.js';
 import { registerLearnerRoutes } from './http/learner.js';
 import { PUBLIC_PATHS, registerOpsRoutes } from './http/ops.js';
 import { registerWellKnownRoutes, wellKnownPaths } from './http/well-known.js';
@@ -77,6 +78,7 @@ export async function buildApp(options: BuildOptions): Promise<FastifyInstance> 
   registerOpsRoutes(app, ctx);
   registerWellKnownRoutes(app, ctx);
   registerLearnerRoutes(app, ctx);
+  registerFineCategoryRoutes(app, ctx);
   registerCoachRoutes(app, ctx);
   // Only when a resource URL is configured, so a deployment without an MCP endpoint is byte for
   // byte the app it was before this existed.

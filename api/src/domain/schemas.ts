@@ -925,6 +925,22 @@ export const archiveSchema = z.object({
       }),
     )
     .default([]),
+  // Where each fine category stands (ADR-0036 §6). Absent in a file from before it existed.
+  fineCategoryStates: z
+    .array(
+      z.object({
+        pack: nonEmpty.max(120),
+        fineCategory: nonEmpty.max(200),
+        familyId: nonEmpty.max(200),
+        status: z.enum(['open', 'practising', 'resting', 'closed']),
+        run: z.number().int().min(0),
+        days: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).default([]),
+        cleanPieces: z.number().int().min(0),
+        since: z.coerce.date(),
+        updatedAt: z.coerce.date(),
+      }),
+    )
+    .default([]),
   blockReviews: z.array(blockRefSchema.and(postBlockReviewSchema).and(z.object({ at: z.coerce.date() }))).default([]),
   quizSessions: z
     .array(

@@ -19,6 +19,7 @@ import type { Correction, ErrorLogEntry } from '../domain/types.js';
 import type { CorrectionDoc, ErrorLogDoc } from '../db/collections.js';
 import { getPack } from './content.js';
 import { groupByCategory, recordOccurrences } from './error-log.js';
+import { recordCorrectedPiece, wordsOfPiece } from './fine-categories.js';
 import { getSubmission, occurrencePlace } from './submissions.js';
 import { newEventId, type ServiceContext } from './context.js';
 
@@ -103,6 +104,15 @@ export async function postCorrection(
     packId: submission.packId,
     blockOrder: place.blockOrder,
     byCategory: groupByCategory(items, place.ref),
+    now,
+  });
+
+  // Where each fine category stands moves with the piece: named ones reopen, resting ones may close.
+  await recordCorrectedPiece(ctx, {
+    learnerId: submission.learnerId,
+    packId: submission.packId,
+    categories: items.flatMap((item) => item.categories),
+    words: wordsOfPiece(submission.answers),
     now,
   });
 

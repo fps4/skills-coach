@@ -89,6 +89,11 @@ export async function ensureIndexes(db: Db, auditRetentionDays: number): Promise
 
   await c.errorLog.createIndex({ learnerId: 1, packId: 1, category: 1 }, { unique: true, name: 'error_log_unique' });
 
+  await c.fineCategoryState.createIndex(
+    { learnerId: 1, packId: 1, fineCategory: 1 },
+    { unique: true, name: 'fine_category_state_unique' },
+  );
+
   await c.blockReviews.createIndex({ blockId: 1, learnerId: 1 }, { unique: true, name: 'block_review_unique' });
 
   // A learner's sittings, newest first — what the results screen and the brief both read.

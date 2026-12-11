@@ -40,6 +40,7 @@ import { drillOrigin, type ArticleQuestion } from '../domain/types.js';
 import { termFields, termPayload } from '../domain/flashcards.js';
 import type { DrillItemDoc } from '../db/collections.js';
 import { FROM_LEARNER } from './content.js';
+import { fineCategoryStateIdFor } from './fine-categories.js';
 import {
   articleIdFor,
   blockIdFor,
@@ -63,6 +64,7 @@ const SECTIONS = [
   'submissions',
   'corrections',
   'errorLog',
+  'fineCategoryStates',
   'blockReviews',
   'quizSessions',
   'articles',
@@ -91,6 +93,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
     attempts,
     submissions,
     errorLog,
+    fineCategoryStates,
     blockReviews,
     quizSessions,
     articles,
@@ -106,6 +109,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
       .sort({ createdAt: 1 })
       .toArray(),
     c.errorLog.find({ learnerId }).toArray(),
+    c.fineCategoryState.find({ learnerId }).toArray(),
     c.blockReviews.find({ learnerId }).toArray(),
     c.quizSessions.find({ learnerId }).sort({ startedAt: 1 }).toArray(),
     c.articles.find({ learnerId }).sort({ addedAt: 1 }).toArray(),
@@ -175,7 +179,11 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
   // Pack versions at export time. Not used to gate an import — a learner whose pack has moved on
   // should still get their streaks back — but it is the first thing worth knowing when a reference
   // fails to resolve, so it travels with the file.
-  const touched = [...new Set([...enrollments, ...drillState, ...errorLog, ...articles].map((doc) => doc.packId))];
+  const touched = [
+    ...new Set(
+      [...enrollments, ...drillState, ...errorLog, ...fineCategoryStates, ...articles].map((doc) => doc.packId),
+    ),
+  ];
   const packs = (
     await c.packs
       .find({ _id: { $in: touched } })
@@ -272,6 +280,10 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
       at: doc.at,
     })),
     errorLog: errorLog.map(({ _id, learnerId: _owner, packId, ...rest }) => ({ pack: packId, ...rest })),
+    fineCategoryStates: fineCategoryStates.map(({ _id, learnerId: _owner, packId, ...rest }) => ({
+      pack: packId,
+      ...rest,
+    })),
     blockReviews: blockReviews.flatMap((doc) => {
       const block = blockRefById.get(doc.blockId);
       if (!block) return [];
@@ -711,6 +723,21 @@ export async function importArchive(
       },
       { upsert: true },
     );
+  }
+
+  // The later change wins a state whole. Two states are never combined: a run is a streak, and half of
+  // each from two sides of a backup would be a streak nobody had.
+  for (const entry of archive.fineCategoryStates) {
+    const _id = fineCategoryStateIdFor(learnerId, entry.pack, entry.fineCategory);
+    const live = await c.fineCategoryState.findOne({ _id });
+    const { pack, ...rest } = entry;
+    if (live && live.updatedAt >= entry.updatedAt) {
+      sections.fineCategoryStates.unchanged += 1;
+      continue;
+    }
+    sections.fineCategoryStates.applied += 1;
+    if (dryRun) continue;
+    await c.fineCategoryState.replaceOne({ _id }, { ...rest, learnerId, packId: pack }, { upsert: true });
   }
 
   for (const entry of archive.blockReviews) {

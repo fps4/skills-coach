@@ -30,6 +30,7 @@ import type { DrillItem, DrillKind, McqPayload, PackManifest, Stage } from '../d
 import type { DrillStateDoc } from '../db/collections.js';
 import { getBlock, getDrillItem, getPack, listDrillItems } from './content.js';
 import { recordOccurrences } from './error-log.js';
+import { recordDrillAnswer } from './fine-categories.js';
 import { drillStateIdFor, newEventId, type ServiceContext } from './context.js';
 
 const stripState = (doc: DrillStateDoc): DrillProgress => {
@@ -244,6 +245,9 @@ export async function recordAttempt(
     ...(result.selfGraded ? { selfGraded: true } : {}),
     at: now,
   });
+
+  // A drill that fixes a mistake moves its category's state by rule (ADR-0036 §6).
+  await recordDrillAnswer(ctx, learnerId, item, result.correct, now);
 
   // Only a published question writes the error log. A wrong answer to a `fix` drill is the attempt
   // above and its own progress: the category's state moves by the rule of its own story, so a drill

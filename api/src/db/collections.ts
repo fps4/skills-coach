@@ -27,6 +27,7 @@ import type {
   SubmissionSource,
 } from '../domain/types.js';
 import type { DrillProgress } from '../domain/drill-progress.js';
+import type { FineCategoryState } from '../domain/fine-category-state.js';
 import type { TermRequestStatus, TermSuggestion } from '../domain/term-request.js';
 
 export const COLLECTIONS = {
@@ -41,6 +42,7 @@ export const COLLECTIONS = {
   submissions: 'submissions',
   corrections: 'corrections',
   errorLog: 'errorLog',
+  fineCategoryState: 'fineCategoryState',
   blockReviews: 'blockReviews',
   quizSessions: 'quizSessions',
   articles: 'articles',
@@ -60,6 +62,19 @@ export type AttemptDoc = Attempt & { _id: string };
 export type SubmissionDoc = Omit<Submission, 'submissionId' | 'source'> & { _id: string; source?: SubmissionSource };
 export type CorrectionDoc = Omit<Correction, 'correctionId'> & { _id: string };
 export type ErrorLogDoc = ErrorLogEntry & { _id: string };
+/**
+ * Where one fine category stands for one learner (ADR-0036 §6): per learner, pack and fine category,
+ * written by `services/fine-categories.ts` and nowhere else. `familyId` is kept so a read need not
+ * open the manifest to place it under its family.
+ */
+export type FineCategoryStateDoc = FineCategoryState & {
+  _id: string;
+  learnerId: string;
+  packId: string;
+  fineCategory: string;
+  familyId: string;
+  updatedAt: Date;
+};
 export type BlockReviewDoc = BlockReview & { _id: string };
 /** A sitting is an event, so its id is random. What it *scored* is derived, never stored. */
 export type QuizSessionDoc = Omit<QuizSession, 'sessionId'> & { _id: string };
@@ -120,6 +135,7 @@ export interface Collections {
   submissions: Collection<SubmissionDoc>;
   corrections: Collection<CorrectionDoc>;
   errorLog: Collection<ErrorLogDoc>;
+  fineCategoryState: Collection<FineCategoryStateDoc>;
   blockReviews: Collection<BlockReviewDoc>;
   quizSessions: Collection<QuizSessionDoc>;
   articles: Collection<ArticleDoc>;
@@ -153,6 +169,7 @@ export function collections(db: Db): Collections {
     submissions: db.collection<SubmissionDoc>(COLLECTIONS.submissions),
     corrections: db.collection<CorrectionDoc>(COLLECTIONS.corrections),
     errorLog: db.collection<ErrorLogDoc>(COLLECTIONS.errorLog),
+    fineCategoryState: db.collection<FineCategoryStateDoc>(COLLECTIONS.fineCategoryState),
     blockReviews: db.collection<BlockReviewDoc>(COLLECTIONS.blockReviews),
     quizSessions: db.collection<QuizSessionDoc>(COLLECTIONS.quizSessions),
     articles: db.collection<ArticleDoc>(COLLECTIONS.articles),

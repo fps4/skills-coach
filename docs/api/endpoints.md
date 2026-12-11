@@ -88,6 +88,7 @@ reach another's work.
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
 | GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic |
+| GET | `/error-log/categories` | `progress:read` | Where each of your fine categories stands: Open, Practising, Resting or Closed. `?packId`. See below |
 | GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment |
 | POST | `/archive/import` | `progress:restore` | Put an archive back. `?dryRun=true` reports and writes nothing |
 
@@ -220,6 +221,32 @@ cleared is a `400`, and a typed skill's card is a `400` — it is revealed by an
 `otherValidOrder: true` with `correct: false` means the learner built the *other* correct order —
 good material, wrong round. Requesting stage 2 before stage 1 is cleared is a `400`.
 
+### `GET /error-log/categories`
+
+Where each of the caller's fine categories stands ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §6).
+Only the caller's own; a category nothing has named has no state and is not listed. Those that need
+work come first (Open, Practising), then Resting and Closed, then by pack, family and id.
+
+```jsonc
+{ "categories": [{
+  "packId": "demo-conversation-nl", "familyId": "word-order", "fineCategory": "verb-last",
+  "name": "Verb last in a subordinate clause",
+  "status": "practising",          // open | practising | resting | closed
+  "run": 3, "daysRight": 2,        // right drill answers in a row, and the days they fall on
+  "cleanPieces": 0,                // long clean pieces since it began resting
+  "since": "2026-03-02T10:00:00.000Z",
+  "closing": { "run": 5, "days": 3, "cleanPieces": 2, "minWords": 80 }   // the skill's numbers
+}] }
+```
+
+The state moves by rule and only on two events. A **drill** for the category (`kind: fix`) answered:
+the first answer makes it Practising; a run of `run` right answers on at least `days` different days
+(UTC) makes it Resting; a wrong answer puts the run back at nothing. A **correction**: one that names
+the category returns it to Open, whatever its state; a piece of at least `minWords` words (the
+learner's own words, not the corrections') that does not name a Resting category is one clean piece,
+and `cleanPieces` of them close it. The numbers are the skill manifest's `closing`, each defaulting
+to 5, 3, 2 and 80. The state is advisory: it says nothing about the person.
+
 ### `GET /archive` and `POST /archive/import`
 
 The learner's portable archive ([ADR-0020](https://maestro.fps4.nl/artifacts/art-fdst38c2hy)).
@@ -240,7 +267,7 @@ The learner's portable archive ([ADR-0020](https://maestro.fps4.nl/artifacts/art
     "updatedAt": "2026-08-30T20:11:00.000Z"
   }],
   "ownTerms": [], "attempts": [], "submissions": [], "corrections": [],
-  "errorLog": [], "blockReviews": [], "quizSessions": [], "articles": []
+  "errorLog": [], "fineCategoryStates": [], "blockReviews": [], "quizSessions": [], "articles": []
 }
 ```
 
