@@ -11,6 +11,7 @@ import {
   RETURN_AFTER_DAYS,
   daysBetween,
   rightRun,
+  sourcedFromChapter,
   selectTodaysDrills,
   type CategoryStanding,
   type DrillHistory,
@@ -235,5 +236,66 @@ describe('days between', () => {
   it('counts UTC calendar days, whatever the hour', () => {
     expect(daysBetween(day(1, 23), day(2, 0))).toBe(1);
     expect(daysBetween(day(1, 0), day(1, 23))).toBe(0);
+  });
+});
+
+describe('drills from the current chapter come first (US-0030)', () => {
+  const categories = [standing('practising', day(1), 'p:a'), standing('practising', day(1), 'p:b')];
+
+  it('a drill from the chapter goes ahead of drills of a category more recently wrong', () => {
+    const wrongLately = drill('d-a', [{ correct: false, at: day(4) }], 'p:a');
+    const fromChapter = { ...drill('d-b', [{ correct: false, at: day(2) }], 'p:b'), fromChapter: true };
+    const picked = selectTodaysDrills({ now: day(5), categories, drills: [wrongLately, fromChapter] });
+    expect(ids(picked.drills)).toEqual(['d-b', 'd-a']);
+  });
+
+  it('among themselves, and among the rest, the order is the rule’s own', () => {
+    const drills = [
+      drill('d-1', [], 'p:a'),
+      { ...drill('d-3', [], 'p:a'), fromChapter: true },
+      drill('d-2', [], 'p:a'),
+      { ...drill('d-0', [], 'p:a'), fromChapter: true },
+    ];
+    expect(ids(selectTodaysDrills({ now: day(5), categories, drills }).drills)).toEqual(['d-0', 'd-3', 'd-1', 'd-2']);
+  });
+
+  it('they come first within the limit of twenty: the others are cut, not them', () => {
+    const others = Array.from({ length: DAILY_LIMIT }, (_, n) => drill(`o-${String(n).padStart(2, '0')}`, [], 'p:a'));
+    const chapter = [{ ...drill('z-chapter', [], 'p:b'), fromChapter: true }];
+    const picked = selectTodaysDrills({ now: day(5), categories, drills: [...others, ...chapter] });
+    expect(picked.drills).toHaveLength(DAILY_LIMIT);
+    expect(picked.drills[0]!.drillItemId).toBe('z-chapter');
+    expect(picked.due).toBe(DAILY_LIMIT + 1);
+  });
+
+  it('being from the chapter does not make a drill due: the rest of the rule holds', () => {
+    const answeredToday = { ...drill('d-b', [{ correct: true, at: day(5, 1) }], 'p:b'), fromChapter: true };
+    const resting = [standing('resting', day(1), 'p:b')];
+    expect(selectTodaysDrills({ now: day(5), categories, drills: [answeredToday] }).drills).toEqual([]);
+    expect(
+      selectTodaysDrills({
+        now: day(5),
+        categories: resting,
+        drills: [{ ...drill('d-r', [], 'p:b'), fromChapter: true }],
+      }).drills,
+    ).toEqual([]);
+  });
+
+  it('without a chapter the order is what it was', () => {
+    const drills = [drill('d-b', [], 'p:b'), drill('d-a', [{ correct: false, at: day(4) }], 'p:a')];
+    expect(ids(selectTodaysDrills({ now: day(5), categories, drills }).drills)).toEqual(['d-a', 'd-b']);
+  });
+});
+
+describe('a drill is from the chapter when its source sentence was corrected in an answer to it', () => {
+  it('the same sentence, however it is cased, spaced or punctuated at the edges', () => {
+    expect(sourcedFromChapter('Ik weet dat zij is thuis.', ['  ik weet dat zij is thuis'])).toBe(true);
+  });
+
+  it('another sentence, a blank one or none is not', () => {
+    expect(sourcedFromChapter('Ik weet dat zij is thuis', ['Een andere zin'])).toBe(false);
+    expect(sourcedFromChapter('', [''])).toBe(false);
+    expect(sourcedFromChapter(undefined, ['x'])).toBe(false);
+    expect(sourcedFromChapter('Ik weet', [])).toBe(false);
   });
 });

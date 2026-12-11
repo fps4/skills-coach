@@ -65,8 +65,8 @@ reach another's work.
 | POST | `/lessons/:lessonId/submissions` | `submission:write` | Submit written answers → `201` |
 | GET | `/submissions` | `submission:write` | Own submissions. `?lessonId`, `?blockId`, `?status` |
 | GET | `/submissions/:id` | `submission:write` | The session log. `403` for another learner's |
-| GET | `/drills` | `drill:practice` | Due items as **prompts**. Requires `blockId` or `packId`. `?mode=learn` adds each card's back and records nothing. `?topic=` narrows a deck to one topic |
-| GET | `/drills/today` | `drill:practice` | Today's drills: the waiting drills of your Open and Practising fine categories as prompts, most recently wrong first, at most twenty. `?packId`. See below |
+| GET | `/drills` | `drill:practice` | Due items as **prompts**. Requires `blockId` or `packId`. `?mode=learn` adds each card's back and records nothing. `?topic=` narrows a deck to one topic (`_all` is the whole deck); `?lead=true` opens it on the topic of the chapter you are on when that topic has cards due, and the topics list that topic first either way (`openedOn`, `leading` say so) |
+| GET | `/drills/today` | `drill:practice` | Today's drills: the waiting drills of your Open and Practising fine categories as prompts, most recently wrong first, at most twenty; drills whose source sentence was corrected in your answers to the chapter you are on come first. `?packId`. See below |
 | POST | `/drills/:drillItemId/attempts` | `drill:practice` | Grade an attempt — typed, or `{ self: got\|missed }` on a self-graded skill. A drill whose key was disputed is withdrawn: `409` |
 | POST | `/drills/:drillItemId/dispute` | `drill:practice` | `{ reason }` — mark the key of one of your drills as wrong. The drill is withdrawn and its answers are left out of its category's state → `201`; again, `200`. See below |
 | POST | `/drills/:drillItemId/reveal` | `drill:practice` | `{ stage }` — the back of a card on a self-graded skill. Records nothing |
@@ -137,7 +137,7 @@ when `folderId` is given, moves it there; progress is untouched. `404` if no suc
 ### `GET /drills`
 
 `?blockId` · `?packId` · `?lessonOrder` · `?kind=term|word-order|mcq|fix` · `?stage=1|2` · `?limit` ·
-`?mode=practice|learn` · `?topic=<group>|_none`
+`?mode=practice|learn` · `?topic=<group>|_none|_all` · `?lead=true`
 
 Returns `{ items: DueItem[], summary: DeckSummary, topics: TopicSummary[] }`, ordered least-practised
 first.
@@ -150,7 +150,13 @@ manifest order, with their title, line and guide slugs
 ([ADR-0032](https://maestro.fps4.nl/artifacts/art-wv9jymw50p)); then any undeclared label,
 titled by itself, ordered with numbers compared as numbers; `_none` last and untitled — and empty for
 a deck none of whose cards has a topic. A topic the deck does not have
-serves nothing rather than the whole deck; a blank one is a `400`.
+serves nothing rather than the whole deck; a blank one is a `400`. `_all` is the whole deck, named.
+
+**The chapter you are on leads** (US-0030). When you have a book in the deck's skill and its current
+chapter's topic is one of the deck's, `topics` lists that topic first and `leading` names it. With
+`?lead=true` and no `?topic=`, a deck whose chapter topic has a card due opens on it: `items` and
+`summary` are that topic's, and `openedOn` names it. Without a book, or with no card due in the topic,
+nothing differs from a deck without the parameter. Derived on read; nothing is stored.
 
 **A prompt never contains its answer.** The trainers this replaces had to ship the answer to the
 page in order to check it; here grading is server-side, so the answer arrives only after the learner
@@ -264,6 +270,9 @@ read from their category states and their attempts; nothing is stored for it.
 - The category **most recently wrong** first: the later of its last wrong drill answer and, while it
   is Open, the correction that named it. Within a category the drill left longest first (never
   answered first), then by id.
+- Drills **from the chapter you are on** first (US-0030): one whose source sentence is a sentence
+  corrected in your written answers to that chapter. They keep the order above among themselves,
+  the rest follow, and the twenty counts them first. No book, or no answer to the chapter, changes nothing.
 - At most **twenty**.
 - **Never the same drill twice in a day** (UTC), right or wrong: a drill answered today is left out.
 - A drill never answered, or last answered wrong, is due the next day. One answered right while its

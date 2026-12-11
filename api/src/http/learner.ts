@@ -62,6 +62,11 @@ const drillQuerySchema = z.object({
   mode: z.enum(['practice', 'learn']).optional(),
   // A card's `group`, or `_none` for the cards without one (ADR-0031).
   topic: z.string().trim().min(1).max(120).optional(),
+  // Open on the topic of the chapter the learner is on, when no topic is chosen (US-0030).
+  lead: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
 });
 
 /** A comma-separated query parameter as the list it stands for. Empty means absent, not "none". */

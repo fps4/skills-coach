@@ -24,7 +24,17 @@ import {
   revealCard,
   type CardFace,
 } from '../domain/flashcards.js';
-import { deckTopics, inTopic, type TopicDeclaration, type TopicSummary } from '../domain/topics.js';
+import {
+  ALL_TOPICS,
+  deckTopics,
+  inTopic,
+  leadFirst,
+  leadingTopic,
+  cardTopic,
+  type TopicDeclaration,
+  type TopicSummary,
+} from '../domain/topics.js';
+import { currentChapters } from './books.js';
 import type { PostAttemptInput } from '../domain/schemas.js';
 import type { DrillItem, DrillKind, McqPayload, PackManifest, Stage } from '../domain/types.js';
 import type { DrillStateDoc } from '../db/collections.js';
@@ -85,6 +95,16 @@ export interface DeckPage {
    * the others without a second call (ADR-0031). Empty for a deck whose cards have no topic.
    */
   topics: TopicSummary[];
+  /**
+   * The topic the deck opened on because the learner's current chapter leads it (US-0030): set only
+   * when the caller asked for the lead and chose no topic. Absent otherwise.
+   */
+  openedOn?: string;
+  /**
+   * The topic listed first because the learner's current chapter is on it, whether or not the deck
+   * opened on it (US-0030). Absent for a learner with no book, or whose chapter's topic is not the deck's.
+   */
+  leading?: string;
 }
 
 export interface NextItemsQuery {
@@ -100,6 +120,11 @@ export interface NextItemsQuery {
   mode?: DeckMode;
   /** Only the cards of this topic — a card's `group`, or `NO_TOPIC` (ADR-0031). */
   topic?: string;
+  /**
+   * Open on the topic of the chapter the learner is on, when none is chosen and that topic has cards
+   * due (US-0030). `ALL_TOPICS` as the topic opts out; a skill or learner with no book is unchanged.
+   */
+  lead?: boolean;
 }
 
 /**
@@ -132,36 +157,67 @@ export async function nextItems(ctx: ServiceContext, query: NextItemsQuery): Pro
   );
   // The topics are the whole deck's; the page and its counts are the chosen topic's.
   const pack = await getPack(ctx, inScope[0]!.packId);
-  const topics = deckTopics(inScope, progressById, pack.flashcards?.topics);
-  const topic = query.topic;
-  const items = topic === undefined ? inScope : inScope.filter((item) => inTopic(item, topic));
+  const deck = deckTopics(inScope, progressById, pack.flashcards?.topics);
 
-  const due: DueItem[] = [];
-  for (const item of items) {
-    const progress = progressById.get(item.drillItemId) ?? initialProgress();
-    const stage = query.stage ?? progress.stage;
+  const dueIn = (items: DrillItem[]): DueItem[] => {
+    const due: DueItem[] = [];
+    for (const item of items) {
+      const progress = progressById.get(item.drillItemId) ?? initialProgress();
+      const stage = query.stage ?? progress.stage;
 
-    // A single-stage item can never be due at stage 2 — this is what the gate looks like in
-    // practice when the learner has explicitly switched direction.
-    if (stage === 2 && stagesFor(item) === 1) continue;
-    if (!isDueAtStage(progress, stage)) continue;
+      // A single-stage item can never be due at stage 2 — this is what the gate looks like in
+      // practice when the learner has explicitly switched direction.
+      if (stage === 2 && stagesFor(item) === 1) continue;
+      if (!isDueAtStage(progress, stage)) continue;
 
-    if (query.mode === 'learn') {
-      // Only cards have a back to show; learn mode over a question bank would be an answer sheet.
-      if (item.payload.kind !== 'term') continue;
-      const { prompt, card } = learnCard(item, stage);
-      due.push({ drillItemId: item.drillItemId, stage, prompt, progress, card });
-      continue;
+      if (query.mode === 'learn') {
+        // Only cards have a back to show; learn mode over a question bank would be an answer sheet.
+        if (item.payload.kind !== 'term') continue;
+        const { prompt, card } = learnCard(item, stage);
+        due.push({ drillItemId: item.drillItemId, stage, prompt, progress, card });
+        continue;
+      }
+
+      due.push({
+        drillItemId: item.drillItemId,
+        stage,
+        // Seeded from the item id so a reload shows the same bank rather than reshuffling.
+        prompt: promptFor(item, stage, seedFrom(item.drillItemId)),
+        progress,
+      });
     }
+    return due;
+  };
 
-    due.push({
-      drillItemId: item.drillItemId,
-      stage,
-      // Seeded from the item id so a reload shows the same bank rather than reshuffling.
-      prompt: promptFor(item, stage, seedFrom(item.drillItemId)),
-      progress,
-    });
+  // The chapter the learner is on leads: its topic is first in the picker, and with no topic chosen
+  // and cards due in it, the deck opens on it (US-0030). Derived on read; nothing is stored for it.
+  let opened: string | undefined;
+  let lead: string | null = null;
+  if (deck.length > 0) {
+    const chapterTopics = (await currentChapters(ctx, query.learnerId, inScope[0]!.packId)).flatMap((chapter) =>
+      chapter.topic ? [chapter.topic] : [],
+    );
+    if (chapterTopics.length > 0) {
+      lead = chapterTopics.find((id) => deck.some((topic) => topic.id === id)) ?? null;
+      if (query.lead && query.topic === undefined) {
+        const dueItems = new Set(dueIn(inScope).map((entry) => entry.drillItemId));
+        const withDue = new Set(
+          inScope.flatMap((item) => (dueItems.has(item.drillItemId) ? (cardTopic(item) ?? []) : [])),
+        );
+        opened =
+          leadingTopic(
+            chapterTopics,
+            deck.map((topic) => topic.id),
+            withDue,
+          ) ?? undefined;
+        if (opened !== undefined) lead = opened;
+      }
+    }
   }
+  const topics = leadFirst(deck, lead);
+  const topic = query.topic === ALL_TOPICS ? undefined : (query.topic ?? opened);
+  const items = topic === undefined ? inScope : inScope.filter((item) => inTopic(item, topic));
+  const due = dueIn(items);
 
   due.sort((a, b) => a.progress.attempts - b.progress.attempts || a.drillItemId.localeCompare(b.drillItemId));
 
@@ -172,6 +228,8 @@ export async function nextItems(ctx: ServiceContext, query: NextItemsQuery): Pro
       items.length,
     ),
     topics,
+    ...(opened !== undefined ? { openedOn: opened } : {}),
+    ...(lead !== null ? { leading: lead } : {}),
   };
 }
 
