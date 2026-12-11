@@ -5,7 +5,7 @@
 # talks to the host Docker socket, so host paths do not translate across it — the build context is
 # streamed to the daemon instead.
 
-FROM node:20-bookworm-slim
+FROM public.ecr.aws/docker/library/node:20-bookworm-slim
 
 WORKDIR /repo
 
