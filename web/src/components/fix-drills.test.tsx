@@ -137,9 +137,19 @@ const attempts = () => clientApi.mock.calls.filter(([path]) => String(path).ends
 const key = (k: string, target: Element = document.body) => fireEvent.keyDown(target, { key: k });
 const mount = (packId = 'demo') => render(<FixDrills packId={packId} dictionary={dictionary} />);
 
+/**
+ * A card takes the keyboard from the document, and binds that listener in an effect, which React runs
+ * after the card is already on the page (passive effects follow the paint, and on a busy machine can
+ * be a while after it). A key pressed in between goes nowhere, so a test that presses a key on a card
+ * it has just seen waits until the card has bound its keys — it does not press, then hope.
+ */
+const documentListeners = vi.spyOn(document, 'addEventListener');
+const keysBound = () => waitFor(() => expect(documentListeners.mock.calls.some(([type]) => type === 'keydown')).toBe(true));
+
 describe('Today’s drills', () => {
   beforeEach(() => {
     clientApi.mockReset();
+    documentListeners.mockClear();
   });
   afterEach(cleanup);
 
@@ -167,8 +177,8 @@ describe('Today’s drills', () => {
       expect(input.tagName).toBe('INPUT');
       expect(input.getAttribute('type') ?? 'text').toBe('text');
       expect(screen.getByText(t.blank)).toBeTruthy();
-      // The cursor is already in the box.
-      expect(document.activeElement).toBe(input);
+      // The cursor is already in the box — put there by an effect, which runs just after the card shows.
+      await waitFor(() => expect(document.activeElement).toBe(input));
 
       fireEvent.change(input, { target: { value: '  is ' } });
       fireEvent.keyDown(input, { key: 'Enter' });
@@ -194,6 +204,7 @@ describe('Today’s drills', () => {
       const radios = within(group).getAllByRole('radio') as HTMLInputElement[];
       expect(radios).toHaveLength(3);
 
+      await keysBound();
       key('1');
       await waitFor(() => expect(radios[0]!.checked).toBe(true));
       key('Enter');
@@ -222,6 +233,7 @@ describe('Today’s drills', () => {
       const built = () => within(screen.getByRole('group', { name: t.yourOrder })).queryAllByRole('button');
       const bank = () => within(screen.getByRole('group', { name: t.wordsLegend })).queryAllByRole('button');
 
+      await keysBound();
       key('3'); // zij
       await waitFor(() => expect(built().map((button) => button.textContent)).toEqual(['zij']));
       key('Backspace');
@@ -255,13 +267,17 @@ describe('Today’s drills', () => {
       respond([ORDER], (id) => verdict(id, { expected: 'zij is thuis', marks: [true, false, false] }));
       mount();
       await screen.findByText('I know that she is at home.');
+      const built = () => within(screen.getByRole('group', { name: t.yourOrder })).queryAllByRole('button');
+
+      // Each key waits for the word before it to be in the answer: the bank the next digit counts in
+      // is the one after the last was taken.
+      await keysBound();
       key('3');
-      await waitFor(() => expect(screen.getAllByRole('button').length).toBeGreaterThan(0));
+      await waitFor(() => expect(built()).toHaveLength(1));
       key('2');
+      await waitFor(() => expect(built()).toHaveLength(2));
       key('1');
-      await waitFor(() =>
-        expect(within(screen.getByRole('group', { name: t.yourOrder })).getAllByRole('button')).toHaveLength(3),
-      );
+      await waitFor(() => expect(built()).toHaveLength(3));
       key('Enter');
       await screen.findByText('Not right: 1 of 3 words in the right place.');
     });
@@ -301,6 +317,7 @@ describe('Today’s drills', () => {
       expect(screen.queryByText(t.theKey)).toBeNull();
       expect(screen.queryByText(t.why)).toBeNull();
       expect(screen.queryByRole('button', { name: new RegExp(t.next) })).toBeNull();
+      await keysBound();
       key('n');
       expect(screen.getByText('Drill 1 of 2')).toBeTruthy();
 
@@ -355,6 +372,7 @@ describe('Today’s drills', () => {
       mount();
       await screen.findByLabelText(t.gapLabel);
       expect(screen.queryByRole('button', { name: new RegExp(t.dispute) })).toBeNull();
+      await keysBound();
       key('d');
       expect(screen.queryByLabelText(t.disputeLabel)).toBeNull();
     });

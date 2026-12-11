@@ -140,6 +140,12 @@ export async function ensureIndexes(db: Db, auditRetentionDays: number): Promise
   await c.recordings.createIndex({ learnerId: 1, createdAt: -1 }, { name: 'recording_by_learner' });
   await c.recordings.createIndex({ audioKept: 1, analysedAt: 1 }, { name: 'recording_audio_due' });
 
+  // The audio of listening texts (US-0028): the queue, oldest first; an article's own; and one request
+  // per article and wording, which is what makes a re-load with the same words ask once.
+  await c.listeningAudio.createIndex({ status: 1, createdAt: 1 }, { name: 'listening_audio_queue' });
+  await c.listeningAudio.createIndex({ articleId: 1, digest: 1 }, { unique: true, name: 'listening_audio_unique' });
+  await c.listeningAudio.createIndex({ packId: 1 }, { name: 'listening_audio_by_pack' });
+
   // Retention rather than pruning logic — the whole point of the TTL index.
   await c.auditEvents.createIndex(
     { at: 1 },
@@ -172,4 +178,6 @@ export async function dropAll(db: Db): Promise<void> {
   // The recordings' audio lives in GridFS, outside the list above.
   await db.collection('recordings.files').deleteMany({});
   await db.collection('recordings.chunks').deleteMany({});
+  await db.collection('listening-audio.files').deleteMany({});
+  await db.collection('listening-audio.chunks').deleteMany({});
 }

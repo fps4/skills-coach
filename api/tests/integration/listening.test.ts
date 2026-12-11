@@ -78,8 +78,23 @@ describeIfMongo('a listening article', () => {
     (await call('GET', `/api/v1/packs/${TEST_PACK.packId}/reading?unread=false`, token)).json()
       .articles as ListedArticle[];
 
-  const view = async (articleId: string, query = '', token = 'learner-token') =>
-    call('GET', `/api/v1/reading/${articleId}${query}`, token);
+  /** A listening text opens once its audio has arrived (US-0028), so what is waiting is given a few bytes first. */
+  const giveAudio = async () => {
+    const queued = await call('GET', '/coach/v1/listening-audio', 'worker-token');
+    for (const request of queued.json().requests as { requestId: string }[]) {
+      await harness.app.inject({
+        method: 'POST',
+        url: `/coach/v1/listening-audio/${request.requestId}`,
+        headers: { ...auth('worker-token'), 'content-type': 'audio/mpeg' },
+        payload: Buffer.from([1, 2, 3, 4]),
+      });
+    }
+  };
+
+  const view = async (articleId: string, query = '', token = 'learner-token') => {
+    await giveAudio();
+    return call('GET', `/api/v1/reading/${articleId}${query}`, token);
+  };
 
   const answer = (itemId: string, given: string[], token = 'learner-token') =>
     call('POST', `/api/v1/drills/${itemId}/attempts`, token, { stage: 1, given });

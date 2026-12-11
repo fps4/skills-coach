@@ -111,7 +111,8 @@ describe('ArticleQuestions', () => {
       body: { answers: [{ questionId: 'q2', text: 'Ik schakel over.' }] },
     });
     expect(window.localStorage.getItem('sc.draft.article.a1')).toBeNull();
-    expect((screen.getByLabelText('Wat doe je dan?') as HTMLTextAreaElement).value).toBe('');
+    // The box is emptied in the same step as the refresh, but it is drawn a moment after it: wait for it.
+    await waitFor(() => expect((screen.getByLabelText('Wat doe je dan?') as HTMLTextAreaElement).value).toBe(''));
   });
 
   it('refuses an empty hand-in without calling the api, and says so', () => {
