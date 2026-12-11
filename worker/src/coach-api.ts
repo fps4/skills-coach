@@ -5,7 +5,13 @@
  * expires. A 401 drops it, so a rotated secret or a revoked token heals on the next cycle.
  */
 import type { QueuedTermRequest, TermSuggestion } from './card.js';
-import type { CorrectionPost, QueuedWrittenAnswer } from './correction.js';
+import type {
+  CorrectionPost,
+  QueuedRecording,
+  QueuedWrittenAnswer,
+  SpokenCorrectionPost,
+  Usage,
+} from './correction.js';
 import type { DrillsPost, QueuedDrillRequest } from './drills.js';
 
 export interface CoachApiConfig {
@@ -71,7 +77,40 @@ export class CoachApi {
     await this.call('POST', `/coach/v1/drill-requests/${encodeURIComponent(requestId)}/drills`, post);
   }
 
+  /** The recordings waiting, oldest first: the work, never the learner. Each says how far it has got. */
+  async listRecordings(limit: number): Promise<QueuedRecording[]> {
+    const body = (await this.call('GET', `/coach/v1/recordings?status=pending&limit=${limit}`)) as {
+      recordings: QueuedRecording[];
+    };
+    return body.recordings;
+  }
+
+  /** The audio of one queued recording, in the type it was sent. A 404 once the runtime has deleted it. */
+  async recordingAudio(recordingId: string): Promise<Uint8Array> {
+    const response = await this.send(
+      'GET',
+      `/coach/v1/recordings/${encodeURIComponent(recordingId)}/audio`,
+      undefined,
+      60_000,
+    );
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  /** What was said, word for word, with what the transcription cost. A second is a `409` and the first stands. */
+  async postTranscript(recordingId: string, post: { text: string; usage?: Usage }): Promise<void> {
+    await this.call('POST', `/coach/v1/recordings/${encodeURIComponent(recordingId)}/transcript`, post);
+  }
+
+  /** The correction of the transcript, its slips marked apart. `409` if there is no transcript yet, or one is already posted. */
+  async postRecordingCorrection(recordingId: string, correction: SpokenCorrectionPost): Promise<void> {
+    await this.call('POST', `/coach/v1/recordings/${encodeURIComponent(recordingId)}/correction`, correction);
+  }
+
   private async call(method: string, path: string, body?: unknown): Promise<unknown> {
+    return (await this.send(method, path, body)).json();
+  }
+
+  private async send(method: string, path: string, body?: unknown, timeoutMs = 30_000): Promise<Response> {
     const token = await this.accessToken();
     const response = await fetch(new URL(path, this.config.apiUrl), {
       method,
@@ -80,7 +119,7 @@ export class CoachApi {
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status === 401) this.token = undefined;
     if (!response.ok) {
@@ -90,7 +129,7 @@ export class CoachApi {
         response.status === 400 ? await refusalOf(response) : undefined,
       );
     }
-    return response.json();
+    return response;
   }
 
   private async accessToken(): Promise<string> {
