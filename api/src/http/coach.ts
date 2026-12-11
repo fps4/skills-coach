@@ -270,11 +270,11 @@ export function registerCoachRoutes(app: FastifyInstance, ctx: ServiceContext): 
   });
 
   /**
-   * The drills a learner disputed in a skill: each with its form, key, the reason and its category, and
+   * The drills a learner disputed in a skill (a coach's, not the worker's: it holds only the queues, ADR-0035 §10): each with its form, key, the reason and its category, and
    * never the learner; and the share of the skill's drills disputed out of those answered (ADR-0036 §8).
    */
   app.get('/coach/v1/packs/:packId/disputed-drills', async (request) => {
-    requireCapability(request, 'queue:work');
+    requireCapability(request, 'submission:read-all');
     const { packId } = request.params as { packId: string };
     const query = z.object({ limit: z.coerce.number().int().positive().max(200).default(50) }).parse(request.query);
     return drillDisputes.listDisputedDrills(ctx, packId, query);

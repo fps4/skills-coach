@@ -574,7 +574,7 @@ pack's `contentLanguage`, else the first value.
 | GET | `/learners` | `submission:read-all` | Learner ids and display names. No email |
 | GET | `/written-answers` | `queue:work` | Written answers to articles' questions, oldest first. `?status=pending\|corrected`, `?limit`. No learner. See below |
 | POST | `/written-answers/:answerId/correction` | `queue:work` | Post a correction → `201`; a second is `409` and the first stands. See below |
-| GET | `/packs/:packId/disputed-drills` | `queue:work` | The drills learners disputed in a skill, newest first, and the share disputed out of those answered. `?limit`. No learner. See below |
+| GET | `/packs/:packId/disputed-drills` | `submission:read-all` | The drills learners disputed in a skill, newest first, and the share disputed out of those answered. `?limit`. No learner. See below |
 | GET | `/drill-requests` | `queue:work` | Requests for drills a correction queued, oldest first. `?status=requested\|answered`, `?limit`. No learner. See below |
 | POST | `/drill-requests/:requestId/drills` | `queue:work` | Answer a request with six drills → `201`; a second answer is `409`. May carry `usage`. See below |
 | GET | `/term-requests` | `queue:work` or `term:suggest` | Words waiting to be filled in, oldest first. `?status=requested\|suggested`, `?limit`. No learner |
@@ -658,7 +658,7 @@ succeeded. A request already answered is `409` and the first answer stands; two 
 
 ### `GET /coach/v1/packs/:packId/disputed-drills`
 
-For the worker and for a coach ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §8), `?limit` (default 50,
+For a coach ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §8; the worker holds only the queues and is refused), `?limit` (default 50,
 at most 200). A learner who finds a drill's key wrong disputes it (`POST /api/v1/drills/:drillItemId/dispute`) and the
 drill is withdrawn; this is where a coach reads them, to see whether a key was wrong and what to write instead:
 
@@ -928,7 +928,7 @@ Streamable HTTP, JSON responses, no session. Mounted only when `MCP_RESOURCE_URL
 | `post_written_answer_correction` | `queue:work` | `POST /coach/v1/written-answers/:answerId/correction` |
 | `list_drill_requests` | `queue:work` | `GET /coach/v1/drill-requests` |
 | `post_drills` | `queue:work` | `POST /coach/v1/drill-requests/:requestId/drills` |
-| `list_disputed_drills` | `queue:work` | `GET /coach/v1/packs/:packId/disputed-drills` |
+| `list_disputed_drills` | `submission:read-all` | `GET /coach/v1/packs/:packId/disputed-drills` |
 
 Two gates. The endpoint refuses a token holding no coach capability at all, and each tool then checks
 its own — `tools/list` shows only what the caller could actually run. There are no learner tools: a

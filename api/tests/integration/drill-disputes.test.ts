@@ -439,8 +439,9 @@ describeIfMongo('disputing a drill’s key', () => {
       expect((await disputed()).json()).toMatchObject({ disputed: 0, answered: 0, share: null, drills: [] });
     });
 
-    it('is open to the worker and a coach, and shut to a learner; an unknown skill is a 404', async () => {
-      expect((await disputed('worker-token')).statusCode).toBe(200);
+    it('is open to a coach, and shut to the worker and a learner; an unknown skill is a 404', async () => {
+      expect((await disputed('coach-token')).statusCode).toBe(200);
+      expect((await disputed('worker-token')).statusCode).toBe(403);
       expect((await disputed('learner-token')).statusCode).toBe(403);
       const missing = await harness.app.inject({
         method: 'GET',

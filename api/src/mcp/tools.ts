@@ -362,7 +362,7 @@ export const TOOLS: ToolDef[] = [
       'learner’s reason and its fine category — and never whose it was. Also the share of the pack’s drills disputed ' +
       'out of those answered (`disputed`, `answered`, `share`): the test of whether generated keys can be trusted, ' +
       'and the reason to reopen the decision when it passes one in ten. A disputed drill is already withdrawn.',
-    capability: 'queue:work',
+    capability: 'submission:read-all',
     input: z.object({ packId: z.string().min(1), limit: z.number().int().positive().max(200).default(50) }),
     readOnly: true,
     run: async (ctx, { packId, limit }) => ({ result: await drillDisputes.listDisputedDrills(ctx, packId, { limit }) }),
