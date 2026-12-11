@@ -191,6 +191,42 @@ describeIfMongo('where a learner’s fine categories stand', () => {
     expect(entries.map((entry) => [entry.category, entry.count])).toEqual([['word-order', 1]]);
   });
 
+  it('carries each fine category with its state, count and last seen on the progress page, under the families', async () => {
+    await correct('Ik zei dat hij is thuis.', ['verb-last']);
+    await answer('is');
+    at(2);
+    await correct('Ik denk dat zij is blij.', ['verb-last', 'word-order']);
+    at(3);
+    await correct('Een ander stuk.', ['word-order']);
+
+    const progress = await harness.app.inject({
+      method: 'GET',
+      url: `/api/v1/progress?packId=${PACK.packId}`,
+      headers: auth('learner-token'),
+    });
+    const { entries, fine: lines } = progress.json().errorLog as {
+      entries: { category: string }[];
+      fine: Record<string, unknown>[];
+    };
+    expect(entries.map((entry) => entry.category)).toEqual(['word-order']);
+    expect(lines).toHaveLength(2);
+    expect(lines.find((line) => line.fineCategory === 'verb-last')).toMatchObject({
+      familyId: 'word-order',
+      name: 'Name of verb-last',
+      status: 'open',
+      implied: false,
+      count: 2,
+      lastSeen: '2026-03-02T10:00:00.000Z',
+      closing: { run: 2, days: 2, cleanPieces: 1, minWords: 5 },
+    });
+    expect(lines.find((line) => line.fineCategory === 'word-order.other')).toMatchObject({
+      familyId: 'word-order',
+      implied: true,
+      count: 2,
+      lastSeen: '2026-03-03T10:00:00.000Z',
+    });
+  });
+
   it('shows a learner only their own, and filters by pack', async () => {
     await correct('Ik zei dat hij is thuis.', ['verb-last']);
     expect(await read('other-token')).toEqual([]);

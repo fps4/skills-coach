@@ -174,6 +174,11 @@ export interface FineCategoryReading {
   /** Corrected pieces long enough, without it, since it began Resting. */
   cleanPieces: number;
   since: Date;
+  /** The family's implied other: where a mistake that fits no declared category is filed (ADR-0036 §3). */
+  implied: boolean;
+  /** How many times it has been named, and when last: the error log's own entry for it, 0 and null if none. */
+  count: number;
+  lastSeen: Date | null;
   /** The skill's numbers: what the three counts above are counting towards. */
   closing: ClosingRule;
 }
@@ -194,6 +199,12 @@ export async function listFineCategoryStates(
     .find({ learnerId, ...(packId ? { packId } : {}) })
     .toArray();
 
+  // The error log keeps a count and a last-seen for a fine category beside its family's; the state does not.
+  const logged = await ctx.store.collections.errorLog
+    .find({ learnerId, fine: { $exists: true }, ...(packId ? { packId } : {}) })
+    .toArray();
+  const loggedBy = new Map(logged.map((entry) => [`${entry.packId}:${entry.category}`, entry]));
+
   const packs = new Map<string, Awaited<ReturnType<typeof getPack>> | null>();
   for (const id of new Set(docs.map((doc) => doc.packId))) {
     packs.set(id, await getPack(ctx, id).catch(() => null));
@@ -204,6 +215,7 @@ export async function listFineCategoryStates(
     // A pack taken away leaves its states behind with nothing to name them by; they are not read.
     if (!pack) return [];
     const declared = fineCategoriesOf(pack).find((fine) => fine.id === doc.fineCategory);
+    const entry = loggedBy.get(`${doc.packId}:${doc.fineCategory}`);
     return [
       {
         packId: doc.packId,
@@ -215,6 +227,9 @@ export async function listFineCategoryStates(
         daysRight: doc.days.length,
         cleanPieces: doc.cleanPieces,
         since: doc.since,
+        implied: declared?.implied ?? false,
+        count: entry?.count ?? 0,
+        lastSeen: entry?.lastSeen ?? null,
         closing: closingRuleOf(pack),
       },
     ];
