@@ -261,6 +261,7 @@ describeIfMongo('recordings', () => {
           'article',
           'bytes',
           'contentLanguage',
+          'corrected',
           'createdAt',
           'durationSeconds',
           'fineCategories',
@@ -268,7 +269,9 @@ describeIfMongo('recordings', () => {
           'profile',
           'prompt',
           'recordingId',
+          'replied',
           'status',
+          'transcript',
         ].sort(),
       );
 

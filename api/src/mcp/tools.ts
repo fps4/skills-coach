@@ -25,6 +25,8 @@ import {
   packManifestSchema,
   postBlockReviewSchema,
   postCorrectionSchema,
+  postSpokenCorrectionSchema,
+  postTranscriptSchema,
   publishBlockSchema,
   termSuggestionSchema,
 } from '../domain/schemas.js';
@@ -35,6 +37,7 @@ import * as drillDisputes from '../services/drill-disputes.js';
 import * as drillRequests from '../services/drill-requests.js';
 import * as learners from '../services/learners.js';
 import * as reading from '../services/reading.js';
+import * as recordings from '../services/recordings.js';
 import * as submissions from '../services/submissions.js';
 import * as termRequests from '../services/term-requests.js';
 import * as writtenAnswers from '../services/written-answers.js';
@@ -290,7 +293,8 @@ export const TOOLS: ToolDef[] = [
       'nothing to compare with. Idempotent by slug: re-loading a slug replaces that article in place and leaves the learner’s read ' +
       'mark and its position in the library alone, which is how a translation gets corrected. An article that is a ' +
       'chapter of the learner’s textbook names its `book` (a slug) and its `order`, and may carry a `topic` and up to 200 `words`. Always carry ' +
-      '`source.url` for material that is not yours.',
+      "`source.url` for material that is not yours. A text meant for the ear is `mode: 'listen'` with its keyed " +
+      '`listeningQuestions` (mcq payloads whose categories the skill declares): the learner is not handed its text until they ask to show it.',
     capability: 'pack:publish',
     input: z.object({
       packId: z.string().min(1),
@@ -484,6 +488,46 @@ export const TOOLS: ToolDef[] = [
           action: 'correction.post',
           resource: `written-answer/${answerId}`,
           meta: { categories: Object.keys(result.categoryTally) },
+        },
+      };
+    },
+  }),
+
+  // --- recordings (ADR-0035 §4 steps 2-3, ADR-0036 §9) -------------------------
+
+  tool({
+    name: 'post_recording_transcript',
+    description:
+      'Post what was said in a recording, word for word and not tidied: a learner’s mistakes belong in it, because ' +
+      'the correction is of them. Stored once; a second transcript is refused and the first stands. The answer ' +
+      'says it was stored and does not repeat the words.',
+    capability: 'queue:work',
+    input: z.object({ recordingId: z.string().min(1), transcript: postTranscriptSchema }),
+    readOnly: false,
+    run: async (ctx, { recordingId, transcript }) => ({
+      result: await recordings.postTranscript(ctx, recordingId, transcript),
+      audit: { action: 'recording.transcript.post', resource: `recording/${recordingId}` },
+    }),
+  }),
+
+  tool({
+    name: 'post_recording_correction',
+    description:
+      'Correct the transcript of a recording, which must have been posted. Supply judgement, not counters, as ' +
+      '`post_written_answer_correction` does, with each item either a `mistake` (original, corrected and the ' +
+      'fine categories the skill declares) or a spoken `slip` — a restart, a filler — which names none and is ' +
+      'counted nowhere. A second correction of the same recording is refused and the first stands.',
+    capability: 'queue:work',
+    input: z.object({ recordingId: z.string().min(1), correction: postSpokenCorrectionSchema }),
+    readOnly: false,
+    run: async (ctx, { recordingId, correction }) => {
+      const result = await recordings.correctRecording(ctx, recordingId, correction);
+      return {
+        result,
+        audit: {
+          action: 'correction.post',
+          resource: `recording/${recordingId}`,
+          meta: { categories: Object.keys(result.categoryTally), slips: result.slips },
         },
       };
     },

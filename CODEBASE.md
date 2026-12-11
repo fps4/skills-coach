@@ -44,10 +44,14 @@ api/src/
     fix-drill.ts       a drill for one fine category in four forms (gap, choose, order, rewrite): the rules
                        its key must satisfy, and how an answer is checked against it (ADR-0036 §4)
     reading.ts         which language variant a learner is shown, and the library's three filters
+    listening.ts       a listening article: its keyed questions' categories and what a load leaves, and the
+                       text kept from the learner until they ask to show it (US-0029)
     written-answers.ts an article's questions keep their ids across a re-load; what a hand-in of answers
                        must satisfy (ADR-0035 §1)
     recordings.ts      a recorded answer to a speaking prompt: what may be stored (audio, 10 MB, five minutes), and the
-                       thirty days its audio is kept after the analysis (ADR-0035 §4, §9)
+                       thirty days its audio is kept after the analysis; a spoken correction's items split into
+                       mistakes, which are counted, and slips, which are not; what a reply may weigh (a minute)
+                       (ADR-0035 §4, §9, ADR-0036 §9)
     usage.ts           which ISO week an instant is in, the sum of what was posted, and when a week's
                        cost is past the limit (ADR-0035 §7)
     quiz.ts            assembling a sitting from weakness, and scoring one
@@ -97,10 +101,14 @@ api/src/
                        worker or a coach is handed (the work, never the learner), and their correction
                        through `postCorrection` (ADR-0035 §1)
     recordings.ts      a learner's recorded answers: the audio in GridFS, the queue the worker reads (the work, never
-                       the learner), and the daily deletion of audio thirty days after its analysis (ADR-0035 §4, §9)
+                       the learner), what the worker posts back — transcript, correction through `corrections.ts`'s
+                       `correctPiece`, and a reply whose post analyses the recording — and the daily deletion of audio
+                       thirty days after its analysis (ADR-0035 §4, §9, ADR-0036 §9)
     usage.ts           model spend: a post's `usage` filed per learner and week, the learner's week added
                        up when read, and the learners past the weekly limit whose items the queues
                        leave out (ADR-0035 §7)
+    listening.ts       a listening article's keyed questions, filed as the learner's own `mcq` items in their
+                       own block, answered through the drills (US-0029)
     reading.ts         a learner's own library of articles: parallel text, loaded for one
                        person, and read state kept apart from the content (ADR-0017)
     quiz.ts            sittings: start, answer, finish. Grading delegates to drills.ts,
@@ -127,6 +135,9 @@ api/src/
                       as the deployment's operator tasks
                      `reading-source.ts` / `import-reading.ts` are the same idea for a
                       library: `<slug>.<lang>.md` files → articles → coach API
+                     `book-source.ts` is the same for a textbook (`--book`): a folder of
+                      `<order>-<slug>.<lang>.md` chapter files → chapters of one book → coach API
+                      (and `<slug>.listening.md` → a listening article with its keyed questions)
 ```
 
 **The important line is `domain/`.** Everything that decides whether an answer is right, whether a

@@ -65,8 +65,8 @@ reach another's work.
 | POST | `/lessons/:lessonId/submissions` | `submission:write` | Submit written answers → `201` |
 | GET | `/submissions` | `submission:write` | Own submissions. `?lessonId`, `?blockId`, `?status` |
 | GET | `/submissions/:id` | `submission:write` | The session log. `403` for another learner's |
-| GET | `/drills` | `drill:practice` | Due items as **prompts**. Requires `blockId` or `packId`. `?mode=learn` adds each card's back and records nothing. `?topic=` narrows a deck to one topic |
-| GET | `/drills/today` | `drill:practice` | Today's drills: the waiting drills of your Open and Practising fine categories as prompts, most recently wrong first, at most twenty. `?packId`. See below |
+| GET | `/drills` | `drill:practice` | Due items as **prompts**. Requires `blockId` or `packId`. `?mode=learn` adds each card's back and records nothing. `?topic=` narrows a deck to one topic (`_all` is the whole deck); `?lead=true` opens it on the topic of the chapter you are on when that topic has cards due, and the topics list that topic first either way (`openedOn`, `leading` say so) |
+| GET | `/drills/today` | `drill:practice` | Today's drills: the waiting drills of your Open and Practising fine categories as prompts, most recently wrong first, at most twenty; drills whose source sentence was corrected in your answers to the chapter you are on come first. `?packId`. See below |
 | POST | `/drills/:drillItemId/attempts` | `drill:practice` | Grade an attempt — typed, or `{ self: got\|missed }` on a self-graded skill. A drill whose key was disputed is withdrawn: `409` |
 | POST | `/drills/:drillItemId/dispute` | `drill:practice` | `{ reason }` — mark the key of one of your drills as wrong. The drill is withdrawn and its answers are left out of its category's state → `201`; again, `200`. See below |
 | POST | `/drills/:drillItemId/reveal` | `drill:practice` | `{ stage }` — the back of a card on a self-graded skill. Records nothing |
@@ -87,13 +87,14 @@ reach another's work.
 | DELETE | `/term-requests/:requestId` | `drill:curate` | Throw it away. It can be asked for again |
 | GET | `/search` | `lesson:read` | `?q` (≤ 200 chars), `?kind=guide\|card`, `?skill`, `?limit` (≤ 50, default 20) — guide sections and cards, ranked, with marked snippets, per-kind and per-skill counts. Only cards you may see; an empty `q` is an empty answer, not an error. Records nothing, and the query is not logged (ADR-0030) |
 | GET | `/packs/:packId/reading` | `lesson:read` | Your reading library for this pack. `?labels`, `?sources`, `?unread`, `?language` |
-| GET | `/reading/:articleId` | `lesson:read` | One article, in the resolved language. `?language` |
+| GET | `/reading/:articleId` | `lesson:read` | One article, in the resolved language. `?language`. A listening article's text is kept back until `?show=true` — see below |
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
 | GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits, and `waitsForWeeklyLimit` → `{ handIns: [{ submission, correction, waitsForWeeklyLimit }] }`. `404` for another learner's article |
 | POST | `/recordings` | `speech:record` | The body is the audio, `Content-Type` its type; `?lessonId&sectionId` or `?articleId&questionId`, and `?durationSeconds` — a recorded answer to a speaking prompt → `201` `{ recording }`. See Recordings below |
-| GET | `/recordings/:recordingId` | `speech:record` | Your own recording: status, whether its audio is still kept and until when. `404` for another's |
+| GET | `/recordings/:recordingId` | `speech:record` | Your own recording: status, whether its audio is still kept and until when, and what has been made of it — `transcript`, `correction` (mistakes and slips apart) and `reply`, each `null` until posted. `404` for another's |
 | GET | `/recordings/:recordingId/audio` | `speech:record` | Your own audio, in the type it was sent. `404` for another's, and once deleted |
+| GET | `/recordings/:recordingId/reply/audio` | `speech:record` | The audio of the reply to your recording. `404` for another's, before there is a reply, and once the recording's audio is deleted |
 | GET | `/packs/:packId/books/:book` | `lesson:read` | One of your textbooks: its chapters in order, each with topic, word count and read mark, and the chapter you are on → `{ book }`. `404` for a book that is not yours. See below |
 | PUT | `/packs/:packId/books/:book/current` | `reading:track` | `{ articleId }` — the chapter you are on; `{ articleId: null }` goes back to the first unread → `{ book }`. `404` for a chapter that is not in your book |
 | POST | `/reading/:articleId/words` | `drill:curate` | `{ blockId? }` — a chapter's word list becomes word requests under the chapter's topic, skipping words already in the deck or already requested; at most 50 per call → `201` `{ requests, made, skipped, remaining }`. `404` for another learner's article; `409` for an article that is not a chapter. See below |
@@ -137,7 +138,7 @@ when `folderId` is given, moves it there; progress is untouched. `404` if no suc
 ### `GET /drills`
 
 `?blockId` · `?packId` · `?lessonOrder` · `?kind=term|word-order|mcq|fix` · `?stage=1|2` · `?limit` ·
-`?mode=practice|learn` · `?topic=<group>|_none`
+`?mode=practice|learn` · `?topic=<group>|_none|_all` · `?lead=true`
 
 Returns `{ items: DueItem[], summary: DeckSummary, topics: TopicSummary[] }`, ordered least-practised
 first.
@@ -150,7 +151,13 @@ manifest order, with their title, line and guide slugs
 ([ADR-0032](https://maestro.fps4.nl/artifacts/art-wv9jymw50p)); then any undeclared label,
 titled by itself, ordered with numbers compared as numbers; `_none` last and untitled — and empty for
 a deck none of whose cards has a topic. A topic the deck does not have
-serves nothing rather than the whole deck; a blank one is a `400`.
+serves nothing rather than the whole deck; a blank one is a `400`. `_all` is the whole deck, named.
+
+**The chapter you are on leads** (US-0030). When you have a book in the deck's skill and its current
+chapter's topic is one of the deck's, `topics` lists that topic first and `leading` names it. With
+`?lead=true` and no `?topic=`, a deck whose chapter topic has a card due opens on it: `items` and
+`summary` are that topic's, and `openedOn` names it. Without a book, or with no card due in the topic,
+nothing differs from a deck without the parameter. Derived on read; nothing is stored.
 
 **A prompt never contains its answer.** The trainers this replaces had to ship the answer to the
 page in order to check it; here grading is server-side, so the answer arrives only after the learner
@@ -264,6 +271,9 @@ read from their category states and their attempts; nothing is stored for it.
 - The category **most recently wrong** first: the later of its last wrong drill answer and, while it
   is Open, the correction that named it. Within a category the drill left longest first (never
   answered first), then by id.
+- Drills **from the chapter you are on** first (US-0030): one whose source sentence is a sentence
+  corrected in your written answers to that chapter. They keep the order above among themselves,
+  the rest follow, and the twenty counts them first. No book, or no answer to the chapter, changes nothing.
 - At most **twenty**.
 - **Never the same drill twice in a day** (UTC), right or wrong: a drill answered today is left out.
 - A drill never answered, or last answered wrong, is due the next day. One answered right while its
@@ -521,6 +531,14 @@ Four things this contract commits to:
 `questions`: `[{ id, prompt, minWords? }]`, up to twenty, empty when the article carries none. Another learner's
 article is a `404`, not a `403`: to them it does not exist.
 
+**A listening article** (`mode: "listen"`, US-0029) is a text for the ear. The list and the article carry `mode` (`"read"` or
+`"listen"`); for a listening article the library list has no `summary`, and `GET /reading/:articleId` has `body: ""`, no
+`summary` and `textWithheld: true` until the learner asks with **`?show=true`**, which returns them as for any article
+(`textWithheld: false`). It also carries `listening: { blockId, itemIds }`: its keyed questions, which are the learner's own
+`mcq` items, read with `GET /drills?blockId=` (no key in them) and answered with `POST /drills/:id/attempts`, graded by the key,
+a wrong answer recording an occurrence on each category the question names. Nothing is added to the learner's route list: it is the
+same route, and the question handling is the drills'.
+
 ### `GET /packs/:packId/books/:book`
 
 `?language=nl` picks the language the chapter titles are shown in, as for the library.
@@ -655,7 +673,41 @@ no length, as soon as the body passes 10 MB.
 No learner id, name or email, and no lesson or article id (those embed a hash of the owner). A learner past
 `WEEKLY_MODEL_LIMIT_USD` has their recordings left out until the week turns. `GET /coach/v1/recordings/:recordingId/audio`
 returns the bytes with `Cache-Control: private, no-store`. There is no MCP tool for either: a tool result is JSON text,
-and `/mcp` is shut to the worker. Posting the transcript and its correction is a later story's, not this one's.
+and `/mcp` is shut to the worker. Each item also says where the worker has got to — `transcript` (the text once posted,
+else `null`), `corrected` and `replied` — so a pass after a failed one posts only what is missing.
+
+**What the worker posts back** ([ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §4 steps 2-4, §7;
+[ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §9), in this order, all `queue:work`:
+
+- `POST /coach/v1/recordings/:recordingId/transcript` `{ text, usage? }` — what was said, word for word, up to 20 000
+  characters. The learner reads it at once (`GET /recordings/:recordingId` → `transcript`). `201 { recordingId, stored: "transcript", at }`.
+- `POST /coach/v1/recordings/:recordingId/correction` — the body of a written answer's correction (`items`, `ratings`,
+  `note`, `model`, `usage`) with each item either `{ kind: "mistake", original, corrected, categories, explanation? }` —
+  at least one category the skill declares, a family's id filing under its `.other`, as for writing — or
+  `{ kind: "slip", original, explanation? }`, a restart or a filler, which names no category (naming one is a `400`).
+  The mistakes go through the same code a written correction does: they count on their fine category and its family in
+  the error log, move the fine categories' states (the transcript's words are the piece's length), and ask for drills.
+  **A slip is counted nowhere**: it is kept on the correction, as said, and the learner reads it marked apart. Mistakes
+  that fell under a family's `.other` are in `GET /packs/:packId/unfiled` as a written one's are. `201 { recordingId,
+  stored: "correction", correctionId, categoryTally, slips, at }`, where `slips` is a number. `409` if there is no
+  transcript yet.
+- `POST /coach/v1/recordings/:recordingId/reply` `{ text, audio, mediaType, durationSeconds, usage? }` — the short spoken
+  reply: `text` up to 2 000 characters, `audio` base64 of at most 3 MB in one of the recording types, `durationSeconds`
+  more than 0 and at most 60. The body may be up to about 4 MB, which only this route allows. It is posted as JSON
+  because a tool cannot carry audio, so it has no MCP tool. Storing it **analyses the recording** — `status:
+  "analysed"`, `analysedAt` now, so its thirty days start — in the same write. `201 { recordingId, stored: "reply",
+  status: "analysed", at }`. `409` if there is no transcript yet. The reply's audio is kept with the recording's and
+  deleted with it (`GET /recordings/:recordingId/reply/audio` is a `404` after), its text stays.
+
+A second of any of the three is a `409` and the first stands, also when two arrive at once (the write is conditioned on
+there being none; a correction is held by the same unique index a written one is). A post for a recording that is not
+there is a `404`. **What a post answers is the least it can be**: not the transcript, not the items, no learner id, no
+cost, nothing derived from the learner. `usage` on each is filed against the recording's learner and week as on any worker
+post (`usage` below), the source being `transcript`, `correction` or `reply`; a refused post files nothing. A coach holds
+`queue:work` too, so a session can post the first two by hand.
+
+**In the archive**, an entry also carries `transcript`, `correction` (`items`, `slips`, `note`, `at`) and `replyText` once
+they exist, and they stay when the audio is deleted. An import still ignores the list.
 
 ## Coach API — `/coach/v1`
 
@@ -694,6 +746,9 @@ pack's `contentLanguage`, else the first value.
 | POST | `/drill-requests/:requestId/drills` | `queue:work` | Answer a request with six drills → `201`; a second answer is `409`. May carry `usage`. See below |
 | GET | `/recordings` | `queue:work` | Recorded answers waiting, oldest first, whose audio is still kept. `?status=pending\|analysed`, `?limit`. No learner. See Recordings below. No MCP tool |
 | GET | `/recordings/:recordingId/audio` | `queue:work` | The audio of one, in the type it was sent. `404` once deleted. No MCP tool |
+| POST | `/recordings/:recordingId/transcript` | `queue:work` | `{ text, usage? }` — what was said → `201`; a second is `409`. Tool `post_recording_transcript`. See Recordings below |
+| POST | `/recordings/:recordingId/correction` | `queue:work` | The written correction's body with each item a `mistake` or a `slip` → `201`; a second is `409`. Tool `post_recording_correction`. See Recordings below |
+| POST | `/recordings/:recordingId/reply` | `queue:work` | `{ text, audio (base64), mediaType, durationSeconds ≤ 60, usage? }` → `201`; the recording is analysed; a second is `409`. No MCP tool. See Recordings below |
 | GET | `/term-requests` | `queue:work` or `term:suggest` | Words waiting to be filled in, oldest first. `?status=requested\|suggested`, `?limit`. No learner |
 | PUT | `/term-requests/:requestId/suggestion` | `term:suggest` | Propose the card for one word. May carry `usage` — see below |
 
@@ -928,6 +983,18 @@ they are; `"questions": []` takes them away.
 are optional, and none of the three is allowed without `book`. A load that names `book` is the chapter's whole description, so a `topic`
 or `words` it leaves out are dropped; a load that does not name it leaves the chapter where it was. The chapter's text is its bodies,
 like any article's.
+
+A text meant for the ear carries `"mode": "listen"` and `"listeningQuestions"`: one to twenty `mcq` payloads
+(`kind: "mcq"`, `stem`, `options`, `correct`, `explanation`, `categories`, as a published question has, ADR-0014), and the article's
+`bodies` hold the text. Each question is filed as an `mcq` item owned by that learner, in their own block `listening-questions` of the skill
+(a draft, so not one of the skill's blocks on their pack page). The load is refused — `400` naming the option, or `409` naming the
+category and what the skill declares — for a key that names an option the question does not have, a category the skill does not declare, two
+questions with one stem, `listeningQuestions` without `mode: "listen"`, or a listening article with none; nothing of the batch is stored.
+A re-load that names `listeningQuestions` replaces them: a question with the same stem is the same item (its key replaced, its progress kept),
+one it no longer carries is removed with its progress; a load that names neither `mode` nor them leaves them as they are, and `"mode": "read"`
+takes them away. Removing the article (`DELETE /coach/v1/reading/:articleId`) or the pack with its history removes the questions too.
+**It travels in the archive** (`GET /archive`): the article with its `mode` and `listeningQuestions` (so the file holds the key, as it
+holds a learner's own answers), and the progress and attempts on the questions, which `POST /archive/import` files before it applies them.
 
 Returns `{ added, updated, articleIds }` — not the articles, which the caller just sent.
 

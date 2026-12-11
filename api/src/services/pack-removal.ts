@@ -22,7 +22,7 @@ export type RemovalCounts = Record<string, number>;
 /** What removing this pack would delete, collection by collection. */
 export async function countPackFootprint(ctx: ServiceContext, packId: string): Promise<RemovalCounts> {
   const c = ctx.store.collections;
-  const { blockIds, drillItemIds, submissionIds } = await keys(ctx, packId);
+  const { blockIds, drillItemIds, submissionIds, recordingIds } = await keys(ctx, packId);
 
   return {
     blocks: blockIds.length,
@@ -32,7 +32,7 @@ export async function countPackFootprint(ctx: ServiceContext, packId: string): P
     drillState: await c.drillState.countDocuments({ packId }),
     attempts: await c.attempts.countDocuments({ drillItemId: { $in: drillItemIds } }),
     submissions: submissionIds.length,
-    corrections: await c.corrections.countDocuments({ submissionId: { $in: submissionIds } }),
+    corrections: await c.corrections.countDocuments({ submissionId: { $in: [...submissionIds, ...recordingIds] } }),
     errorLog: await c.errorLog.countDocuments({ packId }),
     fineCategoryState: await c.fineCategoryState.countDocuments({ packId }),
     drillDisputes: await c.drillDisputes.countDocuments({ packId }),
@@ -48,12 +48,13 @@ export async function countPackFootprint(ctx: ServiceContext, packId: string): P
 /** Delete the pack and everything in {@link countPackFootprint}. Re-runnable: a second run finds nothing. */
 export async function removePackWithHistory(ctx: ServiceContext, packId: string): Promise<RemovalCounts> {
   const c = ctx.store.collections;
-  const { blockIds, drillItemIds, submissionIds } = await keys(ctx, packId);
+  const { blockIds, drillItemIds, submissionIds, recordingIds } = await keys(ctx, packId);
 
   // Children before parents, so an interrupted run leaves nothing pointing at something already gone
   // — and the keys above are re-derived on the next run from what is still there.
   const removed: RemovalCounts = {
-    corrections: (await c.corrections.deleteMany({ submissionId: { $in: submissionIds } })).deletedCount,
+    corrections: (await c.corrections.deleteMany({ submissionId: { $in: [...submissionIds, ...recordingIds] } }))
+      .deletedCount,
     attempts: (await c.attempts.deleteMany({ drillItemId: { $in: drillItemIds } })).deletedCount,
     blockReviews: (await c.blockReviews.deleteMany({ blockId: { $in: blockIds } })).deletedCount,
     submissions: (await c.submissions.deleteMany({ packId })).deletedCount,
@@ -78,10 +79,12 @@ export async function removePackWithHistory(ctx: ServiceContext, packId: string)
 
 async function keys(ctx: ServiceContext, packId: string) {
   const c = ctx.store.collections;
-  const [blockIds, drillItemIds, submissionIds] = await Promise.all([
+  const [blockIds, drillItemIds, submissionIds, recordingIds] = await Promise.all([
     c.blocks.distinct('_id', { packId }),
     c.drillItems.distinct('_id', { packId }),
     c.submissions.distinct('_id', { packId }),
+    // A recording's correction is filed under the recording's id, as a submission's is under its own.
+    c.recordings.distinct('_id', { packId }),
   ]);
-  return { blockIds, drillItemIds, submissionIds };
+  return { blockIds, drillItemIds, submissionIds, recordingIds };
 }

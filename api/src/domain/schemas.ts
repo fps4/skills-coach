@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { TOPIC_ID } from './topics.js';
 import { ARCHIVE_KIND } from './portable.js';
 import { fixDrillProblems } from './fix-drill.js';
+import { MAX_REPLY_BYTES, MAX_REPLY_SECONDS, RECORDING_MEDIA_TYPES } from './recordings.js';
 import type { FixPayload } from './types.js';
 
 const nonEmpty = z.string().trim().min(1);
@@ -137,6 +138,23 @@ export const lessonSchema = z.object({
 // Drill deck
 // ---------------------------------------------------------------------------
 
+/**
+ * A question carrying its own answer key (ADR-0014). A listening article carries them too
+ * (US-0029). Coherence of the key is checked by `checkMcqPayload` wherever one is accepted.
+ */
+export const mcqPayloadSchema = z.object({
+  kind: z.literal('mcq'),
+  stem: nonEmpty,
+  options: z.array(z.object({ ref: nonEmpty, text: nonEmpty })).min(2),
+  correct: z.array(nonEmpty).min(1),
+  explanation: nonEmpty,
+  distractors: z.array(z.object({ ref: nonEmpty, why: nonEmpty })).optional(),
+  // Checked against the pack's declared vocabulary at publish, where the manifest is in hand.
+  categories: z.array(nonEmpty).min(1),
+  difficulty: z.string().optional(),
+  sourceRefs: z.array(nonEmpty).optional(),
+});
+
 export const drillPayloadSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('term'),
@@ -155,18 +173,7 @@ export const drillPayloadSchema = z.discriminatedUnion('kind', [
     partsAlt: z.array(nonEmpty).min(2).optional(),
   }),
   /** A question carrying its own answer key (ADR-0014). Coherence of the key is checked below. */
-  z.object({
-    kind: z.literal('mcq'),
-    stem: nonEmpty,
-    options: z.array(z.object({ ref: nonEmpty, text: nonEmpty })).min(2),
-    correct: z.array(nonEmpty).min(1),
-    explanation: nonEmpty,
-    distractors: z.array(z.object({ ref: nonEmpty, why: nonEmpty })).optional(),
-    // Checked against the pack's declared vocabulary at publish, where the manifest is in hand.
-    categories: z.array(nonEmpty).min(1),
-    difficulty: z.string().optional(),
-    sourceRefs: z.array(nonEmpty).optional(),
-  }),
+  mcqPayloadSchema,
   /**
    * A drill for one fine category, in one of four forms, with its key (ADR-0036 §4). The key being
    * absent defaults to empty so the rules in `domain/fix-drill.ts` name what is missing; whether the
@@ -310,6 +317,13 @@ export const articleSchema = z
     bodies: z.array(articleBodySchema).min(1).max(8),
     /** Up to twenty, ordered as supplied (ADR-0035 §1). */
     questions: z.array(articleQuestionSchema).max(20).optional(),
+    /**
+     * `read` (the default) or `listen`: a text meant for the ear, which the learner is not handed
+     * until they ask to show it, and whose questions are keyed (US-0029, ADR-0035 §1, §8).
+     */
+    mode: z.enum(['read', 'listen']).optional(),
+    /** The keyed questions of a listening article, up to twenty; only with `mode: listen` (US-0029). */
+    listeningQuestions: z.array(mcqPayloadSchema).max(20).optional(),
     source: z
       .object({
         url: z.string().url().max(2_000).optional(),
@@ -345,6 +359,28 @@ export const articleSchema = z
           });
         }
       }
+    }
+    if (value.listeningQuestions !== undefined) {
+      if (value.mode !== 'listen' && value.listeningQuestions.length > 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['listeningQuestions'],
+          message: 'listening questions belong to a listening article, which names mode listen',
+        });
+      }
+      const stems = new Set<string>();
+      value.listeningQuestions.forEach((question, index) => {
+        checkMcqPayload(question, ctx, ['listeningQuestions', index]);
+        // The stem is the question's identity in the learner's own block (`domain/portable.ts`).
+        if (stems.has(question.stem)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['listeningQuestions', index, 'stem'],
+            message: 'two listening questions of an article cannot share a stem',
+          });
+        }
+        stems.add(question.stem);
+      });
     }
     // Two variants in one language means one of them is unreachable: resolution is by language, so
     // the second could never be picked and the learner would silently lose it.
@@ -600,6 +636,44 @@ export const postCorrectionSchema = z.object({
     .optional(),
   note: z.string().optional(),
   model: z.string().optional(),
+  usage: usageSchema.optional(),
+});
+
+/**
+ * What a recording's transcript is (ADR-0035 §4 step 2): the words said, as transcribed and not
+ * tidied. The service that made it is not named, and the cost of making it rides in `usage`.
+ */
+export const postTranscriptSchema = z.object({
+  text: nonEmpty.max(20_000),
+  usage: usageSchema.optional(),
+});
+
+/**
+ * The correction of a transcript (ADR-0035 §4 step 3, ADR-0036 §9): the written correction's shape,
+ * with each item either a mistake — one or more fine categories the skill declares — or a spoken slip,
+ * which names none and is counted nowhere.
+ */
+export const spokenCorrectionItemSchema = z.discriminatedUnion('kind', [
+  correctionItemSchema.extend({ kind: z.literal('mistake') }).strict(),
+  z.object({ kind: z.literal('slip'), original: nonEmpty, explanation: z.string().optional() }).strict(),
+]);
+
+export const postSpokenCorrectionSchema = postCorrectionSchema.extend({
+  items: z.array(spokenCorrectionItemSchema).default([]),
+});
+
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/** A short spoken reply (ADR-0035 §4 step 4): its text, and its audio — base64, a minute at the most. */
+export const postReplySchema = z.object({
+  text: nonEmpty.max(2_000),
+  audio: z
+    .string()
+    .min(1)
+    .max(Math.ceil((MAX_REPLY_BYTES * 4) / 3) + 4)
+    .regex(BASE64, 'audio is base64'),
+  mediaType: z.enum(RECORDING_MEDIA_TYPES),
+  durationSeconds: z.number().positive().max(MAX_REPLY_SECONDS),
   usage: usageSchema.optional(),
 });
 
@@ -1046,6 +1120,9 @@ export type SetCurrentChapterInput = z.infer<typeof setCurrentChapterSchema>;
 export type SetReadInput = z.infer<typeof setReadSchema>;
 export type UsageInput = z.infer<typeof usageSchema>;
 export type PostCorrectionInput = z.infer<typeof postCorrectionSchema>;
+export type PostTranscriptInput = z.infer<typeof postTranscriptSchema>;
+export type PostSpokenCorrectionInput = z.infer<typeof postSpokenCorrectionSchema>;
+export type PostReplyInput = z.infer<typeof postReplySchema>;
 export type PostBlockReviewInput = z.infer<typeof postBlockReviewSchema>;
 export type CreateSubmissionInput = z.infer<typeof createSubmissionSchema>;
 export type CreateLearnerTermInput = z.infer<typeof createLearnerTermSchema>;

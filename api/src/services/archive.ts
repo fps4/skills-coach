@@ -39,8 +39,10 @@ import { assignQuestionIds } from '../domain/written-answers.js';
 import { initialProgress, type DrillProgress } from '../domain/drill-progress.js';
 import { drillOrigin, type ArticleQuestion } from '../domain/types.js';
 import { termFields, termPayload } from '../domain/flashcards.js';
+import { LISTENING_BLOCK } from '../domain/listening.js';
 import type { DrillItemDoc } from '../db/collections.js';
 import { FROM_LEARNER } from './content.js';
+import { fileQuestions as fileListeningQuestions, listeningItemId } from './listening.js';
 import { archiveRecordings } from './recordings.js';
 import { bookStateIdFor } from './books.js';
 import { fineCategoryStateIdFor } from './fine-categories.js';
@@ -472,6 +474,28 @@ export async function importArchive(
   // A word brought back is a word its owner can find again (ADR-0030).
   for (const blockId of ownTermBlocks) await ctx.search?.blockChanged(blockId);
 
+  // --- a listening article's questions, too -----------------------------------
+  //
+  // Items of the learner's own listening block exist nowhere but with their article, so they are filed
+  // before any state that names them (US-0029). They are named by the block and the stem's digest, as
+  // an export names any item.
+  for (const entry of archive.articles) {
+    if (entry.mode !== 'listen' || !entry.listeningQuestions?.length) continue;
+    if (!(await c.packs.countDocuments({ _id: entry.pack }, { limit: 1 }))) continue;
+    if (!dryRun) await fileListeningQuestions(ctx, entry.pack, learnerId, entry.listeningQuestions);
+    for (const payload of entry.listeningQuestions) {
+      const ref = {
+        pack: entry.pack,
+        block: LISTENING_BLOCK.order,
+        owned: true,
+        kind: 'mcq' as const,
+        digest: contentDigest(payload),
+        own: false,
+      };
+      ownTermIds.set(itemRefKey(ref), listeningItemId(entry.pack, learnerId, payload));
+    }
+  }
+
   /** An item id, if this system actually has that item. Own words count: they were just written. */
   const resolveItem = async (ref: ItemRef): Promise<string | null> => {
     const _id = itemIdOf(ref);
@@ -861,6 +885,9 @@ export async function importArchive(
         bodies: article.bodies,
         // The questions travel with their ids, so a restored article keeps the ids its answers named.
         ...(article.questions?.length ? questionsOf(article.questions) : {}),
+        ...(article.mode === 'listen' && article.listeningQuestions?.length
+          ? { mode: 'listen' as const, listeningQuestions: article.listeningQuestions }
+          : {}),
         ...(article.source ? { source: article.source } : {}),
         ...(article.estimatedMinutes ? { estimatedMinutes: article.estimatedMinutes } : {}),
         ...bookFieldsOnLoad(undefined, article),

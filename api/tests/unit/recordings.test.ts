@@ -6,10 +6,15 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { postReplySchema, postSpokenCorrectionSchema, postTranscriptSchema } from '../../src/domain/schemas.js';
 import {
   MAX_RECORDING_BYTES,
   MAX_RECORDING_SECONDS,
+  MAX_REPLY_BYTES,
+  MAX_REPLY_SECONDS,
   RETENTION_DAYS,
+  checkReplyAudio,
+  splitSpokenItems,
   checkKeptAudio,
   unanalysedCutoff,
   unanalysedKeepUntil,
@@ -124,5 +129,97 @@ describe('how much audio one learner may hold', () => {
 
   it('refuses at the bytes', () => {
     expect(checkKeptAudio({ count: 1, bytes: 600 }, 401, limit)).toContain('past the most');
+  });
+});
+
+describe('what a spoken correction is made of', () => {
+  const mistake = {
+    kind: 'mistake' as const,
+    original: 'Ik weet dat zij is thuis',
+    corrected: 'Ik weet dat zij thuis is',
+    categories: ['verb-last'],
+  };
+  const slip = { kind: 'slip' as const, original: 'ik ik wil, eh, ik wil graag' };
+
+  it('sets a slip apart from a mistake, so only the mistakes are counted', () => {
+    const { mistakes, slips } = splitSpokenItems([mistake, slip, mistake]);
+    expect(mistakes).toHaveLength(2);
+    expect(slips).toEqual([slip]);
+  });
+
+  it('hands a mistake on in the shape a written correction counts, without its kind', () => {
+    const { mistakes } = splitSpokenItems([mistake]);
+    expect(mistakes[0]).toEqual({
+      original: mistake.original,
+      corrected: mistake.corrected,
+      categories: ['verb-last'],
+    });
+  });
+
+  it('reads a mistake with a fine category and a slip with none', () => {
+    const parsed = postSpokenCorrectionSchema.parse({ items: [mistake, slip], note: 'Goed gesproken.' });
+    expect(parsed.items.map((item) => item.kind)).toEqual(['mistake', 'slip']);
+  });
+
+  it('refuses a mistake with no category', () => {
+    expect(postSpokenCorrectionSchema.safeParse({ items: [{ ...mistake, categories: [] }] }).success).toBe(false);
+  });
+
+  it('refuses a slip that names a category, because a slip is counted nowhere', () => {
+    expect(postSpokenCorrectionSchema.safeParse({ items: [{ ...slip, categories: ['verb-last'] }] }).success).toBe(
+      false,
+    );
+  });
+
+  it('refuses an item that says neither', () => {
+    expect(postSpokenCorrectionSchema.safeParse({ items: [{ original: 'a', corrected: 'b' }] }).success).toBe(false);
+  });
+});
+
+describe('the transcript of a recording', () => {
+  it('is its words, and may carry what its transcription cost', () => {
+    const parsed = postTranscriptSchema.parse({
+      text: ' Ik ga morgen naar de winkel. ',
+      usage: { model: 'model-x', audioSeconds: 12, costUsd: 0.001 },
+    });
+    expect(parsed.text).toBe('Ik ga morgen naar de winkel.');
+    expect(parsed.usage?.audioSeconds).toBe(12);
+  });
+
+  it('is refused empty', () => {
+    expect(postTranscriptSchema.safeParse({ text: '   ' }).success).toBe(false);
+  });
+});
+
+describe('the spoken reply to a recording', () => {
+  const reply = {
+    text: 'Dat klinkt goed. Wat ga je daar kopen?',
+    audio: Buffer.from([1, 2, 3, 4]).toString('base64'),
+    mediaType: 'audio/mpeg',
+    durationSeconds: 6,
+  };
+
+  it('is a text and its audio', () => {
+    expect(postReplySchema.parse(reply)).toMatchObject({ mediaType: 'audio/mpeg', durationSeconds: 6 });
+  });
+
+  it('lasts at most a minute', () => {
+    expect(MAX_REPLY_SECONDS).toBe(60);
+    expect(postReplySchema.safeParse({ ...reply, durationSeconds: 60 }).success).toBe(true);
+    expect(postReplySchema.safeParse({ ...reply, durationSeconds: 60.5 }).success).toBe(false);
+    expect(postReplySchema.safeParse({ ...reply, durationSeconds: 0 }).success).toBe(false);
+  });
+
+  it('is refused with no text, with audio that is not base64 and with a type that is not audio', () => {
+    expect(postReplySchema.safeParse({ ...reply, text: ' ' }).success).toBe(false);
+    expect(postReplySchema.safeParse({ ...reply, audio: 'not base64!' }).success).toBe(false);
+    expect(postReplySchema.safeParse({ ...reply, mediaType: 'text/plain' }).success).toBe(false);
+  });
+
+  it('weighs at most what a minute of speech needs', () => {
+    expect(checkReplyAudio(1_000)).toEqual([]);
+    expect(checkReplyAudio(0)).toHaveLength(1);
+    expect(checkReplyAudio(MAX_REPLY_BYTES)).toEqual([]);
+    expect(checkReplyAudio(MAX_REPLY_BYTES + 1)).toHaveLength(1);
   });
 });

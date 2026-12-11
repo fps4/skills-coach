@@ -9,6 +9,12 @@ import type { DeckSummary } from './types';
 /** The topic of the cards that have none, as the api names it in a filter. */
 export const NO_TOPIC = '_none';
 
+/**
+ * The filter that names the whole deck: what "All topics" links to, so choosing it is not undone by
+ * the chapter's topic leading the deck again (US-0030).
+ */
+export const ALL_TOPICS = '_all';
+
 export interface TopicSummary {
   /** What `?topic=` carries: the cards' `group` as written, or `NO_TOPIC`. */
   id: string;
@@ -32,6 +38,31 @@ export function topicHref(blockId: string, topic?: string, mode?: 'learn'): stri
   if (topic) params.set('topic', topic);
   if (mode) params.set('mode', mode);
   return `/flashcards?${params.toString()}`;
+}
+
+/**
+ * What the flashcards ask the api for: the topic in the address, and — when the address names none
+ * and the deck was not opened to look at one card (learn mode, where a search result arrives) — that
+ * the current chapter's topic leads (US-0030). Naming a topic, or `ALL_TOPICS`, is the learner's own
+ * choice and is never led away from.
+ */
+export function topicParams(topic: string | undefined, opensLearn: boolean): { topic?: string; lead?: 'true' } {
+  if (topic !== undefined) return { topic };
+  return opensLearn ? {} : { lead: 'true' };
+}
+
+/**
+ * What the topic select shows: the topic in the address, else the one the deck opened on because the
+ * chapter leads it, else the whole deck (the empty value).
+ */
+export function selectedTopic(topic: string | undefined, openedOn: string | undefined): string {
+  if (topic === ALL_TOPICS) return '';
+  return topic ?? openedOn ?? '';
+}
+
+/** Where the select's "All topics" leads: the whole deck, explicitly, so a chapter does not lead it again. */
+export function allTopicsHref(blockId: string, mode?: 'learn'): string {
+  return topicHref(blockId, ALL_TOPICS, mode);
 }
 
 /** A topic's name: its own title, or the interface's word for the cards without one. */

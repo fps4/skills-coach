@@ -355,6 +355,10 @@ export interface Article {
   questions?: ArticleQuestion[];
   /** Every question id the article has carried, kept after the question goes so the id is never given again. */
   questionIdsEver?: string[];
+  /** `listen` for a text meant for the ear; absent for one to read (US-0029). */
+  mode?: 'listen';
+  /** A listening article's keyed questions as loaded; filed as the learner's own items (`services/listening.ts`). */
+  listeningQuestions?: McqPayload[];
   source?: ArticleSource;
   estimatedMinutes?: number;
   /** The book it is a chapter of, with its place, topic and word list (US-0034). All absent for an article in none. */
@@ -671,6 +675,8 @@ export interface Correction {
   submissionId: string;
   learnerId: string;
   items: CorrectionItem[];
+  /** Spoken slips of a recording's transcript, kept as said and counted nowhere (ADR-0036 §9). */
+  slips?: { original: string; explanation?: string }[];
   categoryTally: Record<string, number>;
   /** Advisory only — never a persisted consequential score. See AGENTS.md. */
   ratings?: Ratings;
