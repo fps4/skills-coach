@@ -278,6 +278,90 @@ describeIfMongo('the worker role', () => {
     expect(heard.rawPayload.equals(audio)).toBe(true);
   });
 
+  it('posts the transcript, the correction and the reply of a recording, and only those', async () => {
+    const me = await call('GET', '/api/v1/me', 'learner-token');
+    const learnerId = me.json().learner.learnerId as string;
+    await call('POST', `/coach/v1/packs/${WORDS.packId}/blocks`, 'coach-token', {
+      order: 2,
+      slug: 'speaking',
+      title: 'Speaking',
+      lessons: [
+        { order: 1, title: 'Talk', sections: [{ id: 'spreek', kind: 'speak', prompt: 'Vertel over je dag.' }] },
+      ],
+    });
+    const stored = await harness.app.inject({
+      method: 'POST',
+      url: '/api/v1/recordings?lessonId=words-skill.b2.l1&sectionId=spreek&durationSeconds=5',
+      headers: { ...auth('learner-token'), 'content-type': 'audio/ogg' },
+      payload: Buffer.from([3, 1, 4, 1, 5, 9, 2, 6]),
+    });
+    const id = stored.json().recording.recordingId as string;
+    const usage = { model: 'model-x', audioSeconds: 5, costUsd: 0.0377 };
+
+    const transcript = await call('POST', `/coach/v1/recordings/${id}/transcript`, 'worker-token', {
+      text: 'Ik ben vandaag naar de winkel gegaan.',
+      usage,
+    });
+    expect(transcript.statusCode).toBe(201);
+
+    // WORDS declares no error categories, so what it can post is a slip, which names none.
+    const corrected = await call('POST', `/coach/v1/recordings/${id}/correction`, 'worker-token', {
+      items: [{ kind: 'slip', original: 'ik ik ben' }],
+      usage,
+    });
+    expect(corrected.statusCode).toBe(201);
+
+    const replied = await call('POST', `/coach/v1/recordings/${id}/reply`, 'worker-token', {
+      text: 'Wat heb je daar gekocht?',
+      audio: Buffer.from([2, 7, 1, 8]).toString('base64'),
+      mediaType: 'audio/mpeg',
+      durationSeconds: 3,
+      usage,
+    });
+    expect(replied.statusCode).toBe(201);
+
+    // The responses name no learner and no cost, and do not repeat what was said.
+    for (const response of [transcript, corrected, replied]) {
+      const body = JSON.stringify(response.json());
+      expect(body).not.toContain(learnerId);
+      expect(body).not.toContain('0.0377');
+      expect(body).not.toContain('winkel');
+    }
+    // The learner reads their own week, with the three posts' cost in it.
+    const mine = await call('GET', '/api/v1/me/usage', 'learner-token');
+    expect(mine.json().usage).toMatchObject({ costUsd: 0.1131, audioSeconds: 15 });
+
+    // A second of each is a conflict, and the learner's routes stay shut to the worker.
+    expect(
+      (await call('POST', `/coach/v1/recordings/${id}/transcript`, 'worker-token', { text: 'Nog.' })).statusCode,
+    ).toBe(409);
+    expect(
+      (await call('POST', `/coach/v1/recordings/${id}/correction`, 'worker-token', { items: [] })).statusCode,
+    ).toBe(409);
+    expect(
+      (
+        await call('POST', `/coach/v1/recordings/${id}/reply`, 'worker-token', {
+          text: 'Nog.',
+          audio: 'AQID',
+          mediaType: 'audio/mpeg',
+          durationSeconds: 1,
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect((await call('GET', `/api/v1/recordings/${id}/reply/audio`, 'worker-token')).statusCode).toBe(403);
+
+    // The learner cannot post any of them.
+    for (const [route, payload] of [
+      ['transcript', { text: 'x' }],
+      ['correction', { items: [] }],
+      ['reply', { text: 'x', audio: 'AQID', mediaType: 'audio/mpeg', durationSeconds: 1 }],
+    ] as const) {
+      expect((await call('POST', `/coach/v1/recordings/${id}/${route}`, 'learner-token', payload)).statusCode).toBe(
+        403,
+      );
+    }
+  });
+
   it('lists the drill requests a correction of its own queued and posts six drills for one, and only that', async () => {
     const fine = {
       id: 'verb-last',

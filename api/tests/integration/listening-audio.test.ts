@@ -15,6 +15,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createContext, type ServiceContext } from '../../src/services/context.js';
 import { removePackWithHistory } from '../../src/services/pack-removal.js';
+import { listeningBlockId } from '../../src/services/listening.js';
 import { LISTENING_AUDIO_MAX_BYTES } from '../../src/domain/listening-audio.js';
 import { auth, createHarness, mongoAvailable, TEST_PACK, type Harness } from './helpers.js';
 
@@ -365,6 +366,82 @@ describeIfMongo('the audio of a listening text', () => {
       );
       expect(theirs).toBeTruthy();
       expect(ctx).toBeTruthy();
+    });
+  });
+
+  describe('its questions', () => {
+    const blockOf = () => listeningBlockId(TEST_PACK.packId, learnerId);
+    const deck = async (token = 'learner-token') =>
+      (await call('GET', `/api/v1/drills?blockId=${encodeURIComponent(blockOf())}`, token)).json();
+    const itemId = async () => (await harness.store.collections.drillItems.findOne({ learnerId }))?._id as string;
+    const attempt = (id: string) =>
+      call('POST', `/api/v1/drills/${id}/attempts`, 'learner-token', { stage: 1, given: ['a'] });
+    const startQuiz = () => call('POST', '/api/v1/quiz/sessions', 'learner-token', { blockId: blockOf() });
+    const giveAudio = async () => {
+      for (const item of await queue()) await post(item.requestId, bytesOf(1));
+    };
+
+    it('are not offered in the deck, its counts, a sitting or today’s drills, and take no answer, while the audio is being prepared', async () => {
+      await loadOne();
+      const id = await itemId();
+
+      const before = await deck();
+      expect(before.items).toHaveLength(0);
+      expect(JSON.stringify(before.summary)).not.toMatch(/"total":[1-9]/);
+      expect((await startQuiz()).statusCode).toBe(404);
+      const today = await call('GET', '/api/v1/drills/today', 'learner-token');
+      expect(JSON.stringify(today.json())).not.toContain(id);
+
+      const refused = await attempt(id);
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().error.message).toContain('audio');
+      expect(refused.json().error.message).toContain('being prepared');
+      expect(await harness.store.collections.attempts.countDocuments({ drillItemId: id })).toBe(0);
+    });
+
+    it('appear in each of them once the audio is ready', async () => {
+      await loadOne();
+      const id = await itemId();
+      await giveAudio();
+
+      const after = await deck();
+      expect(after.items).toHaveLength(1);
+      expect(after.summary.total).toBe(1);
+      expect((await startQuiz()).statusCode).toBe(201);
+      expect((await attempt(id)).statusCode).toBe(200);
+    });
+
+    it('stay offered while the audio is made again for changed wording, because the old audio still plays', async () => {
+      await loadOne();
+      await giveAudio();
+      await loadOne('verhuizing', 'Een andere tekst over een verhuizing.');
+      expect(await queue()).toHaveLength(1);
+
+      expect((await deck()).items).toHaveLength(1);
+      expect((await attempt(await itemId())).statusCode).toBe(200);
+    });
+
+    it('are withheld for the text that has no audio and offered for the one that has, in one deck', async () => {
+      await loadOne('een');
+      await giveAudio();
+      await loadOne('twee', 'Een tweede tekst voor het gehoor.');
+      const withAudio = await harness.store.collections.articles.findOne({ slug: 'een', learnerId });
+      expect(withAudio).toBeTruthy();
+      // Same stem in both texts is one item; it is offered as the first text has audio.
+      expect((await deck()).items).toHaveLength(1);
+    });
+
+    it('are another learner’s own: nothing of them is in someone else’s deck', async () => {
+      await loadOne();
+      await giveAudio();
+      const other = (await call('GET', '/api/v1/me', 'other-token')).json().learner.learnerId as string;
+      const theirs = await call(
+        'GET',
+        `/api/v1/drills?blockId=${encodeURIComponent(listeningBlockId(TEST_PACK.packId, other))}`,
+        'other-token',
+      );
+      expect(theirs.statusCode).toBe(200);
+      expect(theirs.json().items).toHaveLength(0);
     });
   });
 

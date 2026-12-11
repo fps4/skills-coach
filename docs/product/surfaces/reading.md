@@ -326,6 +326,48 @@ make import-reading SOURCE=./articles PACKID=… LEARNER=…
 - The importer validates with the **same schema** the API publishes through, so a file that would be
   refused on publish is refused here, where the filename is still in hand to name in the error.
 
+### Loading a textbook
+
+A textbook is loaded from a **folder of chapter files** with `--book` ([US-0033](https://maestro.fps4.nl/artifacts/art-kxj3r267sz)),
+an operator task like the library's: run it where the book's files are, with a folder the operator names. The folder
+stays outside this repository (ADR-0006) — a book's text is a publisher's and the learner's own — and the importer
+prints no chapter text: its output and errors name files, slugs, orders and counts, never what a file says.
+
+```
+make import-book BOOK=~/books/my-textbook PACKID=… LEARNER=… [BOOKSLUG=…] [DRYRUN=1]
+cd api && npm run import:reading -- --book ~/books/my-textbook --pack … --learner … [--book-slug …] [--dry-run]
+```
+
+```
+my-textbook/
+  01-begroeting.nl.md      <order>-<slug>.<language>.md
+  01-begroeting.en.md      the same chapter in another language: same order, same slug
+  02-op-het-station.nl.md
+```
+
+Each file is YAML frontmatter and then markdown, as an article is, with the chapter's facts in the frontmatter:
+
+```
+---
+title: Begroeting                # or a leading "# Begroeting" heading
+topic: Mensen begroeten          # optional: what the chapter is about, in a line
+words: [de begroeting, groeten]  # optional: the chapter's word list, up to 200
+---
+```
+
+- **The name is the place.** The number before the first dash is the chapter's `order`; the slug is what a later load
+  finds it by. The book's slug is the folder's name in lower case, or `--book-slug`.
+- **A bad book loads nothing.** Every file is read first. A file with no order prefix, a duplicate order, languages of
+  one chapter at different places, no title, no text, a topic or word list of the wrong shape, or anything the API would
+  refuse, stops the run before a request is made, and every such file is named. A parse error says the front matter
+  is not valid, never what is in it.
+- **A listening text is not a chapter.** A `<slug>.listening.md` in a book's folder stops the load, naming the file; load it with `--source`.
+- **`--dry-run`** reads and checks the whole folder, lists each chapter by order, slug, languages and the size of its
+  word list, and sends nothing.
+- **Load it again after a fix.** A chapter is found by its slug and replaced in place: the learner's read marks and the
+  chapter they set stay, and a chapter whose file did not change comes back as it was. A chapter dropped from the folder
+  is not removed from the book; the importer only adds and updates.
+
 ## Deliberate refusals
 
 - **No machine translation** anywhere in the runtime.

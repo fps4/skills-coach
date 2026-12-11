@@ -182,8 +182,8 @@ export interface UsageDoc {
   outputTokens: number;
   audioSeconds: number;
   costUsd: number;
-  /** The post it came with: a word suggestion, or the correction of a submission. */
-  source: { kind: 'term-suggestion' | 'correction' | 'drills' | 'listening-audio'; id: string };
+  /** The post it came with: a word suggestion, the correction of a submission or of a recording, or a recording's transcript or reply. */
+  source: { kind: 'term-suggestion' | 'correction' | 'drills' | 'transcript' | 'reply' | 'listening-audio'; id: string };
 }
 
 /** Per learner, per drill item: the spaced-repetition state. */
@@ -217,6 +217,19 @@ export interface RecordingDoc {
   analysedAt?: Date;
   audioKept: boolean;
   audioDeletedAt?: Date;
+  /** What was said, as posted (ADR-0035 §4 step 2). Set once; a second post is a conflict. */
+  transcript?: { text: string; at: Date };
+  /**
+   * When its transcript was corrected (step 3). The correction itself is a document of `corrections`
+   * keyed, as a submission's is, by this recording's id, so one rule — one correction, the first —
+   * holds for both.
+   */
+  correctedAt?: Date;
+  /**
+   * The short reply (step 4): its text, and its audio, a file in the `recordings` bucket that is
+   * deleted with the recording's own. Posting it finishes the analysis.
+   */
+  reply?: { text: string; fileId: ObjectId; mediaType: string; bytes: number; durationSeconds: number; at: Date };
 }
 
 /**

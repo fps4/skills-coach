@@ -13,7 +13,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireCapability } from '../auth/plugin.js';
-import { MAX_RECORDING_BYTES, mediaTypeOf } from '../domain/recordings.js';
+import { MAX_RECORDING_BYTES, MAX_REPLY_BYTES, mediaTypeOf } from '../domain/recordings.js';
+import { postReplySchema } from '../domain/schemas.js';
 import type { Learner } from '../domain/types.js';
 import * as audit from '../services/audit.js';
 import * as learners from '../services/learners.js';
@@ -28,6 +29,9 @@ const uploadQuerySchema = z.object({
   articleId: z.string().min(1).max(512).optional(),
   questionId: z.string().min(1).max(200).optional(),
 });
+
+/** A reply's body is its audio in base64 beside its text, so it may be larger than the app's default. */
+const REPLY_ROUTE = { bodyLimit: Math.ceil((MAX_REPLY_BYTES * 4) / 3) + 64 * 1024 };
 
 /** The prompt a query names: a lesson's speaking section, or an article's question — exactly one of them. */
 function promptOf(query: z.infer<typeof uploadQuerySchema>): recordings.RecordingInput['prompt'] {
@@ -116,6 +120,14 @@ export async function registerRecordingRoutes(app: FastifyInstance, ctx: Service
       return sendAudio(reply, audio);
     });
 
+    /** The audio of the reply to the learner's own recording. Another's is a `404`, and so is none yet or one deleted. */
+    scope.get('/api/v1/recordings/:recordingId/reply/audio', async (request, reply) => {
+      const learner = await caller(request);
+      const { recordingId } = request.params as { recordingId: string };
+      const audio = await recordings.openOwnReplyAudio(ctx, learner.learnerId, recordingId);
+      return sendAudio(reply, audio);
+    });
+
     // --- the queue's: the worker's and a coach's -----------------------------
 
     /** Recordings waiting, oldest first, each with its prompt, categories and profile — and no learner. */
@@ -128,6 +140,25 @@ export async function registerRecordingRoutes(app: FastifyInstance, ctx: Service
         })
         .parse(request.query);
       return { recordings: await recordings.listQueue(ctx, query) };
+    });
+
+    /**
+     * The short spoken reply (ADR-0035 §4 step 4): `{ text, audio (base64), mediaType, durationSeconds, usage? }`,
+     * up to a minute of audio → `201`, and the recording is analysed. A second is a `409`. It is here and not
+     * in `coach.ts` because it carries audio: a tool cannot send it, and its body is larger than a coach post's.
+     */
+    scope.post('/coach/v1/recordings/:recordingId/reply', REPLY_ROUTE, async (request, reply) => {
+      const auth = requireCapability(request, 'queue:work');
+      const { recordingId } = request.params as { recordingId: string };
+      const result = await recordings.postReply(ctx, recordingId, postReplySchema.parse(request.body));
+
+      await audit.record(ctx, {
+        principal: auth.principal,
+        action: 'recording.reply.post',
+        resource: `recording/${recordingId}`,
+        meta: { transport: 'http' },
+      });
+      return reply.status(201).send(result);
     });
 
     /** The audio of one queued recording. A `404` once it has been deleted. */

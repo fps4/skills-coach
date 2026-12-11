@@ -26,8 +26,9 @@ import { conflict, invalid, notFound } from '../http/errors.js';
 import { checkListeningAudio, decideOnLoad, spokenTextOf, wordingDigest } from '../domain/listening-audio.js';
 import { usageSchema } from '../domain/schemas.js';
 import type { ArticleMode } from '../domain/listening.js';
-import type { ArticleBody } from '../domain/types.js';
+import type { ArticleBody, McqPayload } from '../domain/types.js';
 import type { ListeningAudioDoc } from '../db/collections.js';
+import { listeningItemId } from './listening.js';
 import { newEventId, type ServiceContext } from './context.js';
 import * as usage from './usage.js';
 
@@ -284,4 +285,51 @@ export async function storeAudio(
 
   if (cost) await usage.recordUsage(ctx, claimed.learnerId, cost, { kind: 'listening-audio', id: requestId });
   return { requestId, mediaType: input.mediaType as string, bytes: input.audio.length };
+}
+
+// ---------------------------------------------------------------------------
+// The questions wait for the audio
+// ---------------------------------------------------------------------------
+
+/**
+ * The ids of this learner's listening questions that are not to be offered yet: those of a listening
+ * text whose audio has never arrived. Derived on every read from the articles and the audio, never kept.
+ * A text whose audio is being made again after its wording changed still has the old audio, which still
+ * plays, so its questions — the ones the load left it with — stay offered until the new arrives (US-0028).
+ * An item two texts both ask is withheld only while neither has audio.
+ */
+export async function withheldQuestionIds(ctx: ServiceContext, learnerId: string): Promise<Set<string>> {
+  const c = ctx.store.collections;
+  const articles = await c.articles
+    .find({ learnerId, mode: 'listen' })
+    .project<{ _id: string; packId: string; listeningQuestions?: McqPayload[] }>({
+      packId: 1,
+      listeningQuestions: 1,
+    })
+    .toArray();
+  if (articles.length === 0) return new Set();
+
+  const ready = new Set(await c.listeningAudio.distinct('articleId', { learnerId, status: 'ready' }));
+  const idsOf = (article: (typeof articles)[number]): string[] =>
+    (article.listeningQuestions ?? []).map((payload) => listeningItemId(article.packId, learnerId, payload));
+  const offered = new Set(articles.filter((article) => ready.has(article._id)).flatMap(idsOf));
+  return new Set(
+    articles
+      .filter((article) => !ready.has(article._id))
+      .flatMap(idsOf)
+      .filter((id) => !offered.has(id)),
+  );
+}
+
+/** The message a learner is given for a question whose text has no audio yet. */
+export const AUDIO_PREPARING =
+  'the audio of this listening text is being prepared; its questions open when it is ready';
+
+/** Refuse an attempt at a listening question whose audio is still being prepared (`409`). */
+export async function assertQuestionOffered(
+  ctx: ServiceContext,
+  learnerId: string,
+  drillItemId: string,
+): Promise<void> {
+  if ((await withheldQuestionIds(ctx, learnerId)).has(drillItemId)) throw conflict(AUDIO_PREPARING);
 }

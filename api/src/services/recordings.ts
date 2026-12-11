@@ -13,16 +13,34 @@
  * fine error categories and the learner's domain profile, and no learner id, name or email. It carries
  * no lesson or article id either: those embed a hash of the owner (`context.ts`), so they are derived
  * from the learner. The id of a recording is a random uuid, opaque to the one holding it.
+ *
+ * **What the worker posts back, and what it is answered with.** Three posts, in order (ADR-0035 §4 steps
+ * 2–4): the transcript, its correction, and a short spoken reply. Each is stored once — a second is a
+ * `409` and the first stands, also when two arrive at once — and each carries the cost of making it,
+ * filed against the learner by `usage.ts`. The correction goes through the same `correctPiece` a written
+ * answer's does, so its mistakes are counted on their fine categories and ask for drills as writing's do
+ * (ADR-0036 §9); its slips are kept as said and counted nowhere. What a post is answered with is the
+ * least it can be: no transcript, no correction's items, no learner, nothing derived from one.
  */
 
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { GridFSBucket, ObjectId, type Db } from 'mongodb';
-import { invalid, notFound } from '../http/errors.js';
+import { conflict, invalid, notFound } from '../http/errors.js';
 import { fineCategoriesOf, type ResolvedFineCategory } from '../domain/fine-categories.js';
 import { pickBody } from '../domain/reading.js';
 import {
+  postReplySchema,
+  postSpokenCorrectionSchema,
+  postTranscriptSchema,
+  type PostReplyInput,
+  type PostSpokenCorrectionInput,
+  type PostTranscriptInput,
+} from '../domain/schemas.js';
+import {
   ARCHIVE_AUDIO_MAX_BYTES,
+  checkReplyAudio,
+  splitSpokenItems,
   archiveRecordingSchema,
   checkKeptAudio,
   checkRecording,
@@ -34,10 +52,13 @@ import {
   type RecordingPrompt,
   type RecordingStatus,
 } from '../domain/recordings.js';
-import type { LearnerProfile } from '../domain/types.js';
+import type { Correction, CorrectionItem, LearnerProfile } from '../domain/types.js';
 import type { RecordingDoc } from '../db/collections.js';
-import { getLessonFor, getPack } from './content.js';
+import { getBlock, getLesson, getLessonFor, getPack } from './content.js';
+import { correctPiece } from './corrections.js';
 import { newEventId, type ServiceContext } from './context.js';
+import { wordsOfPiece } from './fine-categories.js';
+import { currentBlockPlace } from './submissions.js';
 import * as usage from './usage.js';
 
 export const BUCKET_NAME = 'recordings';
@@ -69,9 +90,41 @@ export interface Recording {
   audioDeletedAt: Date | null;
   /** Whether it waits on the weekly model limit, so the page can say why nothing has come (ADR-0035 §7). */
   waitsForWeeklyLimit: boolean;
+  /** What was said, once the worker has posted it: the learner reads it at once. */
+  transcript: { text: string; at: Date } | null;
+  /** The correction of the transcript: its mistakes, and its slips marked apart. Null until posted. */
+  correction: SpokenCorrection | null;
+  /** The short spoken reply: its text, and whether its audio can be played (it goes with the recording's). */
+  reply: { text: string; mediaType: string; durationSeconds: number; at: Date; audioKept: boolean } | null;
 }
 
-const toRecording = (doc: RecordingDoc, waitsForWeeklyLimit: boolean, unanalysedKeepDays: number): Recording => ({
+/** A transcript's correction as its learner reads it — the cost and who made it are not theirs to see. */
+export interface SpokenCorrection {
+  correctionId: string;
+  items: CorrectionItem[];
+  slips: { original: string; explanation?: string }[];
+  categoryTally: Record<string, number>;
+  ratings?: Correction['ratings'];
+  note?: string;
+  at: Date;
+}
+
+const toSpokenCorrection = (correction: Correction): SpokenCorrection => ({
+  correctionId: correction.correctionId,
+  items: correction.items,
+  slips: correction.slips ?? [],
+  categoryTally: correction.categoryTally,
+  ...(correction.ratings ? { ratings: correction.ratings } : {}),
+  ...(correction.note ? { note: correction.note } : {}),
+  at: correction.at,
+});
+
+const toRecording = (
+  doc: RecordingDoc,
+  waitsForWeeklyLimit: boolean,
+  unanalysedKeepDays: number,
+  correction: Correction | null = null,
+): Recording => ({
   recordingId: doc._id,
   prompt: doc.prompt,
   status: doc.status,
@@ -88,6 +141,17 @@ const toRecording = (doc: RecordingDoc, waitsForWeeklyLimit: boolean, unanalysed
       : unanalysedKeepUntil(doc.createdAt, unanalysedKeepDays),
   audioDeletedAt: doc.audioDeletedAt ?? null,
   waitsForWeeklyLimit,
+  transcript: doc.transcript ?? null,
+  correction: correction ? toSpokenCorrection(correction) : null,
+  reply: doc.reply
+    ? {
+        text: doc.reply.text,
+        mediaType: doc.reply.mediaType,
+        durationSeconds: doc.reply.durationSeconds,
+        at: doc.reply.at,
+        audioKept: doc.audioKept,
+      }
+    : null,
 });
 
 export interface RecordingInput {
@@ -195,7 +259,15 @@ async function resolvePrompt(
 export async function getRecording(ctx: ServiceContext, learnerId: string, recordingId: string): Promise<Recording> {
   const doc = await ownDoc(ctx, learnerId, recordingId);
   const waits = doc.status === 'pending' && (await usage.overLimit(ctx, learnerId));
-  return toRecording(doc, waits, ctx.config.recordings.unanalysedKeepDays);
+  const correction = doc.correctedAt
+    ? await ctx.store.collections.corrections.findOne({ submissionId: doc._id })
+    : null;
+  return toRecording(
+    doc,
+    waits,
+    ctx.config.recordings.unanalysedKeepDays,
+    correction ? { ...correction, correctionId: correction._id } : null,
+  );
 }
 
 async function ownDoc(ctx: ServiceContext, learnerId: string, recordingId: string): Promise<RecordingDoc> {
@@ -232,6 +304,24 @@ export async function openOwnAudio(
   return openAudio(ctx, await ownDoc(ctx, learnerId, recordingId));
 }
 
+/**
+ * The audio of the reply to one of this learner's recordings. Another's is a `404`, and so is a
+ * recording with no reply yet or whose audio has been deleted.
+ */
+export async function openOwnReplyAudio(
+  ctx: ServiceContext,
+  learnerId: string,
+  recordingId: string,
+): Promise<RecordingAudio> {
+  const doc = await ownDoc(ctx, learnerId, recordingId);
+  if (!doc.reply || !doc.audioKept) throw notFound(`reply to recording ${recordingId}`);
+  return {
+    mediaType: doc.reply.mediaType,
+    bytes: doc.reply.bytes,
+    stream: recordingBucket(ctx.store.db).openDownloadStream(doc.reply.fileId),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // The queue
 // ---------------------------------------------------------------------------
@@ -253,6 +343,14 @@ export interface QueuedRecording {
   fineCategories: ResolvedFineCategory[];
   /** The learner's working world, so the correction can be written for it. Null when they gave none. */
   profile: LearnerProfile | null;
+  /**
+   * Where the worker has got to, so it picks up where it left off and posts nothing twice: the
+   * transcript once posted (the work its correction and reply are made from), and whether each of the
+   * other two has been.
+   */
+  transcript: string | null;
+  corrected: boolean;
+  replied: boolean;
 }
 
 /**
@@ -300,6 +398,9 @@ export async function listQueue(
       article,
       fineCategories: fineCategoriesOf(pack),
       profile: learner?.profile ?? null,
+      transcript: doc.transcript?.text ?? null,
+      corrected: doc.correctedAt !== undefined,
+      replied: doc.reply !== undefined,
     });
     if (queued.length >= wanted) break;
   }
@@ -314,14 +415,196 @@ export async function openQueuedAudio(ctx: ServiceContext, recordingId: string):
 }
 
 // ---------------------------------------------------------------------------
+// What the worker posts: the transcript, its correction, a reply (ADR-0035 §4 steps 2-4)
+// ---------------------------------------------------------------------------
+
+/** What posting a transcript answers: that it was stored. The words are not echoed back. */
+export interface PostedTranscript {
+  recordingId: string;
+  stored: 'transcript';
+  at: Date;
+}
+
+/** What posting a correction answers: that it was stored, and the counts of its mistakes by category. */
+export interface PostedSpokenCorrection {
+  recordingId: string;
+  stored: 'correction';
+  correctionId: string;
+  categoryTally: Record<string, number>;
+  /** How many slips it set apart — counted here only as a number, and nowhere on the learner's record. */
+  slips: number;
+  at: Date;
+}
+
+/** What posting a reply answers: that it was stored, and that the recording is analysed. */
+export interface PostedReply {
+  recordingId: string;
+  stored: 'reply';
+  status: 'analysed';
+  at: Date;
+}
+
+/** A recording by its id, for the one posting: the worker or a coach, who is never told whose it is. */
+async function queuedDoc(ctx: ServiceContext, recordingId: string): Promise<RecordingDoc> {
+  const doc = await ctx.store.collections.recordings.findOne({ _id: recordingId });
+  if (!doc) throw notFound(`recording ${recordingId}`);
+  return doc;
+}
+
+/**
+ * Store what was said, as posted (step 2). The learner can read it at once. A second transcript is a
+ * `409` and the first stands: the write is conditioned on there being none, so two posts at once
+ * cannot both be stored. What it cost is filed against the learner, after it is stored.
+ */
+export async function postTranscript(
+  ctx: ServiceContext,
+  recordingId: string,
+  input: PostTranscriptInput,
+): Promise<PostedTranscript> {
+  const parsed = postTranscriptSchema.parse(input);
+  const doc = await queuedDoc(ctx, recordingId);
+
+  const at = ctx.now();
+  const stored = await ctx.store.collections.recordings.updateOne(
+    { _id: recordingId, transcript: { $exists: false } },
+    { $set: { transcript: { text: parsed.text, at } } },
+  );
+  if (stored.matchedCount === 0) {
+    // Another post got there first, or the recording went in between.
+    await queuedDoc(ctx, recordingId);
+    throw conflict(`recording ${recordingId} already has its transcript`);
+  }
+
+  if (parsed.usage) await usage.recordUsage(ctx, doc.learnerId, parsed.usage, { kind: 'transcript', id: recordingId });
+  return { recordingId, stored: 'transcript', at };
+}
+
+/**
+ * Correct the transcript (step 3). It is `correctPiece` — the same validation of categories, the same
+ * counting on the error log and on the fine categories' states, the same request for drills, the same
+ * `409` on a second with the first left standing — fed the mistakes only. Slips are kept on the
+ * correction as said and are counted nowhere. The transcript must be there first: a correction is of it.
+ */
+export async function correctRecording(
+  ctx: ServiceContext,
+  recordingId: string,
+  input: PostSpokenCorrectionInput,
+): Promise<PostedSpokenCorrection> {
+  const parsed = postSpokenCorrectionSchema.parse(input);
+  const doc = await queuedDoc(ctx, recordingId);
+  if (!doc.transcript) throw conflict(`recording ${recordingId} has no transcript to correct yet`);
+  const transcript = doc.transcript.text;
+
+  const { mistakes, slips } = splitSpokenItems(parsed.items);
+  const { correction } = await correctPiece(
+    ctx,
+    {
+      id: recordingId,
+      what: `recording ${recordingId}`,
+      learnerId: doc.learnerId,
+      packId: doc.packId,
+      words: wordsOfPiece([{ ref: 'transcript', text: transcript }]),
+      place: () => placeOf(ctx, doc),
+      stored: async (now) => {
+        await ctx.store.collections.recordings.updateOne({ _id: recordingId }, { $set: { correctedAt: now } });
+      },
+      slips: slips.map(({ original, explanation }) => ({ original, ...(explanation ? { explanation } : {}) })),
+    },
+    { ...parsed, items: mistakes },
+  );
+  return {
+    recordingId,
+    stored: 'correction',
+    correctionId: correction.correctionId,
+    categoryTally: correction.categoryTally,
+    slips: slips.length,
+    at: correction.at,
+  };
+}
+
+/**
+ * Where a recording's mistakes are counted, as a written answer's are: in the block of the lesson it
+ * answered, or — for an article's question, or a lesson since taken down — in the block the learner is on.
+ */
+async function placeOf(ctx: ServiceContext, doc: RecordingDoc): Promise<{ blockOrder: number; ref: string }> {
+  if (doc.prompt.kind === 'lesson') {
+    const lesson = await getLesson(ctx, doc.prompt.lessonId).catch(() => null);
+    const block = lesson ? await getBlock(ctx, lesson.blockId).catch(() => null) : null;
+    if (block) return { blockOrder: block.order, ref: doc.prompt.lessonId };
+  }
+  const ref = doc.prompt.kind === 'lesson' ? doc.prompt.lessonId : `article:${doc.prompt.articleId}`;
+  return currentBlockPlace(ctx, doc.learnerId, doc.packId, ref);
+}
+
+/**
+ * Store the short spoken reply (step 4): its text, and its audio, a minute at the most, held beside the
+ * recording's own. Storing it finishes the analysis, so in the same write the recording is analysed and
+ * its thirty days start (ADR-0035 §9) — the first instant stands, as `markAnalysed` leaves it. A second
+ * reply is a `409`: the write is conditioned on there being none, and the audio that lost the race goes
+ * out again, so a refused post leaves nothing behind. The transcript must be there first: a reply
+ * answers what was said.
+ */
+export async function postReply(ctx: ServiceContext, recordingId: string, input: PostReplyInput): Promise<PostedReply> {
+  const parsed = postReplySchema.parse(input);
+  const doc = await queuedDoc(ctx, recordingId);
+  if (!doc.transcript) throw conflict(`recording ${recordingId} has no transcript to reply to yet`);
+  if (doc.reply) throw conflict(`recording ${recordingId} already has its reply`);
+  if (!doc.audioKept) throw conflict(`recording ${recordingId} no longer keeps its audio, so it takes no reply`);
+
+  const audio = Buffer.from(parsed.audio, 'base64');
+  const problems = checkReplyAudio(audio.length);
+  if (problems.length > 0) throw invalid(problems.join('; '), { problems });
+
+  const bucket = recordingBucket(ctx.store.db);
+  const fileId = new ObjectId();
+  await pipeline(Readable.from([audio]), bucket.openUploadStreamWithId(fileId, `${recordingId}.reply`));
+
+  const at = ctx.now();
+  let stored;
+  try {
+    stored = await ctx.store.collections.recordings.updateOne(
+      // `audioKept` is part of the condition: a reply stored after the clean-up has been through would
+      // hold audio that no later run selects, so it would never be deleted.
+      { _id: recordingId, audioKept: true, transcript: { $exists: true }, reply: { $exists: false } },
+      {
+        $set: {
+          reply: {
+            text: parsed.text,
+            fileId,
+            mediaType: parsed.mediaType,
+            bytes: audio.length,
+            durationSeconds: parsed.durationSeconds,
+            at,
+          },
+          status: 'analysed' as const,
+          analysedAt: doc.analysedAt ?? at,
+        },
+      },
+    );
+  } catch (error) {
+    await bucket.delete(fileId).catch(() => undefined);
+    throw error;
+  }
+  if (stored.matchedCount === 0) {
+    await bucket.delete(fileId).catch(() => undefined);
+    const now = await queuedDoc(ctx, recordingId);
+    if (!now.audioKept) throw conflict(`recording ${recordingId} no longer keeps its audio, so it takes no reply`);
+    throw conflict(`recording ${recordingId} already has its reply`);
+  }
+
+  if (parsed.usage) await usage.recordUsage(ctx, doc.learnerId, parsed.usage, { kind: 'reply', id: recordingId });
+  return { recordingId, stored: 'reply', status: 'analysed', at };
+}
+
+// ---------------------------------------------------------------------------
 // Analysis, and thirty days after it
 // ---------------------------------------------------------------------------
 
 /**
- * Record that a recording has been analysed, which starts its thirty days (ADR-0035 §9). Called by
- * the posts that finish an analysis — the transcript and the correction (US-0022) — never by a route
- * of its own. Marking one already analysed leaves its first instant standing, as a second correction
- * leaves the first.
+ * Record that a recording has been analysed, which starts its thirty days (ADR-0035 §9). It never has
+ * a route of its own: `postReply` finishes an analysis and says so in the same write that stores the
+ * reply, so a reply is never stored without its thirty days started. Marking one already analysed
+ * leaves its first instant standing, as a second correction leaves the first.
  */
 export async function markAnalysed(ctx: ServiceContext, recordingId: string): Promise<void> {
   const result = await ctx.store.collections.recordings.updateOne(
@@ -334,6 +617,11 @@ export async function markAnalysed(ctx: ServiceContext, recordingId: string): Pr
   ) {
     throw notFound(`recording ${recordingId}`);
   }
+}
+
+/** The driver says "File not found for id …" when the bytes are already gone, which is no error here. */
+function ignoreMissingFile(error: unknown): void {
+  if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
 }
 
 /**
@@ -362,11 +650,20 @@ export async function deleteExpiredAudio(ctx: ServiceContext, now: Date = ctx.no
       const docs = await c.recordings.find(filter).limit(100).toArray();
       if (docs.length === 0) break;
       for (const doc of docs) {
-        await bucket.delete(doc.fileId).catch((error: unknown) => {
-          // The driver says "File not found for id …" when the bytes are already gone.
-          if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
-        });
-        await c.recordings.updateOne({ _id: doc._id }, { $set: { audioKept: false, audioDeletedAt: now } });
+        for (const fileId of [doc.fileId, ...(doc.reply ? [doc.reply.fileId] : [])]) {
+          await bucket.delete(fileId).catch((error: unknown) => {
+            // The driver says "File not found for id …" when the bytes are already gone.
+            if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
+          });
+        }
+        // The document as it is once marked: a reply stored after this run read the recording is seen
+        // here and its audio goes too; one that comes later is refused, because the audio is not kept.
+        const marked = await c.recordings.findOneAndUpdate(
+          { _id: doc._id },
+          { $set: { audioKept: false, audioDeletedAt: now } },
+          { returnDocument: 'after' },
+        );
+        if (marked?.reply && !doc.reply) await bucket.delete(marked.reply.fileId).catch(ignoreMissingFile);
         deleted += 1;
       }
     }
@@ -381,11 +678,13 @@ export async function deleteExpiredAudio(ctx: ServiceContext, now: Date = ctx.no
 export async function deleteRecordingsOfPack(ctx: ServiceContext, packId: string): Promise<number> {
   const c = ctx.store.collections;
   const bucket = recordingBucket(ctx.store.db);
-  const docs = await c.recordings.find({ packId }, { projection: { fileId: 1, audioKept: 1 } }).toArray();
+  const docs = await c.recordings.find({ packId }, { projection: { fileId: 1, reply: 1 } }).toArray();
   for (const doc of docs) {
-    await bucket.delete(doc.fileId).catch((error: unknown) => {
-      if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
-    });
+    for (const fileId of [doc.fileId, ...(doc.reply ? [doc.reply.fileId] : [])]) {
+      await bucket.delete(fileId).catch((error: unknown) => {
+        if (!/file not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
+      });
+    }
   }
   return (await c.recordings.deleteMany({ packId })).deletedCount;
 }
@@ -475,6 +774,9 @@ export async function archiveRecordings(
         audio = null;
       }
     }
+    const correction = doc.correctedAt
+      ? await ctx.store.collections.corrections.findOne({ submissionId: doc._id })
+      : null;
     entries.push(
       archiveRecordingSchema.parse({
         id: doc._id,
@@ -490,6 +792,18 @@ export async function archiveRecordings(
         audio,
         audioKept: doc.audioKept,
         ...(doc.audioDeletedAt ? { audioDeletedAt: doc.audioDeletedAt } : {}),
+        ...(doc.transcript ? { transcript: doc.transcript.text } : {}),
+        ...(correction
+          ? {
+              correction: {
+                items: correction.items,
+                slips: correction.slips ?? [],
+                ...(correction.note ? { note: correction.note } : {}),
+                at: correction.at,
+              },
+            }
+          : {}),
+        ...(doc.reply ? { replyText: doc.reply.text } : {}),
       }),
     );
   }
