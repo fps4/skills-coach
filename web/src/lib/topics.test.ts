@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ALL_TOPICS,
+  allTopicsHref,
+  selectedTopic,
+  topicParams,
   cardTopicTitle,
   NO_TOPIC,
   topicChoices,
@@ -79,5 +83,29 @@ describe('topicChoices', () => {
       'Café',
       'Verbs',
     ]);
+  });
+});
+
+describe('the current chapter leads the flashcards (US-0030)', () => {
+  it('asks to be led only when the address names no topic and the deck was not opened on a card', () => {
+    expect(topicParams(undefined, false)).toEqual({ lead: 'true' });
+    expect(topicParams(undefined, true)).toEqual({});
+  });
+
+  it('never leads away from a topic the learner named, or from the whole deck', () => {
+    expect(topicParams('1 · Basics', false)).toEqual({ topic: '1 · Basics' });
+    expect(topicParams(ALL_TOPICS, false)).toEqual({ topic: ALL_TOPICS });
+  });
+
+  it('the select shows the address’s topic, else the one the deck opened on, else the whole deck', () => {
+    expect(selectedTopic('1 · Basics', '10 · Scale')).toBe('1 · Basics');
+    expect(selectedTopic(undefined, '10 · Scale')).toBe('10 · Scale');
+    expect(selectedTopic(undefined, undefined)).toBe('');
+    expect(selectedTopic(ALL_TOPICS, '10 · Scale')).toBe('');
+  });
+
+  it('“All topics” links to the whole deck by name, keeping learn mode', () => {
+    expect(allTopicsHref('kg.b1')).toBe('/flashcards?blockId=kg.b1&topic=_all');
+    expect(allTopicsHref('kg.b1', 'learn')).toBe('/flashcards?blockId=kg.b1&topic=_all&mode=learn');
   });
 });

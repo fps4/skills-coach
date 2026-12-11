@@ -126,3 +126,70 @@ export async function setCurrentChapter(
   }
   return getBook(ctx, learnerId, packId, book, language);
 }
+
+/** A chapter a learner is on, with what it leads practice with (US-0030). */
+export interface CurrentChapter {
+  packId: string;
+  book: string;
+  articleId: string;
+  /** Null when the chapter was loaded with none. */
+  topic: string | null;
+}
+
+/**
+ * The chapters the learner is on, one per book of theirs, in book order — in one pack when it is
+ * named, in every pack otherwise. A book that is finished has none. The same rule as `getBook`
+ * (`currentChapter`), read for all books at once; the learner is part of the filter, so only their own
+ * books are ever looked at.
+ */
+export async function currentChapters(
+  ctx: ServiceContext,
+  learnerId: string,
+  packId?: string,
+): Promise<CurrentChapter[]> {
+  const c = ctx.store.collections;
+  const docs = await c.articles
+    .find({ learnerId, book: { $exists: true }, ...(packId ? { packId } : {}) })
+    .project<Pick<ArticleDoc, 'slug' | 'order' | 'topic' | 'words' | 'packId' | 'book'> & { _id: string }>({
+      slug: 1,
+      order: 1,
+      topic: 1,
+      words: 1,
+      packId: 1,
+      book: 1,
+    })
+    .toArray();
+  if (docs.length === 0) return [];
+
+  const marks = await c.readingState.find({ learnerId, articleId: { $in: docs.map((doc) => doc._id) } }).toArray();
+  const readAt = new Map(marks.map((mark) => [mark.articleId, mark.readAt]));
+  const states = await c.bookState.find({ learnerId, ...(packId ? { packId } : {}) }).toArray();
+  const chosenOf = new Map(
+    states.map((state) => [bookStateIdFor(learnerId, state.packId, state.book), state.articleId]),
+  );
+
+  const byBook = new Map<string, typeof docs>();
+  for (const doc of docs) {
+    const key = bookStateIdFor(learnerId, doc.packId, doc.book!);
+    byBook.set(key, [...(byBook.get(key) ?? []), doc]);
+  }
+
+  const found: CurrentChapter[] = [];
+  for (const [key, chapters] of [...byBook.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const rows = chapterRows(
+      chapters.map((doc) => ({
+        articleId: doc._id,
+        slug: doc.slug,
+        order: doc.order ?? 0,
+        ...(doc.topic ? { topic: doc.topic } : {}),
+        ...(doc.words ? { words: doc.words } : {}),
+      })),
+      (articleId) => readAt.get(articleId) ?? null,
+    );
+    const current = currentChapter(rows, chosenOf.get(key) ?? null);
+    const row = rows.find((entry) => entry.articleId === current.articleId);
+    if (!row) continue;
+    found.push({ packId: chapters[0]!.packId, book: chapters[0]!.book!, articleId: row.articleId, topic: row.topic });
+  }
+  return found;
+}

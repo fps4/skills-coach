@@ -297,6 +297,28 @@ describe('Flashcards — topics (ADR-0031)', () => {
     expect(push).toHaveBeenLastCalledWith('/flashcards?blockId=kg.b1');
   });
 
+  it('asks to be led by the current chapter when the address names no topic, and shows the topic it opened on (US-0030)', async () => {
+    const plain = clientApi.getMockImplementation()!;
+    clientApi.mockImplementation(async (path: string, init?: unknown) => {
+      const page = await plain(path, init);
+      return path.startsWith('/v1/drills?') ? { ...page, topics: TOPICS, openedOn: 'Basics', leading: 'Basics' } : page;
+    });
+    mount();
+    const picker = (await screen.findByLabelText(t.topic)) as HTMLSelectElement;
+    expect(clientApi.mock.calls[0][0]).toContain('lead=true');
+    expect(picker.value).toBe('Basics');
+    // Choosing the whole deck names it, or the chapter would lead it again.
+    fireEvent.change(picker, { target: { value: '' } });
+    expect(push).toHaveBeenLastCalledWith('/flashcards?blockId=kg.b1&topic=_all');
+  });
+
+  it('does not ask to be led when a topic is named', async () => {
+    withTopics();
+    mount('self', 'Basics');
+    await screen.findByText('Widget join');
+    expect(clientApi.mock.calls[0][0]).not.toContain('lead=');
+  });
+
   it('says a topic link that matches nothing is not an empty deck', async () => {
     clientApi.mockImplementation(async () => ({ ...DECK, items: [], summary: { ...DECK.summary, total: 0 }, topics: TOPICS }));
     mount('self', 'Renamed');
