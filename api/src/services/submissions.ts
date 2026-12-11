@@ -10,14 +10,28 @@ import { createSubmissionSchema, type CreateSubmissionInput } from '../domain/sc
 import { hasContent, unknownAnswerRefs } from '../domain/progression.js';
 import type { Correction, Submission, SubmissionStatus } from '../domain/types.js';
 import type { CorrectionDoc, SubmissionDoc } from '../db/collections.js';
-import { getLessonFor } from './content.js';
+import { getBlock, getLessonFor } from './content.js';
 import { enroll, setPosition } from './learners.js';
 import { newEventId, type ServiceContext } from './context.js';
 
 const toSubmission = (doc: SubmissionDoc): Submission => {
-  const { _id, ...rest } = doc;
-  return { ...rest, submissionId: _id };
+  const { _id, source, ...rest } = doc;
+  // A submission written before `source` existed answered a lesson, and its lesson id says which.
+  return { ...rest, submissionId: _id, source: source ?? { kind: 'lesson', id: doc.lessonId ?? '' } };
 };
+
+/**
+ * The lesson a submission answers, or a 404 — the lesson routes know nothing of an article's
+ * written answers, which wait in their own queue (ADR-0035 §1).
+ */
+export function lessonOf(submission: Submission): string {
+  if (submission.source.kind !== 'lesson' || !submission.lessonId) {
+    throw notFound(`submission ${submission.submissionId}`);
+  }
+  return submission.lessonId;
+}
+
+export { toSubmission };
 const toCorrection = (doc: CorrectionDoc): Correction => {
   const { _id, ...rest } = doc;
   return { ...rest, correctionId: _id };
@@ -51,6 +65,7 @@ export async function createSubmission(
     _id: newEventId(),
     learnerId,
     packId: lesson.packId,
+    source: { kind: 'lesson', id: lessonId },
     blockId: lesson.blockId,
     lessonId,
     answers: parsed.answers,
@@ -106,7 +121,9 @@ export interface SubmissionQuery {
 
 /** The coach's work queue when filtered by `status: 'pending'` — oldest first, so nothing starves. */
 export async function listSubmissions(ctx: ServiceContext, query: SubmissionQuery): Promise<Submission[]> {
-  const filter: Record<string, unknown> = {};
+  // The lesson queue. An article's written answers have their own (`written-answers.ts`), and carry
+  // no block or lesson for these filters to mean anything to.
+  const filter: Record<string, unknown> = { 'source.kind': { $ne: 'article' } };
   for (const key of ['learnerId', 'packId', 'blockId', 'lessonId', 'status'] as const) {
     if (query[key] !== undefined) filter[key] = query[key];
   }
@@ -128,7 +145,7 @@ export async function blockSubmissionState(
   if (submissions.length === 0) return { correctedOrders: [], pendingOrders: [] };
 
   const lessons = await ctx.store.collections.lessons
-    .find({ _id: { $in: submissions.map((doc) => doc.lessonId) } })
+    .find({ _id: { $in: submissions.flatMap((doc) => (doc.lessonId ? [doc.lessonId] : [])) } })
     .project<{ _id: string; order: number }>({ order: 1 })
     .toArray();
   const orderById = new Map(lessons.map((lesson) => [lesson._id, lesson.order]));
@@ -136,9 +153,37 @@ export async function blockSubmissionState(
   const correctedOrders: number[] = [];
   const pendingOrders: number[] = [];
   for (const submission of submissions) {
-    const order = orderById.get(submission.lessonId);
+    const order = orderById.get(submission.lessonId ?? '');
     if (order === undefined) continue;
     (submission.status === 'corrected' ? correctedOrders : pendingOrders).push(order);
   }
   return { correctedOrders, pendingOrders };
+}
+
+/**
+ * Where a correction's occurrences are counted on the error log.
+ *
+ * The clean-block arithmetic measures a category against blocks (`domain/error-log.ts`), and a
+ * lesson's answer sits in one. An article's answer sits in none, so it is counted in the block the
+ * learner is on when it is corrected — the one a lesson done that day would count in — or in the
+ * first when they have not started one. The occurrence then resets the clean run exactly as a
+ * lesson's does, and the block's review closes it like any other (ADR-0035 §1).
+ */
+export async function occurrencePlace(
+  ctx: ServiceContext,
+  submission: Submission,
+): Promise<{ blockOrder: number; ref: string }> {
+  if (submission.source.kind === 'lesson' && submission.blockId) {
+    const block = await getBlock(ctx, submission.blockId);
+    return { blockOrder: block.order, ref: submission.lessonId ?? submission.source.id };
+  }
+
+  const enrollment = await ctx.store.collections.enrollments.findOne({
+    learnerId: submission.learnerId,
+    packId: submission.packId,
+  });
+  const current = enrollment?.currentBlockId
+    ? await ctx.store.collections.blocks.findOne({ _id: enrollment.currentBlockId }, { projection: { order: 1 } })
+    : null;
+  return { blockOrder: Math.max(1, current?.order ?? 1), ref: `article:${submission.source.id}` };
 }

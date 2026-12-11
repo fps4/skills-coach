@@ -10,7 +10,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { extractTitle, loadReading, splitFrontmatter } from '../../src/importer/reading-source.js';
+import { extractTitle, loadReading, parseQuestions, splitFrontmatter } from '../../src/importer/reading-source.js';
 
 async function directoryWith(files: Record<string, string>): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'reading-'));
@@ -122,5 +122,73 @@ describe('loadReading', () => {
     const { articles } = await loadReading({ source: directory, only: 'graviton' });
 
     expect(articles.map((entry) => entry.slug)).toEqual(['graviton']);
+  });
+});
+
+describe('parseQuestions', () => {
+  it('reads one question to a list item, bulleted or numbered', () => {
+    const { questions, warnings } = parseQuestions('- Waarom faalt het?\n2. Wat doe je dan?\n* Hoe weet je het?\n');
+    expect(questions.map((question) => question.prompt)).toEqual([
+      'Waarom faalt het?',
+      'Wat doe je dan?',
+      'Hoe weet je het?',
+    ]);
+    expect(warnings).toEqual([]);
+  });
+
+  it('joins an indented line to the question above it', () => {
+    const { questions } = parseQuestions('- Waarom faalt het\n  als de regio uitvalt?\n');
+    expect(questions).toEqual([{ prompt: 'Waarom faalt het als de regio uitvalt?' }]);
+  });
+
+  it('pins an id written in brackets, and takes minWords from the frontmatter', () => {
+    const { questions } = parseQuestions('---\nminWords: 40\n---\n- [waarom] Waarom faalt het?\n- Wat doe je?\n');
+    expect(questions).toEqual([
+      { id: 'waarom', prompt: 'Waarom faalt het?', minWords: 40 },
+      { prompt: 'Wat doe je?', minWords: 40 },
+    ]);
+  });
+
+  it('says what it left out rather than guessing at it', () => {
+    const { questions, warnings } = parseQuestions('Een losse zin.\n- Een vraag?\n');
+    expect(questions).toHaveLength(1);
+    expect(warnings).toEqual(['not a list item — left out: Een losse zin.']);
+  });
+});
+
+describe('loadReading with questions', () => {
+  it('loads the questions beside an article onto it, and does not mistake the file for a variant', async () => {
+    const directory = await directoryWith({
+      'failover.nl.md': article('Failover'),
+      'failover.questions.md': '- Waarom faalt het?\n- Wat doe je dan?\n',
+    });
+    const { articles, warnings } = await loadReading({ source: directory });
+    expect(warnings).toEqual([]);
+    expect(articles).toHaveLength(1);
+    expect(articles[0]?.bodies.map((body) => body.language)).toEqual(['nl']);
+    expect(articles[0]?.questions?.map((question) => question.prompt)).toEqual([
+      'Waarom faalt het?',
+      'Wat doe je dan?',
+    ]);
+  });
+
+  it('leaves questions off an article with no file, so a load keeps the ones it has', async () => {
+    const directory = await directoryWith({ 'failover.nl.md': article('Failover') });
+    const { articles } = await loadReading({ source: directory });
+    expect(articles[0]?.questions).toBeUndefined();
+  });
+
+  it('warns about a questions file whose article is not there', async () => {
+    const directory = await directoryWith({ 'failover.nl.md': article('Failover'), 'orphan.questions.md': '- Wat?\n' });
+    const { warnings } = await loadReading({ source: directory });
+    expect(warnings).toEqual(['orphan.questions.md: no article orphan is loaded with it — skipped']);
+  });
+
+  it('skips an article with more than twenty questions, naming the reason', async () => {
+    const many = Array.from({ length: 21 }, (_, index) => `- Vraag ${index}?`).join('\n');
+    const directory = await directoryWith({ 'failover.nl.md': article('Failover'), 'failover.questions.md': many });
+    const { articles, warnings } = await loadReading({ source: directory });
+    expect(articles).toEqual([]);
+    expect(warnings.some((warning) => warning.startsWith('failover:') && warning.endsWith('— skipped'))).toBe(true);
   });
 });

@@ -312,6 +312,17 @@ export interface ArticleBody {
   summary?: string;
 }
 
+/**
+ * A question an article carries (ADR-0035 §1). Its id is stable across a re-load of the article, so a
+ * written answer given today still names the question it answered after the article is corrected.
+ */
+export interface ArticleQuestion {
+  id: string;
+  prompt: string;
+  /** A length the learner is asked to reach. Guidance for the corrector; the runtime does not enforce it. */
+  minWords?: number;
+}
+
 /** Where an article came from. Kept on every article: material this is not ours carries its origin. */
 export interface ArticleSource {
   url?: string;
@@ -340,6 +351,10 @@ export interface Article {
   labels: string[];
   /** At least one. Ordered as supplied; resolution is by language, never by position. */
   bodies: ArticleBody[];
+  /** Up to twenty, loaded with the article by a coach (ADR-0035 §1). Absent when it carries none. */
+  questions?: ArticleQuestion[];
+  /** Every question id the article has carried, kept after the question goes so the id is never given again. */
+  questionIdsEver?: string[];
   source?: ArticleSource;
   estimatedMinutes?: number;
   addedAt: Date;
@@ -559,12 +574,22 @@ export interface SubmissionAnswer {
   text: string;
 }
 
+/**
+ * What a written answer answers: a lesson in a block, or a question on an article (ADR-0035 §1).
+ * A submission stored before this field existed has none, and is read as a lesson's.
+ */
+export type SubmissionSource = { kind: 'lesson'; id: string } | { kind: 'article'; id: string };
+
 export interface Submission {
   submissionId: string;
   learnerId: string;
   packId: string;
-  blockId: string;
-  lessonId: string;
+  /** Where the answer came from. Always set on what a service returns. */
+  source: SubmissionSource;
+  /** The lesson's block. An article answer belongs to no block, and carries neither of these. */
+  blockId?: string;
+  lessonId?: string;
+  /** For a lesson, `${sectionId}.${itemRef}`; for an article, the id of the question answered. */
   answers: SubmissionAnswer[];
   /** The learner's own note about how the spoken part went. Self-reported; nothing listens. */
   speakingNote?: string;

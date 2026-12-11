@@ -32,9 +32,10 @@ export const CAPABILITIES = [
   // Proposing a card for a word a learner asked to have filled in (ADR-0023). A coach's, and separate
   // from `pack:publish`: it writes a suggestion into one learner's queue, not content into a pack.
   'term:suggest',
-  // Working the queues the worker serves, today the word queue (ADR-0035 §10). Held by the
-  // `worker` role and nothing else: each later queue story adds its own capability to that role, so
-  // the worker never holds what it does not use. It is no coach capability, so `/mcp` stays shut.
+  // Working the queues the worker serves: the word queue and the written-answer queue (ADR-0035
+  // §1, §10). The `worker` holds it, and a coach does too, so a session can work a queue by hand
+  // exactly as the worker does. `/mcp` keys on the coach's own capabilities, not on this one, so it
+  // stays shut to the worker.
   'queue:work',
 ] as const;
 
@@ -56,9 +57,18 @@ export const ROLE_CAPABILITIES: Record<string, readonly Capability[]> = {
     'progress:read',
     'progress:restore',
   ],
-  coach: ['lesson:read', 'pack:publish', 'submission:read-all', 'correction:write', 'review:write', 'term:suggest'],
-  // The word queue's two calls and nothing else. `lesson:read` is left out on purpose: the worker
-  // reads no pack and no block, only the queue it is handed.
+  coach: [
+    'lesson:read',
+    'pack:publish',
+    'submission:read-all',
+    'correction:write',
+    'review:write',
+    'term:suggest',
+    'queue:work',
+  ],
+  // The queues' calls and nothing else: the words, and the written answers to an article's questions.
+  // `lesson:read` is left out on purpose: the worker reads no pack and no block, only the queue it
+  // is handed.
   worker: ['queue:work', 'term:suggest'],
 };
 

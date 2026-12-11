@@ -383,6 +383,42 @@ describeIfMongo('the portable archive', () => {
       expect(theirs.articles[0]!.articleId).not.toBe(mine.articles[0]!.articleId);
     });
 
+    it("carries an article's questions with their ids, so a restored library asks what it asked", async () => {
+      const owner = await learnerIdOf('learner-token');
+      await loadArticle(owner, 'with-questions');
+      await harness.app.inject({
+        method: 'POST',
+        url: `/coach/v1/packs/${TEST_PACK.packId}/reading`,
+        headers: auth('coach-token'),
+        payload: {
+          learnerId: owner,
+          articles: [
+            {
+              slug: 'with-questions',
+              bodies: [{ language: 'nl', title: 'NL', body: 'Een tekst.' }],
+              questions: [{ prompt: 'Eerste?' }, { prompt: 'Tweede?', minWords: 30 }],
+            },
+          ],
+        },
+      });
+
+      const { archive } = await exportAs('learner-token');
+      expect(archive.articles[0].questions).toEqual([
+        { id: 'q1', prompt: 'Eerste?' },
+        { id: 'q2', prompt: 'Tweede?', minWords: 30 },
+      ]);
+      expect(archive.articles[0]).not.toHaveProperty('questionIdsEver');
+
+      await importAs('other-token', archive);
+      const theirs = await library('other-token');
+      const served = await harness.app.inject({
+        method: 'GET',
+        url: `/api/v1/reading/${theirs.articles[0]!.articleId}`,
+        headers: auth('other-token'),
+      });
+      expect(served.json().article.questions).toEqual(archive.articles[0].questions);
+    });
+
     it('cannot mark an article unread with an archive that never saw it read', async () => {
       await loadArticle(await learnerIdOf('learner-token'), 'a-piece-about-networks');
       const { archive } = await exportAs('learner-token');
