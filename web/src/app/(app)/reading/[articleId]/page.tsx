@@ -20,12 +20,13 @@ import rehypeHighlight from 'rehype-highlight';
 import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 
+import { ArticleQuestions } from '@/components/article-questions';
 import { PageShell, Pill } from '@/components/atoms';
 import { ReadToggle } from '@/components/read-toggle';
 import { api, query } from '@/lib/api';
 import { formatDate, readingMinutes } from '@/lib/text';
 import { getDictionary } from '@/i18n/dictionaries';
-import type { Article } from '@/lib/types';
+import type { Article, HandIn, Pack } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +43,16 @@ export default async function ArticlePage({
   const t = dictionary.reading;
 
   const { article } = await api<{ article: Article }>(`/api/v1/reading/${articleId}${query({ language })}`);
+
+  // The questions and what became of the learner's answers to them. The pack is read for the language
+  // the answers are written in and for the names and rules of the categories a correction cites.
+  const hasQuestions = article.questions.length > 0;
+  const [handIns, pack] = hasQuestions
+    ? await Promise.all([
+        api<{ handIns: HandIn[] }>(`/api/v1/reading/${articleId}/answers`).then((result) => result.handIns),
+        api<{ pack: Pack }>(`/api/v1/packs/${article.packId}`).then((result) => result.pack),
+      ])
+    : [[], null];
 
   const library = `/reading?packId=${article.packId}`;
   // Counted from the variant on screen when the loader did not say, so a translation that runs
@@ -111,6 +122,18 @@ export default async function ArticlePage({
           {article.body}
         </Markdown>
       </article>
+
+      {pack ? (
+        <ArticleQuestions
+          articleId={article.articleId}
+          questions={article.questions}
+          handIns={handIns}
+          categories={pack.errorCategories}
+          contentLanguage={pack.contentLanguage}
+          renderedAt={Date.now()}
+          dictionary={dictionary}
+        />
+      ) : null}
 
       <div className="space-y-3 border-t border-border pt-5">
         <ReadToggle articleId={article.articleId} readAt={article.readAt} library={library} dictionary={dictionary} />

@@ -8,7 +8,8 @@
 import Link from 'next/link';
 import { ArrowLeft, Clock } from 'lucide-react';
 
-import { PageShell, Pill, Stat } from '@/components/atoms';
+import { PageShell, Stat } from '@/components/atoms';
+import { CorrectionView } from '@/components/correction-view';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/text';
@@ -113,24 +114,12 @@ export default async function SessionPage({ params }: { params: Promise<{ submis
               <ul className="space-y-5">
                 {log.correction.items.map((item, index) => (
                   <li key={index} className="border-b border-border/60 pb-4 last:border-0 last:pb-0">
-                    <p className="text-xs text-muted-foreground">{t.original}</p>
-                    <p className="line-through decoration-destructive/60" lang={pack.contentLanguage}>
-                      {item.original}
-                    </p>
-
-                    <p className="mt-2 text-xs text-muted-foreground">{t.corrected}</p>
-                    <p className="font-medium text-success" lang={pack.contentLanguage}>
-                      {item.corrected}
-                    </p>
-
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {item.categories.map((category) => (
-                        // A pack-declared label, rendered as authored — it is content, not chrome.
-                        <Pill key={category}>{category}</Pill>
-                      ))}
-                    </div>
-
-                    {item.explanation ? <p className="mt-2 text-sm text-muted-foreground">{item.explanation}</p> : null}
+                    <CorrectionView
+                      item={item}
+                      categories={pack.errorCategories}
+                      contentLanguage={pack.contentLanguage}
+                      dictionary={dictionary}
+                    />
                   </li>
                 ))}
               </ul>

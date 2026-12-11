@@ -121,8 +121,8 @@ written-answer queue, which the worker and a coach read through `/coach/v1/writt
 carries the article's text in the content language, the questions, the answers, the skill's fine error
 categories and the learner's domain profile, and no learner id or name. A correction of it goes through the
 lesson's path: the same category check, the same counting on the error log (in the block the learner is on,
-because the answer has none), and the same conflict on a second correction. The runtime judges nothing; the
-page that shows the questions and the correction is not built here.
+because the answer has none), and the same conflict on a second correction. The runtime judges nothing. The learner's own hand-ins to one
+article, with their corrections, are read back with `GET /reading/:articleId/answers`.
 
 ### Read state
 
@@ -147,6 +147,8 @@ Newest first, by `addedAt`. A fresh load lands at the top.
 GET  /api/v1/packs/:packId/reading?labels=a,b&sources=a,b&unread=true|false&language=nl
 GET  /api/v1/reading/:articleId?language=nl
 POST /api/v1/reading/:articleId/read   { read: boolean }
+POST /api/v1/reading/:articleId/answers   { answers: [{ questionId, text }] }
+GET  /api/v1/reading/:articleId/answers   → { handIns: [{ submission, correction | null }] }
 ```
 
 Response shape and the four contract commitments are specified in
@@ -185,6 +187,29 @@ Lezen                                                    12 · 9 ongelezen
 
 **The article** — title, source line, reading time, the resolved language, a fallback notice when
 `inRequestedLanguage` is false, the markdown, and the read toggle.
+
+**Under the text, when the article carries questions** — the learner answers where they read and reads the
+correction in the same place (ADR-0035 §1, §11):
+
+- Each question has a labelled answer box. A **draft** is kept in the browser (`localStorage`, per article) as the
+  learner types and restored after a reload; it is dropped when the answers are handed in. A hand-in with no
+  answer is refused on the page, before the api is asked.
+- **What you handed in** lists every hand-in, newest first, each with its answers beside the questions and one
+  status line, announced as it changes:
+
+  | State | The page says |
+  |---|---|
+  | handed in, under ten minutes | it **waits for correction** |
+  | ten minutes with no correction | the correction is **late**, and the answers **stay queued** |
+  | the api marks it `waitingFor: 'weekly-limit'` | it **waits for the weekly limit** (ADR-0035 §7) — never "late" |
+  | corrected, with mistakes | each mistake: the learner's sentence, the corrected one, its fine category's **name and rule**, and the line of **why** |
+  | corrected, no mistakes | it was **corrected with nothing to change** — not the same as waiting |
+
+  The rule is `web/src/lib/written-answers.ts`. While any hand-in waits, the page looks again every thirty
+  seconds, so a correction appears without a reload. A category's name and rule are read from the skill
+  (`GET /packs/:packId`), not from the correction, which carries the id only; an implied `.other` is named from its
+  family and has no rule. One mistake is drawn by `correction-view.tsx`, which the session log uses too and speech
+  will.
 
 Reading time is `estimatedMinutes` when the loader gave one, otherwise counted **from the variant on
 screen**, so a translation that runs longer than its original reports its own length.
@@ -242,4 +267,6 @@ make import-reading SOURCE=./articles PACKID=… LEARNER=…
 | Routes | `api/src/http/learner.ts` (learner) · `api/src/http/coach.ts` (loading) |
 | Importer | `api/src/importer/reading-source.ts`, `import-reading.ts` |
 | Screens | `web/src/app/(app)/reading/page.tsx`, `[articleId]/page.tsx`, `web/src/components/read-toggle.tsx` |
+| Questions, answers, corrections | `web/src/components/article-questions.tsx`, `correction-view.tsx`; `web/src/lib/written-answers.ts`, `fine-categories.ts` |
+| A learner's hand-ins to an article | `api/src/services/written-answers.ts` → `listForArticle` |
 | Strings | `web/src/i18n/dictionaries.ts` → `reading` |

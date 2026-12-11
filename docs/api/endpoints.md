@@ -87,6 +87,7 @@ reach another's work.
 | GET | `/reading/:articleId` | `lesson:read` | One article, in the resolved language. `?language` |
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
+| GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits → `{ handIns: [{ submission, correction }] }`. `404` for another learner's article |
 | GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic |
 | GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment |
 | POST | `/archive/import` | `progress:restore` | Put an archive back. `?dryRun=true` reports and writes nothing |
@@ -434,6 +435,13 @@ returns `201 { submission }`. It waits in the written-answer queue (`GET /coach/
 Answers with no text are dropped. `400` when none has text, when a `questionId` is not one of the article's
 questions, when the same question is answered twice, or when the article carries no questions. Another
 learner's article is a `404`. The learner reads the correction back from `GET /submissions/:id`.
+
+### `GET /reading/:articleId/answers`
+
+`{ "handIns": [{ "submission": { … }, "correction": { … } | null }] }` — the caller's own hand-ins to the
+article, newest first, at most twenty, each shaped as `GET /submissions/:id` shapes it. It is how the article
+page shows what was handed in, and what was said of it, when the learner comes back. Empty when nothing was
+handed in. Another learner's article is a `404`; a hand-in is never returned to anyone but its writer.
 
 ## Coach API — `/coach/v1`
 

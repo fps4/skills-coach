@@ -376,4 +376,48 @@ describeIfMongo('written answers to an article', () => {
     const id = await waiting();
     expect((await correct(id, [], 'learner-token')).statusCode).toBe(403);
   });
+
+  // --- the learner reads their hand-ins back --------------------------------
+
+  const handIns = (id = articleId, token = 'learner-token') => call('GET', `/api/v1/reading/${id}/answers`, token);
+
+  it('lists the learner’s own hand-ins to an article, newest first, each with its correction or null', async () => {
+    expect((await handIns()).json()).toEqual({ handIns: [] });
+
+    const first = await waiting();
+    await correct(first, [
+      {
+        original: 'Omdat het is koud.',
+        corrected: 'Omdat het koud is.',
+        categories: ['word-order.verb-last'],
+        explanation: 'Verb last.',
+      },
+    ]);
+    expect((await answer([{ questionId: 'q2', text: 'Ik schakel over.' }])).statusCode).toBe(201);
+
+    const response = await handIns();
+    expect(response.statusCode).toBe(200);
+    const listed = response.json().handIns;
+    expect(listed).toHaveLength(2);
+    expect(listed[0].submission.answers).toEqual([{ ref: 'q2', text: 'Ik schakel over.' }]);
+    expect(listed[0].submission.status).toBe('pending');
+    expect(listed[0].correction).toBeNull();
+    expect(listed[1].submission.submissionId).toBe(first);
+    expect(listed[1].submission.status).toBe('corrected');
+    expect(listed[1].correction.items[0].categories).toEqual(['word-order.verb-last']);
+  });
+
+  it('leaves out another article’s hand-ins and a lesson’s submissions', async () => {
+    const other = (await load([article('other', [{ prompt: 'Een andere vraag?' }])])).json().articleIds[0];
+    expect((await answer([{ questionId: 'q1', text: 'Voor de andere tekst.' }], other)).statusCode).toBe(201);
+
+    expect((await handIns()).json().handIns).toEqual([]);
+    expect((await handIns(other)).json().handIns).toHaveLength(1);
+  });
+
+  it('is a 404 for another learner’s article, and never shows a hand-in to anyone else', async () => {
+    await answer([{ questionId: 'q1', text: 'Omdat het is koud.' }]);
+    expect((await handIns(articleId, 'other-token')).statusCode).toBe(404);
+    expect((await handIns('no-such-article')).statusCode).toBe(404);
+  });
 });
