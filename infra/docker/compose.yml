@@ -119,8 +119,8 @@ services:
       retries: 10
       start_period: 25s
 
-  # Fills in the words learners asked for and corrects their written answers, through /coach/v1
-  # (ADR-0034, ADR-0035). The only model client in the
+  # Fills in the words learners asked for, corrects their written answers and writes the drills a
+  # correction asked for, through /coach/v1 (ADR-0034, ADR-0035, ADR-0036). The only model client in the
   # repository, and deliberately not in the api (ADR-0001). Opt-in through the `worker` profile, so
   # `make up` leaves it out: `docker compose --profile worker up` with ANTHROPIC_API_KEY,
   # COACH_TOKEN_URL and WORKER_CLIENT_SECRET set runs it locally. Without a key it idles and says so.
@@ -148,6 +148,8 @@ services:
       WORKER_MODEL: ${WORKER_MODEL:-claude-opus-5-5}
       # Correcting a written answer names its own model: the smallest current Claude model (ADR-0035 §6).
       WORKER_MODEL_CORRECT: ${WORKER_MODEL_CORRECT:-claude-haiku-5-5}
+      # So does writing the six drills of a request for drills (ADR-0036 §5).
+      WORKER_MODEL_DRILLS: ${WORKER_MODEL_DRILLS:-claude-haiku-5-5}
       # Optional JSON over the price table in worker/src/prices.ts; check the defaults against the price list.
       WORKER_PRICES: ${WORKER_PRICES:-}
       WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-5}
