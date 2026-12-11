@@ -33,7 +33,7 @@ manifest fails the publish rather than silently rendering nothing.
 | `rules` | `body` | prose, highlighted as the explanation | — |
 | `vocabulary` | `items[]` of `{term, translation, example?}` | a table | **`term` drill items** |
 | `questions` | `items[]` of `{ref, prompt}` | prompts with an answer box each | a submission |
-| `speak` | `prompt`, `minSentences?`, `requirements?` | a spoken task | — |
+| `speak` | `prompt`, `minSentences?`, `requirements?` | a spoken task with **the recorder under it** ([speaking](speaking.md)) | a recording, not a submission |
 | `write` | `prompt`, `minSentences?`, `requirements?` | one answer box | a submission |
 | `listening` | `prompt`, `sources?[]` of `{title, note?}` | a task with its source list | — |
 | `dictation` | `sentences[]`, `prompt?` | a task; **sentences behind a reveal** | a submission |
