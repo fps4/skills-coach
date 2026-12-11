@@ -41,9 +41,15 @@ array of typed **sections**.
 own way; `write` sections are what produce a submission.
 
 **Drill item** — one practisable atom, held in a deck separate from lesson prose so it can be
-scheduled independently. Three kinds today: `term` (a **flashcard** — a front and a back), `word-order`
-(a sentence, its correct chunk order, a translation and a grammar tip), and `mcq` (a question, its
-options, its answer key, an explanation, and the error categories it tests).
+scheduled independently. Four kinds today: `term` (a **flashcard** — a front and a back), `word-order`
+(a sentence, its correct chunk order, a translation and a grammar tip), `mcq` (a question, its
+options, its answer key, an explanation, and the error categories it tests), and `fix` (one learner's
+drill for one fine category, taken from a mistake they made: a **form**, a key with its accepted
+variants, one line of why, and the sentence it came from). A `fix` drill is a **gap** (fill the
+blank), a **choose** (pick the right option), an **order** (put the words in order) or a **rewrite**
+(correct the sentence); the runtime grades each by rule from the key stored with it, and refuses a
+drill whose key does not fit its form
+([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §4).
 
 **Flashcard** *(card)* — a `term` drill item: a front (`term`) and a back (`translation` — for a
 concept, its meaning), practised in both directions. Optionally a **cue** (`hint`), a section label

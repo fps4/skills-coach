@@ -48,7 +48,7 @@ const drillQuerySchema = z.object({
   blockId: z.string().optional(),
   packId: z.string().optional(),
   lessonOrder: z.coerce.number().int().positive().optional(),
-  kind: z.enum(['term', 'word-order', 'mcq']).optional(),
+  kind: z.enum(['term', 'word-order', 'mcq', 'fix']).optional(),
   stage: stageSchema.optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
   // Learn mode serves each card's back with its front and records nothing (ADR-0027).

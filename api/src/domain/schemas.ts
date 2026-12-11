@@ -12,6 +12,8 @@
 import { z } from 'zod';
 import { TOPIC_ID } from './topics.js';
 import { ARCHIVE_KIND } from './portable.js';
+import { fixDrillProblems } from './fix-drill.js';
+import type { FixPayload } from './types.js';
 
 const nonEmpty = z.string().trim().min(1);
 
@@ -165,6 +167,24 @@ export const drillPayloadSchema = z.discriminatedUnion('kind', [
     difficulty: z.string().optional(),
     sourceRefs: z.array(nonEmpty).optional(),
   }),
+  /**
+   * A drill for one fine category, in one of four forms, with its key (ADR-0036 §4). The key being
+   * absent defaults to empty so the rules in `domain/fix-drill.ts` name what is missing; whether the
+   * key fits the form is checked there, above the union, and the category against the manifest at
+   * publish.
+   */
+  z.object({
+    kind: z.literal('fix'),
+    form: z.enum(['gap', 'choose', 'order', 'rewrite']),
+    prompt: nonEmpty,
+    options: z.array(nonEmpty).optional(),
+    parts: z.array(nonEmpty).optional(),
+    key: z.union([z.string(), z.array(nonEmpty)]).default(''),
+    variants: z.array(nonEmpty).default([]),
+    why: nonEmpty,
+    fineCategory: nonEmpty,
+    source: z.object({ original: nonEmpty, corrected: nonEmpty }),
+  }),
 ]);
 
 /**
@@ -210,12 +230,23 @@ function checkMcqPayload(payload: unknown, ctx: z.RefinementCtx, path: (string |
   }
 }
 
+/** A drill whose key does not fit its form is refused, with the rule it breaks (`domain/fix-drill.ts`). */
+function checkFixPayload(payload: { kind: string }, ctx: z.RefinementCtx, path: (string | number)[]): void {
+  if (payload.kind !== 'fix') return;
+  for (const message of fixDrillProblems(payload as FixPayload)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+  }
+}
+
 export const drillItemSchema = z
   .object({
     lessonOrder: z.number().int().positive().optional(),
     payload: drillPayloadSchema,
   })
-  .superRefine((value, ctx) => checkMcqPayload(value.payload, ctx, ['payload']));
+  .superRefine((value, ctx) => {
+    checkMcqPayload(value.payload, ctx, ['payload']);
+    checkFixPayload(value.payload, ctx, ['payload']);
+  });
 
 // ---------------------------------------------------------------------------
 // Reading
@@ -725,7 +756,7 @@ const blockRefSchema = z.object({
 });
 
 const itemRefSchema = blockRefSchema.extend({
-  kind: z.enum(['term', 'word-order', 'mcq']),
+  kind: z.enum(['term', 'word-order', 'mcq', 'fix']),
   digest: z.string().regex(/^[0-9a-f]{12}$/, 'a content digest is twelve hex characters'),
   /** The learner added this word themselves (ADR-0012), so its id carries an owner tag too. */
   own: z.boolean().default(false),

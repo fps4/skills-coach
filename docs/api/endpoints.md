@@ -123,7 +123,7 @@ when `folderId` is given, moves it there; progress is untouched. `404` if no suc
 
 ### `GET /drills`
 
-`?blockId` · `?packId` · `?lessonOrder` · `?kind=term|word-order|mcq` · `?stage=1|2` · `?limit` ·
+`?blockId` · `?packId` · `?lessonOrder` · `?kind=term|word-order|mcq|fix` · `?stage=1|2` · `?limit` ·
 `?mode=practice|learn` · `?topic=<group>|_none`
 
 Returns `{ items: DueItem[], summary: DeckSummary, topics: TopicSummary[] }`, ordered least-practised
@@ -171,6 +171,10 @@ must lead, when the item drills two orders) and `tip`.
 An `mcq` prompt carries `options` (deterministically shuffled, and **carrying no marker of which are
 correct**), `choose` (how many to select) and `multiple`. It has one stage — a question has no
 reverse direction.
+
+A `fix` prompt (a drill for one fine category) carries `form` (`gap`, `choose`, `order` or `rewrite`), `prompt`, `fineCategory`, and
+`options` (`choose`) or `bank` (`order`), each deterministically shuffled. It never carries the key, its variants,
+the reason or the mistake it came from. One stage.
 
 ### `POST /drills/:drillItemId/attempts`
 
@@ -482,6 +486,32 @@ An `mcq` drill item carries its own answer key:
   }
 }
 ```
+
+A `fix` drill item is one learner's drill for one fine category, in one of four forms, stored with its key
+([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §4). It is published in a block written for that learner
+([ADR-0015](https://maestro.fps4.nl/artifacts/art-brx6m1sth4)), so no other learner is served it or can answer it (`404`):
+
+```jsonc
+{
+  "payload": {
+    "kind": "fix",
+    "form": "gap",                       // gap | choose | order | rewrite
+    "prompt": "Ik weet dat zij thuis ___.",   // gap: the sentence, the gap marked ___; choose: the question; order: the meaning; rewrite: the sentence to correct
+    "key": "is",                         // gap/choose/rewrite: a string; order: the words in order (an array)
+    "variants": ["zal zijn"],            // gap and rewrite only: other answers as right as the key
+    "options": ["…", "…"],               // choose only: at least two, differing; the key is one of them
+    "parts": ["dat", "is", "zij"],       // order only: the words, any order; the key is a permutation of them
+    "why": "The verb goes to the end of a subordinate clause.",
+    "fineCategory": "verb-last",         // declared by the skill, or a family's `<family>.other` — else 409
+    "source": { "original": "Ik weet dat zij is thuis", "corrected": "Ik weet dat zij thuis is" }
+  }
+}
+```
+
+Free text (`gap`, `rewrite`) is right when it equals the key or a variant ignoring case, spacing and final
+punctuation, and nothing looser. A `choose` is right only for the key's option, an `order` only for the key
+order. A key that does not fit its form is refused with `400`, naming the rule. There is no override, and a wrong
+answer is an attempt: it never adds an occurrence to the error log.
 
 A `term` drill item — and a `vocabulary` row, which becomes one — is a flashcard
 ([ADR-0027](https://maestro.fps4.nl/artifacts/art-ayah48kv09)).

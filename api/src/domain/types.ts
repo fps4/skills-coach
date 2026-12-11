@@ -363,7 +363,7 @@ export interface ReadingState {
 // Drill deck
 // ---------------------------------------------------------------------------
 
-export type DrillKind = 'term' | 'word-order' | 'mcq';
+export type DrillKind = 'term' | 'word-order' | 'mcq' | 'fix';
 
 /**
  * What a card can carry beyond the pair that is practised. One shape wherever a card is written —
@@ -440,7 +440,42 @@ export interface WordOrderPayload {
   partsAlt?: string[];
 }
 
-export type DrillPayload = TermPayload | WordOrderPayload | McqPayload;
+/** The four forms a drill that fixes one mistake takes (ADR-0036 §4). */
+export type FixForm = 'gap' | 'choose' | 'order' | 'rewrite';
+
+/**
+ * A drill written for one fine category, from one mistake the learner made (ADR-0036 §4).
+ *
+ * It is stored with its key before the learner sees it, so the runtime grades it by rule and nothing
+ * is judged while a learner practises. Which fields a form uses, and what its key must satisfy, is
+ * `domain/fix-drill.ts::fixDrillProblems` — an item that breaks it is refused where it is published.
+ */
+export interface FixPayload {
+  kind: 'fix';
+  form: FixForm;
+  /**
+   * What the learner is shown. `gap`: the sentence with its gap marked `___`. `choose`: the sentence
+   * or question the options answer. `order`: the meaning, or the instruction. `rewrite`: the
+   * sentence to correct. Never the key.
+   */
+  prompt: string;
+  /** `choose` only: the options, one of which is the key. */
+  options?: string[];
+  /** `order` only: the words to put in order, in any order; the key is a permutation of them. */
+  parts?: string[];
+  /** The answer key. The words in order for `order`; the text of the right option, the gap's words or the corrected sentence otherwise. */
+  key: string | string[];
+  /** Other answers that are as right as the key — `gap` and `rewrite` only. */
+  variants: string[];
+  /** One line on why the key is right. Shown after the verdict. */
+  why: string;
+  /** The fine category it drills: a declared one, or its family's `.other` (ADR-0036 §1). */
+  fineCategory: string;
+  /** The mistake it came from: the learner's sentence, and the corrected one. */
+  source: { original: string; corrected: string };
+}
+
+export type DrillPayload = TermPayload | WordOrderPayload | McqPayload | FixPayload;
 
 export interface DrillItem {
   drillItemId: string;
