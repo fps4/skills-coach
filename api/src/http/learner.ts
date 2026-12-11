@@ -96,6 +96,11 @@ const readingQuerySchema = z.object({
     .optional()
     .transform((value) => value !== 'false'),
   language: z.string().min(2).max(35).optional(),
+  /** `show=true`: the learner asks for the text of a listening article, which is kept back until then (US-0029). */
+  show: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => value === 'true'),
 });
 
 /**
@@ -242,8 +247,8 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
   app.get('/api/v1/reading/:articleId', async (request) => {
     const learner = await caller(request, 'lesson:read');
     const { articleId } = request.params as { articleId: string };
-    const { language } = readingQuerySchema.parse(request.query);
-    return { article: await reading.getArticle(ctx, learner.learnerId, articleId, language) };
+    const { language, show } = readingQuerySchema.parse(request.query);
+    return { article: await reading.getArticle(ctx, learner.learnerId, articleId, language, show) };
   });
 
   app.post('/api/v1/reading/:articleId/read', async (request) => {

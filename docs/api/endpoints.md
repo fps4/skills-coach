@@ -87,7 +87,7 @@ reach another's work.
 | DELETE | `/term-requests/:requestId` | `drill:curate` | Throw it away. It can be asked for again |
 | GET | `/search` | `lesson:read` | `?q` (≤ 200 chars), `?kind=guide\|card`, `?skill`, `?limit` (≤ 50, default 20) — guide sections and cards, ranked, with marked snippets, per-kind and per-skill counts. Only cards you may see; an empty `q` is an empty answer, not an error. Records nothing, and the query is not logged (ADR-0030) |
 | GET | `/packs/:packId/reading` | `lesson:read` | Your reading library for this pack. `?labels`, `?sources`, `?unread`, `?language` |
-| GET | `/reading/:articleId` | `lesson:read` | One article, in the resolved language. `?language` |
+| GET | `/reading/:articleId` | `lesson:read` | One article, in the resolved language. `?language`. A listening article's text is kept back until `?show=true` — see below |
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
 | GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits, and `waitsForWeeklyLimit` → `{ handIns: [{ submission, correction, waitsForWeeklyLimit }] }`. `404` for another learner's article |
@@ -521,6 +521,14 @@ Four things this contract commits to:
 `questions`: `[{ id, prompt, minWords? }]`, up to twenty, empty when the article carries none. Another learner's
 article is a `404`, not a `403`: to them it does not exist.
 
+**A listening article** (`mode: "listen"`, US-0029) is a text for the ear. The list and the article carry `mode` (`"read"` or
+`"listen"`); for a listening article the library list has no `summary`, and `GET /reading/:articleId` has `body: ""`, no
+`summary` and `textWithheld: true` until the learner asks with **`?show=true`**, which returns them as for any article
+(`textWithheld: false`). It also carries `listening: { blockId, itemIds }`: its keyed questions, which are the learner's own
+`mcq` items, read with `GET /drills?blockId=` (no key in them) and answered with `POST /drills/:id/attempts`, graded by the key,
+a wrong answer recording an occurrence on each category the question names. Nothing is added to the learner's route list: it is the
+same route, and the question handling is the drills'.
+
 ### `GET /packs/:packId/books/:book`
 
 `?language=nl` picks the language the chapter titles are shown in, as for the library.
@@ -928,6 +936,18 @@ they are; `"questions": []` takes them away.
 are optional, and none of the three is allowed without `book`. A load that names `book` is the chapter's whole description, so a `topic`
 or `words` it leaves out are dropped; a load that does not name it leaves the chapter where it was. The chapter's text is its bodies,
 like any article's.
+
+A text meant for the ear carries `"mode": "listen"` and `"listeningQuestions"`: one to twenty `mcq` payloads
+(`kind: "mcq"`, `stem`, `options`, `correct`, `explanation`, `categories`, as a published question has, ADR-0014), and the article's
+`bodies` hold the text. Each question is filed as an `mcq` item owned by that learner, in their own block `listening-questions` of the skill
+(a draft, so not one of the skill's blocks on their pack page). The load is refused — `400` naming the option, or `409` naming the
+category and what the skill declares — for a key that names an option the question does not have, a category the skill does not declare, two
+questions with one stem, `listeningQuestions` without `mode: "listen"`, or a listening article with none; nothing of the batch is stored.
+A re-load that names `listeningQuestions` replaces them: a question with the same stem is the same item (its key replaced, its progress kept),
+one it no longer carries is removed with its progress; a load that names neither `mode` nor them leaves them as they are, and `"mode": "read"`
+takes them away. Removing the article (`DELETE /coach/v1/reading/:articleId`) or the pack with its history removes the questions too.
+**It travels in the archive** (`GET /archive`): the article with its `mode` and `listeningQuestions` (so the file holds the key, as it
+holds a learner's own answers), and the progress and attempts on the questions, which `POST /archive/import` files before it applies them.
 
 Returns `{ added, updated, articleIds }` — not the articles, which the caller just sent.
 
