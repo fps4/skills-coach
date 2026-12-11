@@ -113,7 +113,7 @@ An article may carry up to twenty **questions**, loaded with it by a coach (who 
 here); the importer reads them from `<slug>.questions.md` beside the article — a list, one question to an item,
 an item optionally opening with `[id]` and the file's frontmatter optionally giving `minWords`. Each question
 has an id that survives loading the article again (same prompt, or the id written out) and is never reused for
-another question, so an answer given yesterday still says which question it answered.
+another question (the article remembers every id it has carried), so an answer given yesterday still says which question it answered.
 
 The learner hands in written answers to them with `POST /reading/:articleId/answers`. Each hand-in is stored
 `pending` as a written answer — a submission whose source is the article, with no block — and waits in the

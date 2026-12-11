@@ -873,6 +873,7 @@ export const archiveSchema = z.object({
       z.object({
         pack: nonEmpty.max(120),
         category: nonEmpty.max(200),
+        fine: z.object({ familyId: nonEmpty.max(200) }).optional(),
         examples: z
           .array(
             z.object({

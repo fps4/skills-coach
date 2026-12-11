@@ -39,6 +39,11 @@ describe('assignQuestionIds', () => {
     expect(after.map((question) => question.id)).toEqual(['q3']);
   });
 
+  it('never gives an id again that the article has carried, even after every question was cleared', () => {
+    const assigned = assignQuestionIds([], [{ prompt: 'Nieuw?' }, { prompt: 'Ook nieuw?' }], ['q1', 'q2']);
+    expect(assigned.map((question) => question.id)).toEqual(['q3', 'q4']);
+  });
+
   it('gives two questions with the same prompt an id each', () => {
     const assigned = assignQuestionIds(undefined, [{ prompt: 'Zelfde?' }, { prompt: 'Zelfde?' }]);
     expect(new Set(assigned.map((question) => question.id)).size).toBe(2);

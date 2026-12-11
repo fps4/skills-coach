@@ -33,9 +33,10 @@ import {
   type BlockRef,
   type ItemRef,
 } from '../domain/portable.js';
-import { archiveSchema, type Archive } from '../domain/schemas.js';
+import { archiveSchema, type Archive, type ArticleInput } from '../domain/schemas.js';
+import { assignQuestionIds } from '../domain/written-answers.js';
 import { initialProgress, type DrillProgress } from '../domain/drill-progress.js';
-import { drillOrigin } from '../domain/types.js';
+import { drillOrigin, type ArticleQuestion } from '../domain/types.js';
 import { termFields, termPayload } from '../domain/flashcards.js';
 import type { DrillItemDoc } from '../db/collections.js';
 import { FROM_LEARNER } from './content.js';
@@ -300,7 +301,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
         },
       ];
     }),
-    articles: articles.map(({ _id, learnerId: _owner, packId, ...rest }) => ({
+    articles: articles.map(({ _id, learnerId: _owner, packId, questionIdsEver: _ever, ...rest }) => ({
       ...rest,
       pack: packId,
       readAt: readAtByArticle.get(_id) ?? null,
@@ -809,6 +810,8 @@ export async function importArchive(
         slug: article.slug,
         labels: article.labels,
         bodies: article.bodies,
+        // The questions travel with their ids, so a restored article keeps the ids its answers named.
+        ...(article.questions?.length ? questionsOf(article.questions) : {}),
         ...(article.source ? { source: article.source } : {}),
         ...(article.estimatedMinutes ? { estimatedMinutes: article.estimatedMinutes } : {}),
         // The earlier of the two: when this article actually entered the library.
@@ -864,4 +867,13 @@ export async function importArchive(
     sections,
     examples,
   };
+}
+
+/** An archived article's questions, each already carrying the id it was exported with. */
+function questionsOf(questions: NonNullable<ArticleInput['questions']>): {
+  questions: ArticleQuestion[];
+  questionIdsEver: string[];
+} {
+  const kept = assignQuestionIds(undefined, questions);
+  return { questions: kept, questionIdsEver: kept.map((question) => question.id) };
 }

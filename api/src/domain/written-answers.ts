@@ -24,15 +24,20 @@ const GENERATED_ID = /^q(\d+)$/;
  * In order of preference: the id the loader wrote out; the id of a previous question with the same
  * prompt (each only once); the next `q<n>` that neither the previous questions nor this load has
  * used. The last is what keeps an id from being reused after a question was taken away.
+ *
+ * `everUsed` is every id the article has ever carried, which outlives the questions themselves: an
+ * article whose questions were all cleared and then loaded anew must not hand out `q1` again to a
+ * question an old answer never meant.
  */
 export function assignQuestionIds(
   previous: readonly ArticleQuestion[] | undefined,
   incoming: readonly QuestionInput[],
+  everUsed: readonly string[] = [],
 ): ArticleQuestion[] {
   const before = previous ?? [];
   const written = new Set(incoming.flatMap((question) => (question.id ? [question.id] : [])));
   const claimed = new Set<string>(written);
-  const taken = new Set<string>([...before.map((question) => question.id), ...written]);
+  const taken = new Set<string>([...before.map((question) => question.id), ...everUsed, ...written]);
 
   let counter = Math.max(0, ...[...taken].map((id) => Number(GENERATED_ID.exec(id)?.[1] ?? 0)));
   const next = (): string => {

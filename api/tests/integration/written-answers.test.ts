@@ -114,6 +114,19 @@ describeIfMongo('written answers to an article', () => {
     expect(stored[0]?.answers[0]?.ref).toBe('q2');
   });
 
+  it('does not give a cleared question’s id to a new one, so an old answer never names new words', async () => {
+    expect((await answer([{ questionId: 'q1', text: 'Een oud antwoord.' }])).statusCode).toBe(201);
+
+    await load([article('failover', [])]);
+    expect((await read()).json().article.questions).toEqual([]);
+    await load([article('failover', [{ prompt: 'Een geheel nieuwe vraag?' }, { prompt: 'Nog een?' }])]);
+
+    const ids = (await read()).json().article.questions.map((question: { id: string }) => question.id);
+    expect(ids).toEqual(['q3', 'q4']);
+    // The answer given before still says q1, and no question now carries that id.
+    expect((await harness.store.collections.submissions.findOne({ learnerId }))?.answers[0]?.ref).toBe('q1');
+  });
+
   it('leaves the questions alone when a load says nothing about them', async () => {
     await load([article('failover')]);
     expect((await read()).json().article.questions).toHaveLength(2);
@@ -238,12 +251,16 @@ describeIfMongo('written answers to an article', () => {
 
     expect(response.statusCode).toBe(201);
     const body = response.json();
-    expect(body.correction).toMatchObject({ answerId: id, categoryTally: { 'word-order': 1 } });
+    expect(body.correction).toMatchObject({ answerId: id, categoryTally: { 'word-order.other': 1 } });
     expect(JSON.stringify(body)).not.toContain(learnerId);
 
     const entries = await harness.store.collections.errorLog.find({ learnerId }).toArray();
-    expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ category: 'word-order', count: 1, status: 'new', cleanBlocks: 0 });
+    // A family that declares fine categories files a bare family id under its other, and the family counts it too.
+    expect(entries.map((entry) => [entry.category, entry.count]).sort()).toEqual([
+      ['word-order', 1],
+      ['word-order.other', 1],
+    ]);
+    expect(entries.every((entry) => entry.status === 'new' && entry.cleanBlocks === 0)).toBe(true);
 
     expect(
       (await call('GET', '/coach/v1/written-answers?status=pending', 'worker-token')).json().writtenAnswers,
@@ -251,6 +268,34 @@ describeIfMongo('written answers to an article', () => {
     expect(
       (await call('GET', '/coach/v1/written-answers?status=corrected', 'worker-token')).json().writtenAnswers,
     ).toHaveLength(1);
+  });
+
+  it('counts a fine category on itself and on its family, as a lesson’s correction does', async () => {
+    const id = await waiting();
+    const response = await correct(id, [
+      { original: 'a', corrected: 'b', categories: ['word-order.verb-last'] },
+      { original: 'c', corrected: 'd', categories: ['spelling'] },
+    ]);
+    expect(response.statusCode).toBe(201);
+    const entries = await harness.store.collections.errorLog.find({ learnerId }).toArray();
+    expect(Object.fromEntries(entries.map((entry) => [entry.category, entry.count]))).toEqual({
+      'word-order.verb-last': 1,
+      'word-order': 1,
+      spelling: 1,
+    });
+    expect(entries.find((entry) => entry.category === 'word-order.verb-last')?.fine).toEqual({
+      familyId: 'word-order',
+    });
+    expect(entries.find((entry) => entry.category === 'word-order')).not.toHaveProperty('fine');
+  });
+
+  it('shows what fell under a family’s other, from written answers too, without the learner', async () => {
+    const id = await waiting();
+    await correct(id, [{ original: 'a', corrected: 'b', categories: ['word-order'] }]);
+    const unfiled = await call('GET', `/coach/v1/packs/${PACK.packId}/unfiled`, 'coach-token');
+    expect(unfiled.statusCode).toBe(200);
+    expect(JSON.stringify(unfiled.json())).toContain('word-order.other');
+    expect(JSON.stringify(unfiled.json())).not.toContain(learnerId);
   });
 
   it('counts the occurrence in the block the learner is on, so the clean-block run starts from it', async () => {
@@ -290,7 +335,11 @@ describeIfMongo('written answers to an article', () => {
     const id = await waiting();
     const response = await correct(id, [{ original: 'a', corrected: 'b', categories: ['invented'] }]);
     expect(response.statusCode).toBe(400);
+    expect(response.json().error.details.unknownCategories).toEqual(['invented']);
     expect(await harness.store.collections.corrections.countDocuments()).toBe(0);
+    expect(await harness.store.collections.errorLog.countDocuments()).toBe(0);
+    // Still waiting: a refused correction leaves the answer in the queue.
+    expect((await call('GET', '/coach/v1/written-answers', 'worker-token')).json().writtenAnswers).toHaveLength(1);
   });
 
   it('lets a coach correct too, and is a 404 for a submission that is a lesson’s or unknown', async () => {

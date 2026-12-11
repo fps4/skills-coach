@@ -293,15 +293,23 @@ export async function upsertArticles(
     const existing = await ctx.store.collections.articles.findOne(
       { _id: articleId },
       {
-        projection: { addedAt: 1, questions: 1 },
+        projection: { addedAt: 1, questions: 1, questionIdsEver: 1 },
       },
     );
     // Questions the load names replace the old ones, but a question that is still asked keeps its id,
     // so the answers already given still name it (ADR-0035 §1). A load that says nothing about
     // questions leaves them as they are; `questions: []` takes them all away.
     const questions = parsed.questions
-      ? assignQuestionIds(existing?.questions, parsed.questions)
+      ? assignQuestionIds(existing?.questions, parsed.questions, existing?.questionIdsEver)
       : (existing?.questions ?? []);
+
+    const questionIdsEver = [
+      ...new Set([
+        ...(existing?.questionIdsEver ?? []),
+        ...(existing?.questions ?? []).map((q) => q.id),
+        ...questions.map((q) => q.id),
+      ]),
+    ];
 
     const doc: Omit<ArticleDoc, '_id'> = {
       packId,
@@ -310,6 +318,7 @@ export async function upsertArticles(
       labels: parsed.labels,
       bodies: parsed.bodies,
       ...(questions.length > 0 ? { questions } : {}),
+      ...(questionIdsEver.length > 0 ? { questionIdsEver } : {}),
       ...(parsed.source ? { source: parsed.source } : {}),
       ...(parsed.estimatedMinutes ? { estimatedMinutes: parsed.estimatedMinutes } : {}),
       addedAt: existing?.addedAt ?? now,

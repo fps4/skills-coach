@@ -63,6 +63,49 @@ describeIfMongo('the worker role', () => {
     expect(suggested.statusCode).toBe(200);
   });
 
+  it('lists the written answers and posts a correction of one, and only that', async () => {
+    const me = await call('GET', '/api/v1/me', 'learner-token');
+    const learnerId = me.json().learner.learnerId as string;
+    const loaded = await call('POST', `/coach/v1/packs/${WORDS.packId}/reading`, 'coach-token', {
+      learnerId,
+      articles: [
+        {
+          slug: 'een-tekst',
+          bodies: [{ language: 'nl', title: 'Een tekst', body: 'Tekst over woorden.' }],
+          questions: [{ prompt: 'Wat staat er?' }],
+        },
+      ],
+    });
+    const articleId = loaded.json().articleIds[0] as string;
+    await call('POST', `/api/v1/reading/${articleId}/answers`, 'learner-token', {
+      answers: [{ questionId: 'q1', text: 'Er staat een tekst.' }],
+    });
+
+    const listed = await call('GET', '/coach/v1/written-answers', 'worker-token');
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json().writtenAnswers).toHaveLength(1);
+    expect(JSON.stringify(listed.json())).not.toContain(learnerId);
+
+    // WORDS declares no error categories, so a correction with none is what it can post.
+    const corrected = await call(
+      'POST',
+      `/coach/v1/written-answers/${listed.json().writtenAnswers[0].answerId}/correction`,
+      'worker-token',
+      { items: [], note: 'Goed.' },
+    );
+    expect(corrected.statusCode).toBe(201);
+    expect(JSON.stringify(corrected.json())).not.toContain(learnerId);
+
+    // The lesson routes of the same job stay shut to it: it corrects only what is in its queue.
+    expect((await call('POST', '/coach/v1/submissions/any/correction', 'worker-token', { items: [] })).statusCode).toBe(
+      403,
+    );
+    expect((await call('GET', `/coach/v1/packs/${WORDS.packId}/unfiled`, 'worker-token')).statusCode).toBe(403);
+    expect(
+      (await call('GET', `/coach/v1/packs/${WORDS.packId}/reading?learnerId=${learnerId}`, 'worker-token')).statusCode,
+    ).toBe(403);
+  });
+
   it('is refused on every coach route its capabilities do not name', async () => {
     const refused: Array<['GET' | 'POST', string, Record<string, unknown>?]> = [
       ['GET', '/coach/v1/packs'],
