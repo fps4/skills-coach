@@ -10,6 +10,7 @@
 
 import { applyAttempt, type DrillProgress, type StageCount } from './drill-progress.js';
 import { acceptedForms, matches, type MatchOptions } from './matching.js';
+import { checkFix, fixPrompt, type FixPrompt } from './fix-drill.js';
 import { checkMcq, isMultipleResponse, optionsText, requiredCount, shuffleOptions } from './mcq.js';
 import { checkOrder, leadCueForStage, partsForStage, renderOrder, shuffleParts, stageCount } from './word-order.js';
 import type { DrillItem, McqOption, Stage } from './types.js';
@@ -24,7 +25,8 @@ import type { SelfGrade } from './flashcards.js';
  */
 export function stagesFor(item: DrillItem): StageCount {
   if (item.payload.kind === 'term') return 2;
-  if (item.payload.kind === 'mcq') return 1;
+  // A drill that fixes a mistake is asked one way; there is no reverse to "fill this gap".
+  if (item.payload.kind === 'mcq' || item.payload.kind === 'fix') return 1;
   return stageCount(item.payload);
 }
 
@@ -66,7 +68,7 @@ export interface McqPrompt {
   multiple: boolean;
 }
 
-export type DrillPrompt = TermPrompt | WordOrderPrompt | McqPrompt;
+export type DrillPrompt = TermPrompt | WordOrderPrompt | McqPrompt | FixPrompt;
 
 /** Mask the answer inside its own example sentence, so the hint hints rather than tells. */
 function maskTerm(example: string, term: string): string {
@@ -105,6 +107,8 @@ export function promptFor(item: DrillItem, stage: Stage, seed = 1): DrillPrompt 
       multiple: isMultipleResponse(item.payload),
     };
   }
+
+  if (item.payload.kind === 'fix') return fixPrompt(item.payload, stage, seed);
 
   const parts = partsForStage(item.payload, stage);
   return {
@@ -145,7 +149,10 @@ export interface GradeResult {
   /** The card's example sentence and its details, revealed once answered — a `term` item only. */
   example?: string;
   details?: TermDetails;
-  /** Per-chunk verdict — a `word-order` item only. */
+  /** The fine category a `fix` drill is for, and the mistake it came from — a `fix` item only. */
+  fineCategory?: string;
+  source?: { original: string; corrected: string };
+  /** Per-chunk verdict — a `word-order` or an `order` drill. */
   marks?: boolean[];
   /** The learner produced the other valid order: correct Dutch, wrong round. */
   otherValidOrder?: boolean;
@@ -184,6 +191,23 @@ export function grade(input: GradeInput, progress: DrillProgress): GradeResult {
       spurious: check.spurious,
       distractors: item.payload.distractors,
       sourceRefs: item.payload.sourceRefs,
+      progress: applyAttempt(progress, check.correct, stagesFor(item)),
+    };
+  }
+
+  if (item.payload.kind === 'fix') {
+    // Graded by the key it was stored with (ADR-0036 §4), and never overridden: the learner's
+    // alternative is a variant the author listed. Whether this moves a category is another rule's.
+    const check = checkFix(item.payload, given);
+    return {
+      correct: check.correct,
+      overridden: false,
+      expected: check.expected,
+      ...(check.acceptedAlso.length > 0 ? { acceptedAlso: check.acceptedAlso } : {}),
+      ...(check.marks ? { marks: check.marks } : {}),
+      explanation: item.payload.why,
+      fineCategory: item.payload.fineCategory,
+      source: item.payload.source,
       progress: applyAttempt(progress, check.correct, stagesFor(item)),
     };
   }

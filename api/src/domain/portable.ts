@@ -51,7 +51,11 @@ export const READABLE_VERSIONS: readonly number[] = [1];
  * silently detach every streak in the file.
  */
 export function contentKey(payload: DrillPayload): string {
-  return payload.kind === 'term' ? payload.term : payload.kind === 'mcq' ? payload.stem : payload.sentence;
+  if (payload.kind === 'term') return payload.term;
+  if (payload.kind === 'mcq') return payload.stem;
+  // A mistake can be drilled in more than one form, and each is its own item with its own progress.
+  if (payload.kind === 'fix') return `${payload.form}|${payload.prompt}`;
+  return payload.sentence;
 }
 
 /** Twelve hex characters of the content. Owner-independent, which is why it travels. */

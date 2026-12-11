@@ -245,6 +245,9 @@ export async function recordAttempt(
     at: now,
   });
 
+  // Only a published question writes the error log. A wrong answer to a `fix` drill is the attempt
+  // above and its own progress: the category's state moves by the rule of its own story, so a drill
+  // never counts twice.
   if (item.payload.kind === 'mcq' && !result.correct) {
     await recordMcqMiss(ctx, learnerId, item.payload, item.blockId, input.given, now);
   }

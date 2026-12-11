@@ -38,6 +38,8 @@ api/src/
                        ones a skill declares in its manifest (ADR-0031, ADR-0032)
     word-order.ts      order checking, alternative orders, per-chunk marks
     mcq.ts             answer keys: set-equality grading, deterministic option shuffle
+    fix-drill.ts       a drill for one fine category in four forms (gap, choose, order, rewrite): the rules
+                       its key must satisfy, and how an answer is checked against it (ADR-0036 §4)
     reading.ts         which language variant a learner is shown, and the library's three filters
     written-answers.ts an article's questions keep their ids across a re-load; what a hand-in of answers
                        must satisfy (ADR-0035 §1)

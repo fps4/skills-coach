@@ -12,6 +12,7 @@
 
 import type { Filter } from 'mongodb';
 import { undeclaredTopics } from '../domain/topics.js';
+import { fineCategoriesOf } from '../domain/fine-categories.js';
 import { conflict, notFound } from '../http/errors.js';
 import { packManifestSchema, publishBlockSchema } from '../domain/schemas.js';
 import type { PackManifestInput, PublishBlockInput } from '../domain/schemas.js';
@@ -241,6 +242,18 @@ export async function publishBlock(
   if (unknownTags.length > 0) {
     throw conflict(
       `question categories the pack does not declare: ${unknownTags.join(', ')} — declared: ${[...known].sort().join(', ')}`,
+    );
+  }
+
+  // A drill names the fine category it is for, and a name the skill does not declare would leave it
+  // filed under nothing (ADR-0036 §1): refused here, where the manifest is in hand.
+  const fineIds = new Set(fineCategoriesOf(pack).map((fine) => fine.id));
+  const unknownFine = [
+    ...new Set(parsed.drillItems.flatMap((item) => (item.payload.kind === 'fix' ? [item.payload.fineCategory] : []))),
+  ].filter((id) => !fineIds.has(id));
+  if (unknownFine.length > 0) {
+    throw conflict(
+      `drill fine categories the skill does not declare: ${unknownFine.join(', ')} — declared: ${[...fineIds].sort().join(', ')}`,
     );
   }
 
