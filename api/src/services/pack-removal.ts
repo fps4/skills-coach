@@ -9,12 +9,13 @@
  *
  * What goes: the pack, its blocks, lessons and drill items, and every learner's enrollment, drill
  * state, attempts, submissions and the corrections on them, error log, block reviews, quiz sittings,
- * reading library and read marks in it. What stays: the audit trail, which records that things
+ * reading library, read marks and recorded answers (audio included) in it. What stays: the audit trail, which records that things
  * happened and is bounded by its own TTL, and every learner's menu — which simply stops placing a
  * pack they are no longer enrolled in (ADR-0021).
  */
 
 import type { ServiceContext } from './context.js';
+import { deleteRecordingsOfPack } from './recordings.js';
 
 export type RemovalCounts = Record<string, number>;
 
@@ -40,6 +41,7 @@ export async function countPackFootprint(ctx: ServiceContext, packId: string): P
     articles: await c.articles.countDocuments({ packId }),
     readingState: await c.readingState.countDocuments({ packId }),
     bookState: await c.bookState.countDocuments({ packId }),
+    recordings: await c.recordings.countDocuments({ packId }),
   };
 }
 
@@ -62,6 +64,8 @@ export async function removePackWithHistory(ctx: ServiceContext, packId: string)
     quizSessions: (await c.quizSessions.deleteMany({ packId })).deletedCount,
     readingState: (await c.readingState.deleteMany({ packId })).deletedCount,
     bookState: (await c.bookState.deleteMany({ packId })).deletedCount,
+    // The audio too, from GridFS: a pack's removal is its people's history gone, and a voice is theirs.
+    recordings: await deleteRecordingsOfPack(ctx, packId),
     articles: (await c.articles.deleteMany({ packId })).deletedCount,
     enrollments: (await c.enrollments.deleteMany({ packId })).deletedCount,
     drillItems: (await c.drillItems.deleteMany({ packId })).deletedCount,

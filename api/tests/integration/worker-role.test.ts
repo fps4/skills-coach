@@ -155,6 +155,45 @@ describeIfMongo('the worker role', () => {
     ).toBe(403);
   });
 
+  it('lists the recordings and fetches the audio of one, and only that', async () => {
+    const me = await call('GET', '/api/v1/me', 'learner-token');
+    const learnerId = me.json().learner.learnerId as string;
+    await call('POST', `/coach/v1/packs/${WORDS.packId}/blocks`, 'coach-token', {
+      order: 2,
+      slug: 'speaking',
+      title: 'Speaking',
+      lessons: [
+        { order: 1, title: 'Talk', sections: [{ id: 'spreek', kind: 'speak', prompt: 'Vertel over je dag.' }] },
+      ],
+    });
+    const audio = Buffer.from([3, 1, 4, 1, 5, 9, 2, 6]);
+    const stored = await harness.app.inject({
+      method: 'POST',
+      url: '/api/v1/recordings?lessonId=words-skill.b2.l1&sectionId=spreek&durationSeconds=5',
+      headers: { ...auth('learner-token'), 'content-type': 'audio/ogg' },
+      payload: audio,
+    });
+    expect(stored.statusCode).toBe(201);
+
+    const listed = await call('GET', '/coach/v1/recordings', 'worker-token');
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json().recordings).toHaveLength(1);
+    expect(JSON.stringify(listed.json())).not.toContain(learnerId);
+
+    const fetched = await harness.app.inject({
+      method: 'GET',
+      url: `/coach/v1/recordings/${listed.json().recordings[0].recordingId}/audio`,
+      headers: auth('worker-token'),
+    });
+    expect(fetched.statusCode).toBe(200);
+    expect(fetched.rawPayload.equals(audio)).toBe(true);
+
+    // It listens to nobody's recording through the learner's routes, and cannot make one.
+    const id = stored.json().recording.recordingId as string;
+    expect((await call('GET', `/api/v1/recordings/${id}`, 'worker-token')).statusCode).toBe(403);
+    expect((await call('GET', `/api/v1/recordings/${id}/audio`, 'worker-token')).statusCode).toBe(403);
+  });
+
   it('lists the drill requests a correction of its own queued and posts six drills for one, and only that', async () => {
     const fine = {
       id: 'verb-last',

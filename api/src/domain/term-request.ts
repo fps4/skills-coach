@@ -96,13 +96,17 @@ export function nextStatus(from: TermRequestStatus, action: TermRequestAction): 
 
 export const MAX_REQUESTED_TERMS = 50;
 export const MAX_TERM_LENGTH = 120;
+/** What a card's topic can hold. */
+export const MAX_TOPIC_LENGTH = 120;
+
+/** A word as it is compared: spaces collapsed, capitals ignored. */
+const termKey = (term: string): string => term.replace(/\s+/g, ' ').trim().toLocaleLowerCase();
 
 /**
- * The words in a request, as a learner typed or pasted them: trimmed, spaces collapsed, blanks
- * dropped, each word once however it was capitalised, and no more than the limit — a long paste is
- * cut rather than refused, because refusing it loses the whole list.
+ * A list of words as a learner typed or pasted it, or a chapter holds it: trimmed, spaces collapsed,
+ * blanks dropped, each word once however it was capitalised. No limit — see `requestedTerms`.
  */
-export function requestedTerms(input: readonly string[]): string[] {
+function cleanTerms(input: readonly string[]): string[] {
   const seen = new Set<string>();
   const terms: string[] = [];
   for (const raw of input) {
@@ -111,9 +115,38 @@ export function requestedTerms(input: readonly string[]): string[] {
     if (!term || seen.has(key)) continue;
     seen.add(key);
     terms.push(term);
-    if (terms.length >= MAX_REQUESTED_TERMS) break;
   }
   return terms;
+}
+
+/**
+ * The words in a request, as a learner typed or pasted them: cleaned (see `cleanTerms`) and no more
+ * than the limit — a long paste is cut rather than refused, because refusing it loses the whole list.
+ */
+export function requestedTerms(input: readonly string[]): string[] {
+  return cleanTerms(input).slice(0, MAX_REQUESTED_TERMS);
+}
+
+/**
+ * Which of a chapter's words to ask for (US-0032).
+ *
+ * A word already in the deck, or already requested and not yet decided, is skipped; of the rest, no
+ * more than a request may hold are asked for now, and `remaining` counts the ones left for the next
+ * call. A skipped word never counts against the limit, so repeating the call walks down the list.
+ */
+export function chapterWordPlan(
+  words: readonly string[],
+  inDeck: readonly string[],
+  requested: readonly string[],
+): { fresh: string[]; skipped: number; remaining: number } {
+  const there = new Set([...inDeck, ...requested].map(termKey));
+  const listed = cleanTerms(words);
+  const wanted = listed.filter((word) => !there.has(termKey(word)));
+  return {
+    fresh: wanted.slice(0, MAX_REQUESTED_TERMS),
+    skipped: listed.length - wanted.length,
+    remaining: Math.max(0, wanted.length - MAX_REQUESTED_TERMS),
+  };
 }
 
 /** The card a learner accepted, ready to become one of their own words. */
@@ -139,6 +172,7 @@ export function acceptedTerm(
   suggestion: TermSuggestion,
   edits: Partial<TermSuggestion> = {},
   omit: readonly OptionalTermField[] = [],
+  topic?: string,
 ): AcceptedTerm {
   const translation = (edits.translation ?? suggestion.translation).trim();
   if (!translation) throw new Error('a word needs a translation — it is the side that gets practised');
@@ -148,7 +182,13 @@ export function acceptedTerm(
 
   const example = left.has('example') ? undefined : clean(edits.example ?? suggestion.example);
   const hint = left.has('hint') ? undefined : clean(edits.hint ?? suggestion.hint);
-  const group = left.has('group') ? undefined : clean(edits.group ?? suggestion.group);
+  // The learner's own edit wins; then the chapter the word was asked for from; then the coach's idea.
+  // A blank edit is the learner clearing it, not leaving it to the others.
+  const group = left.has('group')
+    ? undefined
+    : edits.group !== undefined
+      ? clean(edits.group)
+      : (clean(topic?.slice(0, MAX_TOPIC_LENGTH)) ?? clean(suggestion.group));
   const merged: TermDetails = { ...suggestion.details, ...edits.details };
   const details: TermDetails = {};
   for (const field of OPTIONAL_TERM_FIELDS) {
