@@ -100,6 +100,9 @@ export async function ensureIndexes(db: Db, auditRetentionDays: number): Promise
   await c.quizSessions.createIndex({ learnerId: 1, startedAt: -1 }, { name: 'quiz_by_learner' });
   await c.quizSessions.createIndex({ learnerId: 1, blockId: 1, startedAt: -1 }, { name: 'quiz_by_block' });
 
+  // A learner's sittings of a practice exam, newest first (US-0036). Every read is scoped to one learner.
+  await c.practiceExams.createIndex({ learnerId: 1, packId: 1, createdAt: -1 }, { name: 'practice_exam_by_learner' });
+
   // A learner's library, newest first — the order the reading surface lists in. Every read of it is
   // already scoped to one learner, so the owner leads the key.
   await c.articles.createIndex({ learnerId: 1, packId: 1, addedAt: -1 }, { name: 'article_by_owner' });

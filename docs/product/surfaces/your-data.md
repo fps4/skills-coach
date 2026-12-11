@@ -45,8 +45,10 @@ wrong one ([ADR-0018](../../architecture/decisions/0018-the-rail-is-packs-one-le
 | `quizSessions` | every sitting, with answers |
 | `articles` | the reading library, each carrying its own read mark; a listening article with its keyed questions, whose progress travels in `drillState` and `attempts` (US-0029) |
 
-**Out**, and neither is an oversight:
+**Out**, and none is an oversight:
 
+- **A sitting of a practice exam** (US-0036). It is bound to the runtime's clock and to a draw made from what is loaded on this system, so
+  there is nothing to re-attach on another one. The written answers and recordings handed in during a sitting travel as any are.
 - **The pack's material.** No lessons, no vocabulary, no questions. That is the coach's, republished
   from `skills/`, and copying it into a personal file would put content where it does not belong
   ([ADR-0006](https://maestro.fps4.nl/artifacts/art-69vqf82kdw)).

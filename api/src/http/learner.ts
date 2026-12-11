@@ -12,7 +12,9 @@ import { requireCapability } from '../auth/plugin.js';
 import { forbidden, invalid } from './errors.js';
 import { disputeInputSchema } from '../domain/drill-dispute.js';
 import {
+  answerPracticeExamSchema,
   answerQuizSchema,
+  startPracticeExamSchema,
   acceptTermRequestSchema,
   createLearnerTermSchema,
   type SetTermTopicInput,
@@ -37,6 +39,7 @@ import * as termRequests from '../services/term-requests.js';
 import * as usage from '../services/usage.js';
 import * as learners from '../services/learners.js';
 import * as progress from '../services/progress.js';
+import * as practiceExams from '../services/practice-exams.js';
 import * as quiz from '../services/quiz.js';
 import * as books from '../services/books.js';
 import * as reading from '../services/reading.js';
@@ -118,6 +121,13 @@ const searchQuerySchema = z.object({
   skill: z.string().max(100).optional(),
   limit: z.coerce.number().int().positive().max(50).default(20),
 });
+
+/** A part's place in the sitting, from 1, as it is written in a path. */
+export const partNumber = (value: string): number => {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 1) throw invalid('a part is a whole number from 1');
+  return number;
+};
 
 /** Stamped into every archive, so a file found later says which build wrote it. */
 const GENERATOR = 'skills-coach-api';
@@ -442,6 +452,90 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
     const learner = await caller(request, 'drill:practice');
     const { sessionId } = request.params as { sessionId: string };
     return quiz.finish(ctx, learner.learnerId, sessionId);
+  });
+
+  // --- practice exam sittings (US-0036) ---------------------------------------
+  //
+  // A sitting of the exam a skill declares in its manifest: drawn per part, timed by the runtime part
+  // by part, its keyed parts graded by key and its written and spoken parts queued where those
+  // answers already are. Every route resolves the sitting through the calling learner, so another
+  // learner's is a 404. The recording of a spoken answer arrives as audio, on a route in
+  // `http/recordings.ts` beside the other uploads.
+
+  app.post('/api/v1/practice-exams', async (request, reply) => {
+    const learner = await caller(request, 'drill:practice');
+    const { packId } = startPracticeExamSchema.parse(request.body);
+    const sitting = await practiceExams.startExam(ctx, learner.learnerId, packId);
+
+    const auth = requireCapability(request, 'drill:practice');
+    await audit.record(ctx, {
+      principal: auth.principal,
+      action: 'practice-exam.start',
+      resource: `practice-exam/${sitting.practiceExamId}`,
+      meta: { packId },
+    });
+    return reply.status(201).send({ practiceExam: sitting });
+  });
+
+  app.get('/api/v1/practice-exams', async (request) => {
+    const learner = await caller(request, 'drill:practice');
+    const scope = z
+      .object({ packId: z.string().optional(), limit: z.coerce.number().int().positive().max(100).optional() })
+      .parse(request.query);
+    return { practiceExams: await practiceExams.listExams(ctx, learner.learnerId, scope) };
+  });
+
+  app.get('/api/v1/practice-exams/:practiceExamId', async (request) => {
+    const learner = await caller(request, 'drill:practice');
+    const { practiceExamId } = request.params as { practiceExamId: string };
+    return { practiceExam: await practiceExams.getExam(ctx, learner.learnerId, practiceExamId) };
+  });
+
+  app.post('/api/v1/practice-exams/:practiceExamId/parts/next', async (request) => {
+    const learner = await caller(request, 'drill:practice');
+    const { practiceExamId } = request.params as { practiceExamId: string };
+    return { practiceExam: await practiceExams.startNextPart(ctx, learner.learnerId, practiceExamId) };
+  });
+
+  app.post('/api/v1/practice-exams/:practiceExamId/parts/:part/answers', async (request, reply) => {
+    const { practiceExamId, part } = request.params as { practiceExamId: string; part: string };
+    const body = answerPracticeExamSchema.parse(request.body);
+    const number = partNumber(part);
+    // A keyed answer is a drill's, a written one is a hand-in; each is held to the capability it is elsewhere.
+    const written = body.text !== undefined;
+    const learner = await caller(request, written ? 'submission:write' : 'drill:practice');
+    const sitting = written
+      ? await practiceExams.answerWritten(ctx, learner.learnerId, practiceExamId, number, {
+          taskId: body.taskId,
+          text: body.text as string,
+        })
+      : await practiceExams.answerKeyed(ctx, learner.learnerId, practiceExamId, number, {
+          taskId: body.taskId,
+          chosen: body.chosen ?? [],
+        });
+
+    if (written) {
+      const auth = requireCapability(request, 'submission:write');
+      await audit.record(ctx, {
+        principal: auth.principal,
+        action: 'written-answer.create',
+        resource: `practice-exam/${practiceExamId}`,
+        meta: { part: number, taskId: body.taskId },
+      });
+    }
+    return reply.status(201).send({ practiceExam: sitting });
+  });
+
+  app.post('/api/v1/practice-exams/:practiceExamId/parts/:part/finish', async (request) => {
+    const learner = await caller(request, 'drill:practice');
+    const { practiceExamId, part } = request.params as { practiceExamId: string; part: string };
+    return { practiceExam: await practiceExams.finishPart(ctx, learner.learnerId, practiceExamId, partNumber(part)) };
+  });
+
+  app.get('/api/v1/practice-exams/:practiceExamId/result', async (request) => {
+    const learner = await caller(request, 'drill:practice');
+    const { practiceExamId } = request.params as { practiceExamId: string };
+    return { result: await practiceExams.readResult(ctx, learner.learnerId, practiceExamId) };
   });
 
   // --- word requests (ADR-0023) ----------------------------------------------

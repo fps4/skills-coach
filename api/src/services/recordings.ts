@@ -161,6 +161,8 @@ export interface RecordingInput {
   mediaType: string | null;
   durationSeconds: number;
   audio: Buffer;
+  /** A practice exam's sitting names the recording before it is stored, so the sitting can be told first (US-0036). */
+  recordingId?: string;
 }
 
 /**
@@ -195,7 +197,7 @@ export async function storeRecording(
   const refusal = checkKeptAudio(held, input.audio.length, { maxCount, maxBytes: maxKeptBytes });
   if (refusal) throw invalid(refusal, { kept: held });
 
-  const id = newEventId();
+  const id = input.recordingId ?? newEventId();
   const fileId = new ObjectId();
   const doc: RecordingDoc = {
     _id: id,

@@ -76,6 +76,14 @@ reach another's work.
 | GET | `/quiz/sessions/:id` | `drill:practice` | Results and full review. `403` for another learner's |
 | POST | `/quiz/sessions/:id/answers` | `drill:practice` | Answer one question |
 | POST | `/quiz/sessions/:id/finish` | `drill:practice` | Close the sitting. Idempotent |
+| POST | `/practice-exams` | `drill:practice` | `{ packId }` — sit the practice exam the skill declares: each part is drawn from what is loaded for you and the first part's clock starts → `201 { practiceExam }`. `409` names a part that cannot be filled; `404` when the skill declares no exam. See below |
+| GET | `/practice-exams` | `drill:practice` | Own sittings, newest first, with where each part stands. `?packId`, `?limit` |
+| GET | `/practice-exams/:id` | `drill:practice` | The sitting, the clock as of now, and the tasks of the parts started — never a key. `404` for another learner's |
+| POST | `/practice-exams/:id/parts/next` | `drill:practice` | Start the next part's clock; only when the part before it is closed. `409` otherwise |
+| POST | `/practice-exams/:id/parts/:part/answers` | `drill:practice` · `submission:write` for `text` | `{ taskId, chosen: [ref…] }` on a keyed part, `{ taskId, text }` on a written one → `201`. `409` once the part is closed or the task answered |
+| POST | `/practice-exams/:id/parts/:part/recordings` | `speech:record` | `?taskId&durationSeconds`, the audio as the body — a spoken answer, stored and queued as `POST /recordings` does → `201 { recording, practiceExam }` |
+| POST | `/practice-exams/:id/parts/:part/finish` | `drill:practice` | Close a part before its time runs out. Closing a closed part changes nothing |
+| GET | `/practice-exams/:id/result` | `drill:practice` | Derived on read: a closed keyed part's share right against its pass mark, a written or spoken part's corrections as they arrive |
 | POST | `/blocks/:blockId/terms` | `drill:curate` | Add a word of your own to this block's deck → `201` |
 | GET | `/blocks/:blockId/terms` | `drill:curate` | The words you added to this block |
 | PATCH | `/terms/:drillItemId` | `drill:curate` | `{ group }` — move one of your words to a topic, or out of any with blank. Streak kept |
@@ -404,6 +412,61 @@ read and never stored. `review` is every question asked with its key and explana
 this is the first point at which any of it is revealed.
 
 Idempotent: finishing twice keeps the first `finishedAt`.
+
+### `/practice-exams` — a sitting of the exam a skill declares
+
+([US-0036](https://maestro.fps4.nl/artifacts/art-64atr78kn1), on ADR-0035 §1, §4 and ADR-0014.) The skill's `practiceExam` (see below) says
+how a sitting is laid out; the runtime draws it, keeps the clock and works out the result. It calls no model.
+
+**Starting.** `POST /practice-exams { "packId": "…" }` draws each declared part, in order, and starts the **first part's clock** in the runtime.
+The sitting copies each part's declaration, so a republish does not change one under way. The draw takes whole groups from what is loaded for you:
+a **reading** part from the `mcq` questions of the skill's published blocks (not a drill you disputed, and not the drafts your listening
+questions and drills are filed in); a **listening** part from the questions on your listening texts **whose audio has arrived** (a text with no
+audio cannot be drawn); a **written** and a **spoken** part from the questions on the articles in your library that are meant to be read, a
+question drawn for one part never drawn for another in the sitting. A part that cannot be filled is a `409` that names it and what is there —
+`part 2 (keyed-listening) cannot be filled: it needs 8 tasks and 5 of listening questions whose audio is ready are there` — and nothing is stored.
+`404` for a skill with no `practiceExam`.
+
+**The clock is the runtime's.** A part is open from its stored start for its `minutes` and closed from then on, or when you close it; the browser's
+clock decides nothing. Every call that reads the sitting shows a part whose time has passed as closed, and an answer that arrives late is judged
+against the stored start and refused with `409`, not kept. Nothing extends a part or starts it again: **the next part starts only when you ask**
+(`POST …/parts/next`), and only once the one before it is closed. Two requests at once start it once and answer the other `409`.
+
+**Answering.** `chosen` on a keyed part (an empty list is a deliberate skip), `text` on a written one, audio on a spoken one; the part decides
+which, and the other kind is a `400`. A task is answered **once**: a replay, and all but one of any that arrive together, are `409`. A keyed
+answer stores the options chosen and nothing about whether they were right. A written answer enters the written-answer queue as an answer to the
+article's question — a submission whose source is the article, as a hand-in on the article's page is — and a spoken one the recordings queue, with
+a recording's own limits. What those queues hand the worker is what they hand it for any answer: the work, and nothing that names you or the
+sitting. The weekly limit holds these as it holds any (`waitsForWeeklyLimit` in the result).
+
+**What you are shown.** The sitting names each part's `status` (`not-started`, `open`, `closed`), `startedAt`, `deadline` and `secondsLeft`, and
+the tasks of the parts that have started. A keyed task is its question and options — the key is not in it, nor in anything else, **until the part is
+closed**. `current` is the part under way and `next` the one you may start, both from 1; `now` is the runtime's clock when it was read.
+
+**The result** is worked out from the draw and the answers on every read and is never stored:
+
+```jsonc
+{ "result": { "finished": false, "passMarkNote": "A pass mark is the skill author's estimate …",
+  "parts": [
+    { "part": 1, "kind": "keyed-reading", "status": "closed",
+      "keyed": { "asked": 12, "answered": 9, "correct": 7, "share": 0.5833, "passMark": 0.6, "reachesPassMark": false,
+                 "tasks": [ { "taskId": "p1t1", "stem": "…", "options": […], "chosen": ["a"], "answered": true, "correct": true,
+                              "correctRefs": ["a"], "explanation": "…", "categories": ["…"] } ] } },
+    { "part": 3, "kind": "written", "status": "open",
+      "prompts": { "unanswered": 0, "waiting": 1, "corrected": 1, "mistakesByCategory": { "word-order": 2 },
+                   "tasks": [ { "taskId": "p3t1", "status": "corrected", "waitsForWeeklyLimit": false, "submissionId": "…",
+                                "correction": { "items": […], "categoryTally": { "word-order": 2 }, "note": "…", "at": "…" } } ] } } ] } }
+```
+
+A keyed part's result appears once the part is closed, with its key and why; a task left unanswered counts as wrong. `passMark` is **the skill
+author's estimate** — the real exam's pass mark is a scale score whose raw equivalent is not published — so `reachesPassMark` says how a part went
+against that estimate, and nothing in a result says that you would pass the exam. A written or spoken part has **no pass mark**: how one is
+judged is not decided, so the result lists its corrections and their mistakes by category as they arrive (a spoken one with its slips set apart,
+and its transcript and reply on `GET /recordings/:id`).
+
+**Stored:** the draw, the answers and the clock — no score, and no field one could be read from. **In the archive:** no. A sitting is bound to this
+runtime's clock and to a draw made from what is loaded here, so it is not part of what a learner takes away; the written answers and recordings
+handed in during one are, as any are. Removing a skill with its history removes its sittings.
 
 ### `POST /blocks/:blockId/terms`
 

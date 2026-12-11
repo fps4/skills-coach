@@ -869,6 +869,24 @@ export const answerQuizSchema = z.object({
   chosen: z.array(nonEmpty).default([]),
 });
 
+/** Sitting a practice exam of a skill (US-0036). The parts, and how long each lasts, are the skill's, not the request's. */
+export const startPracticeExamSchema = z.object({ packId: nonEmpty.max(200) });
+
+/**
+ * An answer to one task of a practice exam's part (US-0036): the option refs chosen on a keyed task, or
+ * the words written on a written one. Which of the two a part takes is the part's kind, checked by the
+ * service; a body with both, or neither, is refused here. An empty `chosen` is a deliberate skip.
+ */
+export const answerPracticeExamSchema = z
+  .object({
+    taskId: nonEmpty.max(40),
+    chosen: z.array(nonEmpty.max(100)).max(20).optional(),
+    text: z.string().max(20_000).optional(),
+  })
+  .refine((value) => (value.chosen === undefined) !== (value.text === undefined), {
+    message: 'answer a task with `chosen` (option refs) or `text` (words), one of the two',
+  });
+
 /**
  * The working world a learner's blocks are written about (ADR-0015).
  *
@@ -1169,5 +1187,6 @@ export type TermSuggestionInput = z.infer<typeof termSuggestionSchema>;
 export type AcceptTermRequestInput = z.infer<typeof acceptTermRequestSchema>;
 export type StartQuizInput = z.infer<typeof startQuizSchema>;
 export type AnswerQuizInput = z.infer<typeof answerQuizSchema>;
+export type AnswerPracticeExamInput = z.infer<typeof answerPracticeExamSchema>;
 export type LearnerProfileInput = z.infer<typeof learnerProfileSchema>;
 export type SetTermTopicInput = z.input<typeof setTermTopicSchema>;

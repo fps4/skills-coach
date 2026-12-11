@@ -18,9 +18,11 @@ import { postReplySchema } from '../domain/schemas.js';
 import type { Learner } from '../domain/types.js';
 import * as audit from '../services/audit.js';
 import * as learners from '../services/learners.js';
+import * as practiceExams from '../services/practice-exams.js';
 import * as recordings from '../services/recordings.js';
 import type { ServiceContext } from '../services/context.js';
 import { invalid } from './errors.js';
+import { partNumber } from './learner.js';
 
 const uploadQuerySchema = z.object({
   durationSeconds: z.coerce.number({ message: 'durationSeconds is the length of the recording in seconds' }),
@@ -102,6 +104,55 @@ export async function registerRecordingRoutes(app: FastifyInstance, ctx: Service
         });
 
         return reply.status(201).send({ recording });
+      },
+    );
+
+    /**
+     * A spoken answer to a task of a practice exam's spoken part (US-0036) → `201 { recording, practiceExam }`.
+     * The audio is what `POST /api/v1/recordings` takes, and it is stored and queued as one made on an
+     * article's question is; the sitting keeps its id. `409` when the part is closed or the task answered.
+     */
+    scope.post(
+      '/api/v1/practice-exams/:practiceExamId/parts/:part/recordings',
+      {
+        bodyLimit: MAX_RECORDING_BYTES,
+        onRequest: async (request) => {
+          if (Number(request.headers['content-length'] ?? 0) > MAX_RECORDING_BYTES) {
+            throw invalid(`a recording is at most ${MAX_RECORDING_BYTES / (1024 * 1024)} MB`);
+          }
+        },
+      },
+      async (request, reply) => {
+        const learner = await caller(request);
+        const { practiceExamId, part } = request.params as { practiceExamId: string; part: string };
+        const query = z
+          .object({
+            taskId: z.string().min(1).max(40),
+            durationSeconds: z.coerce.number({ message: 'durationSeconds is the length of the recording in seconds' }),
+          })
+          .parse(request.query);
+        const { sitting, recording } = await practiceExams.answerSpoken(
+          ctx,
+          learner.learnerId,
+          practiceExamId,
+          partNumber(part),
+          {
+            taskId: query.taskId,
+            mediaType: mediaTypeOf(request.headers['content-type']),
+            durationSeconds: query.durationSeconds,
+            audio: Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0),
+          },
+        );
+
+        const auth = requireCapability(request, 'speech:record');
+        await audit.record(ctx, {
+          principal: auth.principal,
+          action: 'recording.create',
+          resource: `recording/${recording.recordingId}`,
+          meta: { practiceExamId },
+        });
+
+        return reply.status(201).send({ recording, practiceExam: sitting });
       },
     );
 
