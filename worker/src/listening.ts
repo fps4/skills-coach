@@ -9,8 +9,9 @@
  *
  * The api's limits are the worker's too, and checked before the post: audio of one of its types and at most 10 MB
  * (`LISTENING_AUDIO_MAX_BYTES`). WAV is what the adapters make, so a text whose speech would pass 10 MB cannot be
- * posted. It is found out as the parts come back, and the rest of the text is not paid for: the request is left
- * queued and logged once, with what was spent. That is the one case nothing in this step mends; see `speech.md`.
+ * posted. It is estimated before the first call from the characters (`BYTES_PER_CHARACTER`), and a text over is not
+ * spoken; and, if the estimate was low, found out as the parts come back, when the rest is not paid for. Either way the
+ * request is left queued, logged once and remembered in the process. Nothing here mends it; see `speech.md`.
  *
  * A part already spoken is kept in memory until the request is posted or let go, so a later part that fails and is
  * retried does not pay for the earlier ones again. A restart forgets them.
@@ -56,6 +57,39 @@ export const LISTENING_AUDIO_MAX_BYTES = 10 * 1024 * 1024;
  */
 export const DEFAULT_PART_CHARACTERS = 1800;
 const SMALLEST_PART_CHARACTERS = 200;
+
+/**
+ * How many bytes of WAV a character of text becomes, by speech service: the one place the estimate is set. It is
+ * worked out as the format's byte rate over a speaking rate of 14 characters a second, which is a little slower than
+ * Dutch read aloud (about 150 words a minute, 15 characters a second) so the estimate leans high. The byte rates are
+ * what the adapters ask for: ElevenLabs `wav_22050`, 22 050 Hz 16-bit mono, 44 100 bytes a second; Deepgram
+ * `linear16` at 16 000 Hz, 32 000 bytes a second. **Unverified against a real service**: no speech has been made, and
+ * the speaking rate is a figure from reading speed, not a measurement. `WORKER_LISTENING_BYTES_PER_CHARACTER`
+ * replaces it for every service. A service with no figure here gets the larger.
+ */
+export const BYTES_PER_CHARACTER: Readonly<Record<string, number>> = Object.freeze({
+  elevenlabs: Math.ceil(44_100 / 14),
+  deepgram: Math.ceil(32_000 / 14),
+});
+
+/** The bytes a text of `characters` is estimated to come to, from the service's figure or the override. */
+export function estimatedBytes(characters: number, service: string, override?: number): number {
+  const figure = override ?? BYTES_PER_CHARACTER[service] ?? Math.max(...Object.values(BYTES_PER_CHARACTER));
+  return Math.ceil(characters * figure);
+}
+
+/** The override from the environment; a value that is not a positive number is named and not used. */
+export function bytesPerCharacter(env: NodeJS.ProcessEnv): { value?: number; problem?: string } {
+  const raw = env.WORKER_LISTENING_BYTES_PER_CHARACTER?.trim();
+  if (!raw) return {};
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    return {
+      problem: 'WORKER_LISTENING_BYTES_PER_CHARACTER is not a positive number; the figure for the service is used',
+    };
+  }
+  return { value };
+}
 
 /** The part size from the environment; a value that is not a whole number of at least 200 is named and not used. */
 export function partCharacters(env: NodeJS.ProcessEnv): { value: number; problem?: string } {
@@ -251,6 +285,8 @@ export class ListeningAudioWorker {
     private readonly log: Logger,
     private readonly now: () => number = Date.now,
     private readonly maxPartCharacters: number = DEFAULT_PART_CHARACTERS,
+    /** Replaces the estimate's figure for every service. */
+    private readonly bytesPerCharacterOverride?: number,
   ) {
     this.waits = new Waits(now);
   }
@@ -281,6 +317,21 @@ export class ListeningAudioWorker {
     if (parts.length === 0) {
       this.leaveQueued(id, 'the text holds no words');
       return false;
+    }
+
+    // Before the first call, so nothing is spent on a text the api could not take: from the characters and the
+    // service's format. A request already being spoken passed this once.
+    if (!this.spoken.has(id)) {
+      const characters = parts.reduce((sum, part) => sum + part.length, 0);
+      const estimate = estimatedBytes(characters, speaker.service, this.bytesPerCharacterOverride);
+      if (estimate > LISTENING_AUDIO_MAX_BYTES) {
+        this.leaveQueued(
+          id,
+          `the speech is estimated past the api's ${LISTENING_AUDIO_MAX_BYTES / (1024 * 1024)} MB; nothing was spoken`,
+          { characters, estimatedBytes: estimate },
+        );
+        return false;
+      }
     }
 
     const done = await this.speak(speaker, item, parts);

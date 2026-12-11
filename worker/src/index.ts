@@ -16,7 +16,7 @@ import { CoachApi } from './coach-api.js';
 import { taskModels, workerClient } from './config.js';
 import { ClaudeAnswerCorrector } from './corrector.js';
 import { ClaudeDrillModel, ModelDrillWriter } from './drill-writer.js';
-import { ListeningAudioWorker, partCharacters, startNote } from './listening.js';
+import { ListeningAudioWorker, bytesPerCharacter, partCharacters, startNote } from './listening.js';
 import { costOf, priceTable } from './prices.js';
 import { ClaudeReplyWriter } from './reply-writer.js';
 import { SpeechTurn, type Replier } from './speech-turn.js';
@@ -134,7 +134,9 @@ async function main(): Promise<void> {
   // The audio of a listening text goes through the same speech port; with no service the queue is not read, said once.
   const listeningPart = partCharacters(process.env);
   if (listeningPart.problem) log.warn(listeningPart.problem);
-  const listening = new ListeningAudioWorker(api, log, Date.now, listeningPart.value);
+  const listeningBytes = bytesPerCharacter(process.env);
+  if (listeningBytes.problem) log.warn(listeningBytes.problem);
+  const listening = new ListeningAudioWorker(api, log, Date.now, listeningPart.value, listeningBytes.value);
   const note = startNote(speaking);
   log[note.level](note.msg, note.fields);
 

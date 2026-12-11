@@ -96,17 +96,31 @@ loaded (`docs/api/endpoints.md`, "The audio of a listening text"); the worker:
    added at list price, the seconds measured from the joined file.
 
 The api's limits are the worker's too: one of its audio types (WAV is) and at most 10 MB. **WAV is large: about 44 kB a second
-with ElevenLabs' `wav_22050` and 32 kB a second with Deepgram's 16 kHz, so the 10 MB is about four minutes of speech
-(roughly 3 500 characters) from ElevenLabs and five from Deepgram.** A longer text cannot be posted as WAV. The worker notices
-when the parts it has back pass 10 MB, stops there (the rest of the text is not paid for), and leaves the request queued,
-logged once with the cost already spent. **That is the one case this step does not mend**: it needs an adapter that asks for
-a compressed type (`audio/mpeg` is one the api takes), or a text cut into several requests; neither is built.
+with ElevenLabs' `wav_22050` and 32 kB a second with Deepgram's 16 kHz.** The worker therefore **estimates the size before it
+speaks anything**, from the text's characters and a bytes-per-character figure for the service's format
+(`BYTES_PER_CHARACTER` in `listening.ts`, the one place it is set): the format's byte rate over 14 characters a second, which
+is a little slower than Dutch read aloud (about 150 words a minute, 15 characters a second), so it leans high. That is
+**3 150 bytes a character for ElevenLabs and 2 286 for Deepgram**; a service with no figure takes the larger.
+`WORKER_LISTENING_BYTES_PER_CHARACTER` replaces it for every service. **The figures are unverified against a real service:**
+no speech has been made, and the speaking rate comes from reading speed, not from a measurement.
+
+If the estimate passes 10 MB, nothing is sent to the speech service: the request is left queued and logged once per process
+(its id, its characters and the estimate, never the text), and the worker goes on to the next. That is **about 3 300
+characters with ElevenLabs and about 4 500 with Deepgram**. As a safeguard for an estimate that was too low, the worker
+also stops as the parts come back past 10 MB (the rest of the text is not paid for) and remembers in the process that the
+request was over, so it is not spoken again until the worker restarts; the cost already spent is in that one log line.
+
+**What an operator does about such a text:** make the text shorter (split it into two texts of under about 3 000
+characters), or have an adapter that returns `audio/mpeg`, which the api takes and which is a tenth of the size. **That
+adapter is not built**, so until it is a long text stays queued and its learner sees `audio: "preparing"`. If the figure is
+too high or too low for the service in use, set `WORKER_LISTENING_BYTES_PER_CHARACTER` after measuring one real clip (its bytes over
+its characters).
 
 | What happens | What the worker does |
 |---|---|
 | The port returns `retry` for a part | The request stays queued; it is tried again after one minute, then two, doubling to an hour. The parts already spoken are kept in memory, so a retry does not pay for them again. A refused key or an empty account also backs the whole pass off. |
 | The port returns `give-up` (the service will not take this text or language) | Nothing is posted. The request is left in the queue, logged once with the reason, and not asked about again by this process. |
-| The audio would pass 10 MB, is not WAV, or the parts cannot be joined | The same: never posted, left queued, logged once with the cost spent. |
+| The estimate passes 10 MB, or the audio does, or it is not WAV, or the parts cannot be joined | Never posted, left queued, logged once, not asked again by this process; an estimate over speaks nothing, the others log the cost spent. |
 | The api answers `409` (someone else posted) or `404` (gone) | Let go, quietly: not an error, no wait. |
 | The api answers `400` | The api refused this audio, which another try would not change: left queued, logged once with its message. |
 | The api is unreachable or answers `5xx` | The same waits as a `retry`; the audio is kept for the next try. |
@@ -140,6 +154,7 @@ service play as one text without a seam, and the size of real speech against the
 | `WORKER_SPEECH_TIMEOUT_SECONDS` | config | 90. A call that takes longer comes back as `retry`. |
 | `WORKER_SPEECH_PRICES` | config | Optional JSON laid over the price table, keyed `<service>/<model>`: `{"elevenlabs/eleven_multilingual_v2":{"perThousandCharacters":0.08}}`. A key that is the start of a model id prices every model beginning with it. US dollars. |
 | `WORKER_LISTENING_PART_CHARACTERS` | config | The most characters of a listening text sent in one call: 1 800, a whole number of at least 200. Anything else is not used: the default stands and the start log says so. |
+| `WORKER_LISTENING_BYTES_PER_CHARACTER` | config | Replaces the bytes-per-character figure the size estimate uses for every service (3 150 ElevenLabs, 2 286 Deepgram). A positive number; anything else is not used and the start log says so. |
 | `WORKER_MODEL_REPLY` | config | The model that writes the reply. Default `claude-haiku-5-5`; the worker will not start when it has no price in `WORKER_PRICES`. |
 
 The worker will not use a service whose model has no price: an unpriced call posted as free would skew the weekly limit.

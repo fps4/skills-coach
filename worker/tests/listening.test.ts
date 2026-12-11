@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CoachApi, CoachApiError } from '../src/coach-api.js';
 import {
+  BYTES_PER_CHARACTER,
   DEFAULT_PART_CHARACTERS,
+  bytesPerCharacter,
+  estimatedBytes,
   LISTENING_AUDIO_MAX_BYTES,
   ListeningAudioWorker,
   joinWav,
@@ -317,6 +320,47 @@ describe('the listening-audio step', () => {
     advance(3 * 60 * 60_000);
     expect(await worker.cycle(speaker)).toMatchObject({ deferred: 1 });
     expect(speaker.requests).toHaveLength(2);
+  });
+
+  it('spends nothing on a text estimated past the api’s 10 MB, says so once without the text, and moves on', async () => {
+    const { queue, speaker, worker, log, advance } = harness(1800);
+    const long = 'Een zin die vaak terugkomt in deze tekst. '.repeat(90);
+    queue.waiting = [itemOf('req-long', long), itemOf('req-short', SENTENCES[0] as string)];
+    expect(await worker.cycle(speaker)).toEqual({ posted: 1, failed: 1, deferred: 0 });
+    // Only the short one was spoken; nothing of the long one was sent to the service.
+    expect(speaker.requests).toEqual([{ text: SENTENCES[0], language: 'nl' }]);
+    const warned = log.lines.filter((l) => l.level === 'warn');
+    expect(warned).toHaveLength(1);
+    expect(warned[0]?.fields).toMatchObject({ requestId: 'req-long' });
+    expect(warned[0]?.fields?.estimatedBytes).toBeGreaterThan(LISTENING_AUDIO_MAX_BYTES);
+    expect(warned[0]?.fields?.characters).toBeGreaterThan(3500);
+    expect(JSON.stringify(log.lines)).not.toContain('Een zin die');
+    // Not asked about again until the process restarts, nor logged again.
+    advance(3 * 60 * 60_000);
+    queue.posts.clear();
+    expect(await worker.cycle(speaker)).toMatchObject({ deferred: 1 });
+    expect(log.lines.filter((l) => l.level === 'warn')).toHaveLength(1);
+  });
+
+  it('lets the estimate be replaced: with a lower figure the same long text is spoken', async () => {
+    const queue = new FakeQueue();
+    queue.waiting = [itemOf('r', 'Een zin die vaak terugkomt in deze tekst. '.repeat(90))];
+    const worker = new ListeningAudioWorker(queue, recorded(), Date.now, 1800, 100);
+    expect(await worker.cycle(new FakeSpeaker())).toMatchObject({ posted: 1 });
+    expect(estimatedBytes(1000, 'elevenlabs', 20_000)).toBe(20_000_000);
+  });
+
+  it('has a figure per service, the larger for one it does not know, and reads an override from the environment', () => {
+    expect(BYTES_PER_CHARACTER.elevenlabs).toBeGreaterThan(BYTES_PER_CHARACTER.deepgram as number);
+    expect(estimatedBytes(1000, 'deepgram')).toBe(1000 * (BYTES_PER_CHARACTER.deepgram as number));
+    expect(estimatedBytes(1000, 'other')).toBe(1000 * (BYTES_PER_CHARACTER.elevenlabs as number));
+    expect(bytesPerCharacter({})).toEqual({});
+    expect(bytesPerCharacter({ WORKER_LISTENING_BYTES_PER_CHARACTER: '2000.5' })).toEqual({ value: 2000.5 });
+    for (const bad of ['abc', '0', '-3']) {
+      expect(bytesPerCharacter({ WORKER_LISTENING_BYTES_PER_CHARACTER: bad }).problem).toContain(
+        'WORKER_LISTENING_BYTES_PER_CHARACTER',
+      );
+    }
   });
 
   it('leaves the request queued when the parts are not one format', async () => {
