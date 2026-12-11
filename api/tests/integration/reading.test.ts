@@ -356,6 +356,6 @@ describeIfMongo('the reading library', () => {
       headers: auth('learner-token'),
     });
 
-    expect(response.json().reading).toEqual({ total: 2, unread: 1 });
+    expect(response.json().reading).toEqual({ total: 2, unread: 1, listening: 0 });
   });
 });

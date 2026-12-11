@@ -42,6 +42,8 @@ const material = (overrides: Partial<PackMaterial> = {}): PackMaterial => ({
   guides: 0,
   // Likewise: today's drills bypass `surfaces` too, so they are absent until a test gives the learner some.
   fix: 0,
+  // And listening texts, likewise (US-0026).
+  listening: 0,
   ...overrides,
 });
 
@@ -117,7 +119,7 @@ describe('resolvePalette', () => {
 
 describe('surfaces', () => {
   it('offers every surface by default — a pack opts out, never in', () => {
-    expect(DEFAULT_SURFACES).toEqual(['lessons', 'guides', 'reading', 'drills:terms', 'drills:word-order', 'drills:fix', 'quiz']);
+    expect(DEFAULT_SURFACES).toEqual(['lessons', 'guides', 'reading', 'listening', 'drills:terms', 'drills:word-order', 'drills:fix', 'quiz']);
     expect(Object.keys(SURFACES).sort()).toEqual([...DEFAULT_SURFACES].sort());
   });
 
@@ -131,7 +133,7 @@ describe('surfaces', () => {
   // new entry here, never a branch in the rail (ADR-0019).
   it('asks each surface whether the pack has any of it', () => {
     for (const id of DEFAULT_SURFACES) {
-      expect(SURFACES[id].has(material({ guides: 2, fix: 2 }))).toBe(true);
+      expect(SURFACES[id].has(material({ guides: 2, fix: 2, listening: 2 }))).toBe(true);
     }
 
     expect(SURFACES.quiz.has(material({ quiz: 0 }))).toBe(false);
@@ -141,6 +143,9 @@ describe('surfaces', () => {
     expect(SURFACES.lessons.has(material({ blocks: 0 }))).toBe(false);
     expect(SURFACES.guides.has(material({ guides: 0 }))).toBe(false);
     expect(SURFACES['drills:fix'].has(material({ fix: 0 }))).toBe(false);
+    expect(SURFACES.listening.has(material({ listening: 0 }))).toBe(false);
+    // An api that does not say how many are for listening is an api with none.
+    expect(SURFACES.listening.has({ ...material(), listening: undefined })).toBe(false);
   });
 
   it('disables everything block-scoped before the learner has a block', () => {
@@ -162,7 +167,7 @@ describe('surfaces', () => {
 
 describe('visibleSurfaces', () => {
   it('shows everything a pack offers and has when it declares nothing', () => {
-    expect(visibleSurfaces(undefined, material({ guides: 2, fix: 2 }))).toEqual(DEFAULT_SURFACES);
+    expect(visibleSurfaces(undefined, material({ guides: 2, fix: 2, listening: 2 }))).toEqual(DEFAULT_SURFACES);
   });
 
   it('honours a pack that opts out of one', () => {
@@ -187,7 +192,7 @@ describe('visibleSurfaces', () => {
 
   it('leaves a pack with nothing in it yet with nothing under it', () => {
     expect(
-      visibleSurfaces(undefined, material({ blocks: 0, terms: 0, wordOrder: 0, quiz: 0, reading: 0, guides: 0, fix: 0 })),
+      visibleSurfaces(undefined, material({ blocks: 0, terms: 0, wordOrder: 0, quiz: 0, reading: 0, guides: 0, fix: 0, listening: 0 })),
     ).toEqual([]);
   });
 
@@ -210,7 +215,7 @@ describe('skillTabs', () => {
   const skill = (overrides: Partial<Parameters<typeof skillTabs>[0]> = {}) => ({
     packId: 'demo',
     currentBlockId: 'demo.b1',
-    material: material({ guides: 2, fix: 2 }),
+    material: material({ guides: 2, fix: 2, listening: 2 }),
     ...overrides,
   });
 
@@ -238,6 +243,8 @@ describe('activeTab', () => {
     expect(activeTab('/lessons/demo.b1.l2')).toBe('lessons');
     expect(activeTab('/reading/demo.rab12cd34.x')).toBe('reading');
     expect(activeTab('/books/demo/a-textbook')).toBe('reading');
+    expect(activeTab('/listening')).toBe('listening');
+    expect(activeTab('/listening/demo.rab12cd34.x')).toBe('listening');
     expect(activeTab('/drills/words')).toBe('drills:terms');
     expect(activeTab('/flashcards')).toBe('drills:terms');
     expect(activeTab('/drills/sentences')).toBe('drills:word-order');
@@ -248,6 +255,32 @@ describe('activeTab', () => {
   it('is null outside a skill', () => {
     expect(activeTab('/')).toBeNull();
     expect(activeTab('/archive')).toBeNull();
+  });
+});
+
+describe('listening', () => {
+  // Present for a skill that has listening texts and for no other (ADR-0019), whatever its manifest declares:
+  // it is the learner's own material, not a surface a pack opts out of.
+  it('is there for a skill with listening texts, whatever its manifest declares, and absent without them', () => {
+    expect(visibleSurfaces(['lessons'], material({ listening: 3 }))).toEqual(['lessons', 'listening']);
+    expect(visibleSurfaces(undefined, material({ listening: 0 }))).not.toContain('listening');
+    expect(visibleSurfaces(['lessons', 'reading'], material({ listening: 0 }))).toEqual(['lessons', 'reading']);
+  });
+
+  it('opens on the skill, not on a block, so it is reachable before the learner has one', () => {
+    expect(SURFACES.listening.href(context({ currentBlockId: null }))).toBe('/listening?packId=demo');
+  });
+
+  it('names its skill from the list, and from a text', () => {
+    expect(packIdFromUrl('/listening', search('packId=demo'))).toBe('demo');
+    expect(packIdFromUrl('/listening/demo.r8f14e45f.verhuizing')).toBe('demo');
+  });
+
+  it('is a tab after reading, with its own icon and name', () => {
+    const tabs = skillTabs({ packId: 'demo', currentBlockId: 'demo.b1', material: material({ listening: 1 }) });
+    const ids = tabs.map((tab) => tab.id);
+    expect(ids.indexOf('listening')).toBe(ids.indexOf('reading') + 1);
+    expect(tabs.find((tab) => tab.id === 'listening')).toMatchObject({ labelKey: 'listening', href: '/listening?packId=demo' });
   });
 });
 

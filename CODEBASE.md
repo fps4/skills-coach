@@ -233,8 +233,11 @@ web/src/
     correction-view.tsx  one mistake of a correction, and (`SlipView`) one spoken slip set apart from the mistakes
     recording-view.tsx   a recorded answer's page: status, the recording's deletion, transcript, correction with
                      slips apart, and the reply (US-0019). Where it stands is pure, in lib/recordings.ts
-    audio-clip.tsx   a recording's audio or its reply's, fetched when asked and held in memory only — never in
-                     browser storage (ADR-0035 §9)
+    audio-clip.tsx   a recording's audio or its reply's, or a listening text's, fetched when asked and held in memory
+                     only — never in browser storage; it plays at a speed and from the start again on request (ADR-0035 §9)
+    listening-list.tsx / listening-player.tsx / listening-questions.tsx  the Listening surface: the texts with their length and
+                     questions answered, the player with its speed and the text kept back until asked for, and the questions
+                     answered one at a time with the key and why (US-0026). What decides what they say is pure, in lib/listening.ts
   middleware.ts      old /nl/ and /en/ URLs redirected + session renewal + auth gate, before render
 ```
 
