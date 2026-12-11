@@ -238,6 +238,11 @@ web/src/
     ui/option-list.tsx  radio or checkbox options, and the per-question strip
     fix-drills.tsx   today's drills: one at a time, a gap, a choice, an order or a rewrite, then the key and
                      why (ADR-0036 §4, §7). The keyboard map and the verdict line are pure, in lib/fix-drills.ts
+    correction-view.tsx  one mistake of a correction, and (`SlipView`) one spoken slip set apart from the mistakes
+    recording-view.tsx   a recorded answer's page: status, the recording's deletion, transcript, correction with
+                     slips apart, and the reply (US-0019). Where it stands is pure, in lib/recordings.ts
+    audio-clip.tsx   a recording's audio or its reply's, fetched when asked and held in memory only — never in
+                     browser storage (ADR-0035 §9)
   middleware.ts      old /nl/ and /en/ URLs redirected + session renewal + auth gate, before render
 ```
 
@@ -250,7 +255,7 @@ everything downstream and nothing will warn you, so watch for it in review.
 Pages are server components calling `lib/api.ts` (which reaches the api service directly); the drill
 surfaces are client components calling `lib/api-client.ts`, which goes through
 `app/api/[...path]/route.ts` — a route handler that turns the httpOnly session cookie into an
-`Authorization` header. Grading is **server-side**, so the browser never learns the answer before
+`Authorization` header, and which passes bytes through untouched, so a recording's audio plays. Grading is **server-side**, so the browser never learns the answer before
 the learner does.
 
 The `lib` split is load-bearing: anything importing `next/headers` cannot be reached from a client

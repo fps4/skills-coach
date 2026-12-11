@@ -5,13 +5,16 @@
  * The category is shown by its name and its rule, read from the skill that declared it, not by its id.
  * Names, rules and sentences are authored content, shown as written and marked with the language they
  * are in so a screen reader switches voice. The view holds no state, so a server page and a client
- * component can both use it — the session log does, and so will speech, which corrects in the same
+ * component can both use it — the session log does, and so does speech, which corrects in the same
  * shape.
+ *
+ * `SlipView` is the speaking half: a restart or a filler is not a mistake, so it is set apart in words,
+ * never by colour alone, and names no category (ADR-0035 §4, ADR-0036 §9).
  */
 
 import { describeCategory } from '@/lib/fine-categories';
 import type { Dictionary } from '@/i18n/dictionaries';
-import type { Correction, Pack } from '@/lib/types';
+import type { Correction, Pack, Slip } from '@/lib/types';
 import { Pill } from './atoms';
 
 export function CorrectionView({
@@ -63,6 +66,24 @@ export function CorrectionView({
           {item.explanation}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/** One spoken slip: said as it was, labelled as a slip, and not counted as a mistake. */
+export function SlipView({ slip, contentLanguage, dictionary }: { slip: Slip; contentLanguage: string; dictionary: Dictionary }) {
+  const t = dictionary.correction;
+
+  return (
+    <div>
+      <p className="text-xs text-muted-foreground">
+        <Pill>{t.slip}</Pill>
+        <span className="ml-2">{t.slipNotCounted}</span>
+      </p>
+      <p className="mt-1 italic" lang={contentLanguage}>
+        {slip.original}
+      </p>
+      {slip.explanation ? <p className="mt-1 text-sm text-muted-foreground">{slip.explanation}</p> : null}
     </div>
   );
 }

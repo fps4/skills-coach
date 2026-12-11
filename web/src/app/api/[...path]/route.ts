@@ -49,11 +49,13 @@ async function proxy(request: NextRequest, path: string[]): Promise<NextResponse
     cache: 'no-store',
   });
 
-  const text = await response.text();
+  // Bytes, not text: a recording's audio comes back through here, and reading it as a string would
+  // mangle it. JSON passes through the same way unchanged.
+  const bytes = await response.arrayBuffer();
   // `content-disposition` is forwarded so a download keeps the filename the API chose. Without it
   // the browser names the file after the route, and an archive lands as `import` or `v1`.
   const disposition = response.headers.get('content-disposition');
-  return new NextResponse(text || null, {
+  return new NextResponse(bytes.byteLength > 0 ? bytes : null, {
     status: response.status,
     headers: {
       'content-type': response.headers.get('content-type') ?? 'application/json',
