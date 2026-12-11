@@ -53,7 +53,10 @@ api/src/
                        overridden or self-graded — and what the learner is told
     error-log.ts       counter and status-transition rules
     fine-category-state.ts  where one fine category stands — Open, Practising, Resting, Closed — and the
-                       transitions on a drill answered and a piece corrected (ADR-0036 §6, §9)
+                       transitions on a drill answered and a piece corrected, and the state worked out again from the answers
+                       that count once a drill's key is disputed (ADR-0036 §6, §8, §9)
+    drill-dispute.ts   a learner disputes a drill's key: the line of why it carries, and the share of a skill's
+                       drills disputed out of those answered (ADR-0036 §8)
     todays-drills.ts   which drills a learner is given today: Open and Practising categories only, the category
                        most recently wrong first, at most twenty, one, three, seven days after a right answer (ADR-0036 §7)
     progression.ts     next lesson, block completion, answer references
@@ -78,6 +81,9 @@ api/src/
                        untouched by a republish (ADR-0012)
     fine-categories.ts a fine category's state, stored per learner and moved by `drills.ts` and
                        `corrections.ts` through the rules above; read for the learner (ADR-0036 §6)
+    drill-disputes.ts  disputed drills: which of a learner's are withdrawn, and the coach's list of a skill's with
+                       the disputed share — the drill and the reason, never the learner. Filed by `drills.ts`,
+                       which has the category's state worked out again without the withdrawn answers (ADR-0036 §8)
     todays-drills.ts   a learner's drills for today, derived on read from their category states and attempts
                        (ADR-0036 §7)
     error-log.ts       the ONE place counters are written — a coach's correction and a

@@ -9,6 +9,7 @@ import {
   dayOf,
   drillAnswered,
   pieceCorrected,
+  replayDrillAnswers,
   wordCount,
   type FineCategoryState,
 } from '../../src/domain/fine-category-state.js';
@@ -231,5 +232,48 @@ describe('the words of a piece', () => {
 
   it('does not count a lone punctuation mark as a word', () => {
     expect(wordCount('Ja - dat is goed !')).toBe(4);
+  });
+});
+
+describe('an answer to a disputed drill is left out of the run when the state is worked out', () => {
+  const answer = (correct: boolean, d: number, hour = 9) => ({ correct, at: day(d, hour) });
+
+  it('replaying every answer from the day it opened gives the state the rules gave one at a time', () => {
+    const answers = [answer(true, 2), answer(true, 2, 10), answer(false, 3), answer(true, 3, 10)];
+    const stepwise = answers.reduce((current, a) => drillAnswered(current, a, RULE), named());
+    expect(replayDrillAnswers(day(1), answers, RULE)).toEqual(stepwise);
+  });
+
+  it('with no answers left it is Open again, since the day it opened', () => {
+    expect(replayDrillAnswers(day(1), [], RULE)).toEqual({
+      status: 'open',
+      run: 0,
+      days: [],
+      cleanPieces: 0,
+      since: day(1),
+    });
+  });
+
+  it('a right answer left out takes one from the run and its day from the days', () => {
+    const kept = [answer(true, 2), answer(true, 3)];
+    const state = replayDrillAnswers(day(1), kept, RULE);
+    expect(state.status).toBe('practising');
+    expect(state.run).toBe(2);
+    expect(state.days).toEqual(['2026-01-02', '2026-01-03']);
+  });
+
+  it('a wrong answer left out lets the run it broke carry on', () => {
+    const kept = [answer(true, 2), answer(true, 2, 10), answer(true, 3), answer(true, 3, 10), answer(true, 4)];
+    expect(replayDrillAnswers(day(1), kept, RULE).status).toBe('resting');
+  });
+
+  it('answers given before the category opened belong to an earlier time and are not counted', () => {
+    const state = replayDrillAnswers(day(5), [answer(true, 2), answer(true, 3), answer(true, 6)], RULE);
+    expect(state.run).toBe(1);
+  });
+
+  it('answers are taken in the order they were given, whatever order they arrive in', () => {
+    const state = replayDrillAnswers(day(1), [answer(true, 3), answer(false, 2)], RULE);
+    expect(state.run).toBe(1);
   });
 });
