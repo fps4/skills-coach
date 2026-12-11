@@ -58,6 +58,8 @@ async function railPacks(): Promise<{ packs: RailPack[]; palettes: Record<string
           wordOrder: entry.decks.wordOrder.total,
           quiz: entry.decks.quiz.total,
           reading: entry.reading?.total ?? 0,
+          // Of those, the texts for the ear: the Listening tab is there for a skill that has any (US-0026).
+          listening: entry.reading?.listening ?? 0,
           // Committed beside the manifest, so counted from disk rather than asked of the api (ADR-0029).
           guides: guideList(entry.pack.packId).length,
           // The learner's own drills that fix a mistake (ADR-0036 §4): the Today's drills tab is there for those who have them.

@@ -24,6 +24,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Target,
+  Headphones,
   Newspaper,
   Puzzle,
   ShieldCheck,
@@ -50,7 +51,7 @@ export const PACK_HEADER = 'x-sc-pack';
  * the pack itself lands on. The api still accepts it in a manifest's `surfaces` so packs published
  * before that change keep publishing — it simply moves nothing.
  */
-export type RailSurface = Exclude<PackSurface, 'progress'> | 'guides' | 'drills:fix';
+export type RailSurface = Exclude<PackSurface, 'progress'> | 'guides' | 'drills:fix' | 'listening';
 
 /**
  * Every surface the platform can render, in the order the rail shows them.
@@ -63,6 +64,7 @@ export const DEFAULT_SURFACES: RailSurface[] = [
   'lessons',
   'guides',
   'reading',
+  'listening',
   'drills:terms',
   'drills:word-order',
   'drills:fix',
@@ -85,6 +87,8 @@ export interface PackMaterial {
   quiz: number;
   /** Articles in this learner's library for the pack (ADR-0017). */
   reading: number;
+  /** Listening texts among them: the Listening tab is there for a skill that has any (US-0026). Absent on an api that predates it. */
+  listening?: number;
   /** Reference guides committed beside the skill's manifest (ADR-0029); the same for every learner. */
   guides: number;
   /** Drills of this learner's that fix a mistake of theirs (ADR-0036 §4). */
@@ -145,6 +149,18 @@ export const SURFACES: Record<RailSurface, SurfaceDef> = {
     labelKey: 'reading',
     has: ({ reading }) => reading > 0,
     href: ({ packId }) => `/reading?packId=${encodeURIComponent(packId)}`,
+  },
+  /**
+   * The learner's listening texts (US-0026, ADR-0019): articles for the ear, played and then answered.
+   *
+   * Like the guides and today's drills it is not a key a manifest declares: a skill the learner has
+   * listening texts in shows it. Pack-scoped, not block-scoped, as reading is.
+   */
+  listening: {
+    icon: Headphones,
+    labelKey: 'listening',
+    has: ({ listening }) => (listening ?? 0) > 0,
+    href: ({ packId }) => `/listening?packId=${encodeURIComponent(packId)}`,
   },
   /**
    * The skill's reference guides (ADR-0029): files in `skills/<id>/guides/`, read on the server.
@@ -218,7 +234,7 @@ export function packLanding(packId: string): string {
 export function visibleSurfaces(declared: PackSurface[] | undefined, material: PackMaterial): RailSurface[] {
   const offered: readonly string[] = declared ?? DEFAULT_SURFACES;
   return DEFAULT_SURFACES.filter(
-    (id) => (id === 'guides' || id === 'drills:fix' || offered.includes(id)) && SURFACES[id].has(material),
+    (id) => (id === 'guides' || id === 'drills:fix' || id === 'listening' || offered.includes(id)) && SURFACES[id].has(material),
   );
 }
 
@@ -271,6 +287,7 @@ export function activeTab(pathname: string): SkillTab['id'] | null {
   // A book's page is part of the reading library, which is where its entry leads from (US-0031).
   if (head === 'reading' || head === 'books') return 'reading';
   if (head === 'guides') return 'guides';
+  if (head === 'listening') return 'listening';
   if (head === 'quiz') return 'quiz';
   // `/drills/words` is the flashcards' old address; it redirects, but a tab must not flicker off on the way.
   if (head === 'flashcards' || (head === 'drills' && tail === 'words')) return 'drills:terms';
@@ -313,7 +330,7 @@ export function packIdFromUrl(pathname: string, search?: URLSearchParams | null)
   // names the pack directly, because it belongs to no block.
   // A book's page names its pack in the path: `/books/{packId}/{book}`.
   if (head === 'books' && tail) return tail;
-  if (head === 'reading') return tail ? packIdFromEntityId(tail) : (search?.get('packId') ?? null);
+  if (head === 'reading' || head === 'listening') return tail ? packIdFromEntityId(tail) : (search?.get('packId') ?? null);
   // A pack's landing page (ADR-0018). It names the pack in the query, because progress belongs to a
   // pack without belonging to any block of it.
   if (head === 'progress') return search?.get('packId') ?? null;

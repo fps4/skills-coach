@@ -182,6 +182,10 @@ export interface ArticleSummary {
   summary?: string;
   inRequestedLanguage: boolean;
   languages: string[];
+  /** `listen` for a text meant for the ear (US-0029). Absent on an api that predates it. */
+  mode?: 'read' | 'listen';
+  /** A listening text's audio: `preparing` until it arrives, then `ready` (US-0028). Absent for a reading text. */
+  audio?: 'preparing' | 'ready';
 }
 
 /** A question loaded with an article; answers to it carry its id (ADR-0035 §1). */
@@ -196,6 +200,10 @@ export interface ArticleQuestion {
 export interface Article extends ArticleSummary {
   body: string;
   questions: ArticleQuestion[];
+  /** True while a listening text is kept back: its text and summary are not in the payload until asked for (US-0029). */
+  textWithheld?: boolean;
+  /** A listening text's keyed questions: the learner's own block and items, answered as drills are (US-0029). */
+  listening?: { blockId: string; itemIds: string[] };
 }
 
 export interface LabelFacet {
@@ -213,6 +221,11 @@ export interface SourceFacet {
 export interface ReadingCounts {
   total: number;
   unread: number;
+}
+
+/** What a skill's progress says of its library: the counts, and how many of the texts are for listening (US-0026). */
+export interface PackReadingCounts extends ReadingCounts {
+  listening?: number;
 }
 
 export interface Library {
@@ -552,6 +565,17 @@ export interface QuizAnswerResult {
   sourceRefs?: string[];
 }
 
+/**
+ * The verdict on a listening question answered through the drills (US-0026): a keyed `mcq` attempt, which
+ * carries the key and why once the learner has committed to an answer, and not before.
+ */
+export interface McqAttemptResult extends AttemptResult {
+  correctRefs: string[];
+  explanation?: string;
+  distractors?: { ref: string; why: string }[];
+  sourceRefs?: string[];
+}
+
 export interface QuizAnswerOutcome {
   session: QuizSessionView;
   result: QuizAnswerResult | null;
@@ -587,7 +611,7 @@ export interface PackProgress {
   blocks: { block: Block; progress: BlockProgress }[];
   /** `topics` are the current block's deck's — the one the Flashcards tab opens (ADR-0031). */
   decks: { terms: DeckSummary; wordOrder: DeckSummary; quiz: DeckSummary; fix: DeckSummary; topics: TopicSummary[] };
-  reading: ReadingCounts;
+  reading: PackReadingCounts;
   /** Words this learner asked to have filled in: waiting on a coach, and waiting on them (ADR-0023). */
   wordRequests: { waiting: number; ready: number };
   quiz: { byCategory: CategoryBreakdown[]; sessions: number; score: QuizScore };

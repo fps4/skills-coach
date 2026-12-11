@@ -133,8 +133,8 @@ text and its questions is a coach session, beforehand; the runtime makes no audi
   removes the questions and the progress on them.
 - **The archive carries it**: the article with its `mode` and `listeningQuestions`, and the progress and attempts on the
   questions, which an import files before applying them.
-- Not built here: the audio of the text (US-0028), the worker that writes the audio (US-0027) and the page that plays it
-  (US-0026).
+- The audio of the text is US-0028 and its page is [Listening](listening.md) (US-0026); the library lists a listening text
+  and opens it there. Not built here: the worker that writes the audio (US-0027).
 
 ### Questions and written answers
 
