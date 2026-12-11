@@ -24,6 +24,7 @@ import type {
   QuizSession,
   ReadingState,
   Submission,
+  SubmissionSource,
 } from '../domain/types.js';
 import type { DrillProgress } from '../domain/drill-progress.js';
 import type { TermRequestStatus, TermSuggestion } from '../domain/term-request.js';
@@ -55,7 +56,8 @@ export type DrillItemDoc = Omit<DrillItem, 'drillItemId'> & { _id: string };
 export type LearnerDoc = Omit<Learner, 'learnerId'> & { _id: string };
 export type EnrollmentDoc = Enrollment & { _id: string };
 export type AttemptDoc = Attempt & { _id: string };
-export type SubmissionDoc = Omit<Submission, 'submissionId'> & { _id: string };
+/** A submission stored before `source` existed has none, and is a lesson's — `toSubmission` says so. */
+export type SubmissionDoc = Omit<Submission, 'submissionId' | 'source'> & { _id: string; source?: SubmissionSource };
 export type CorrectionDoc = Omit<Correction, 'correctionId'> & { _id: string };
 export type ErrorLogDoc = ErrorLogEntry & { _id: string };
 export type BlockReviewDoc = BlockReview & { _id: string };

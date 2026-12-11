@@ -30,7 +30,8 @@ import {
   type ReadingFilter,
   type SourceFacet,
 } from '../domain/reading.js';
-import type { Article, ArticleSource } from '../domain/types.js';
+import { assignQuestionIds } from '../domain/written-answers.js';
+import type { Article, ArticleQuestion, ArticleSource } from '../domain/types.js';
 import type { ArticleDoc } from '../db/collections.js';
 import { getPack } from './content.js';
 import { articleIdFor, readingStateIdFor, type ServiceContext } from './context.js';
@@ -64,9 +65,11 @@ export interface ArticleSummary {
   languages: string[];
 }
 
-/** The article itself, with the resolved variant's markdown. */
+/** The article itself, with the resolved variant's markdown and the questions that come with it. */
 export interface ArticleView extends ArticleSummary {
   body: string;
+  /** Each with a stable id: an answer to one names it (ADR-0035 §1). Empty when the article has none. */
+  questions: ArticleQuestion[];
 }
 
 export interface Library {
@@ -198,7 +201,7 @@ export async function getArticle(
   const summary = summarize(doc, state?.readAt ?? null, language, pack.contentLanguage);
   if (!summary) throw notFound(`article ${articleId} has no readable variant`);
 
-  return { ...summary, body: picked.body.body };
+  return { ...summary, body: picked.body.body, questions: doc.questions ?? [] };
 }
 
 /** How much is in a learner's library for a pack, and how much of it is still waiting. */
@@ -287,7 +290,18 @@ export async function upsertArticles(
   for (const entry of input) {
     const parsed = articleSchema.parse(entry);
     const articleId = articleIdFor(packId, learnerId, parsed.slug);
-    const existing = await ctx.store.collections.articles.findOne({ _id: articleId }, { projection: { addedAt: 1 } });
+    const existing = await ctx.store.collections.articles.findOne(
+      { _id: articleId },
+      {
+        projection: { addedAt: 1, questions: 1 },
+      },
+    );
+    // Questions the load names replace the old ones, but a question that is still asked keeps its id,
+    // so the answers already given still name it (ADR-0035 §1). A load that says nothing about
+    // questions leaves them as they are; `questions: []` takes them all away.
+    const questions = parsed.questions
+      ? assignQuestionIds(existing?.questions, parsed.questions)
+      : (existing?.questions ?? []);
 
     const doc: Omit<ArticleDoc, '_id'> = {
       packId,
@@ -295,6 +309,7 @@ export async function upsertArticles(
       slug: parsed.slug,
       labels: parsed.labels,
       bodies: parsed.bodies,
+      ...(questions.length > 0 ? { questions } : {}),
       ...(parsed.source ? { source: parsed.source } : {}),
       ...(parsed.estimatedMinutes ? { estimatedMinutes: parsed.estimatedMinutes } : {}),
       addedAt: existing?.addedAt ?? now,

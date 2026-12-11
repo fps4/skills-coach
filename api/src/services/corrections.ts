@@ -16,9 +16,9 @@ import { tallyCategories } from '../domain/error-log.js';
 import { postCorrectionSchema, type PostCorrectionInput } from '../domain/schemas.js';
 import type { Correction, ErrorLogEntry } from '../domain/types.js';
 import type { CorrectionDoc, ErrorLogDoc } from '../db/collections.js';
-import { getBlock, getPack } from './content.js';
+import { getPack } from './content.js';
 import { groupByCategory, recordOccurrences } from './error-log.js';
-import { getSubmission } from './submissions.js';
+import { getSubmission, occurrencePlace } from './submissions.js';
 import { newEventId, type ServiceContext } from './context.js';
 
 const toCorrection = (doc: CorrectionDoc): Correction => {
@@ -79,12 +79,14 @@ export async function postCorrection(
     { $set: { status: 'corrected' as const, correctedAt: now } },
   );
 
-  const block = await getBlock(ctx, submission.blockId);
+  // Where the occurrences are counted: a lesson's block, or — for work outside any block — the one
+  // the learner is on (`occurrencePlace`).
+  const place = await occurrencePlace(ctx, submission);
   const errorLog = await recordOccurrences(ctx, {
     learnerId: submission.learnerId,
     packId: submission.packId,
-    blockOrder: block.order,
-    byCategory: groupByCategory(parsed.items, submission.lessonId),
+    blockOrder: place.blockOrder,
+    byCategory: groupByCategory(parsed.items, place.ref),
     now,
   });
 

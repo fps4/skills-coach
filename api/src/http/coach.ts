@@ -28,6 +28,7 @@ import * as learners from '../services/learners.js';
 import * as reading from '../services/reading.js';
 import * as submissions from '../services/submissions.js';
 import * as termRequests from '../services/term-requests.js';
+import * as writtenAnswers from '../services/written-answers.js';
 import type { ServiceContext } from '../services/context.js';
 
 const learnerQuerySchema = z.object({ learnerId: z.string().optional() });
@@ -165,6 +166,42 @@ export function registerCoachRoutes(app: FastifyInstance, ctx: ServiceContext): 
     return { request: result };
   });
 
+  // --- written answers (ADR-0035 §1) ------------------------------------------
+  //
+  // A learner's answers to the questions on an article. The queue names the work and never the
+  // learner — see services/written-answers.ts. For the worker as well as a coach: both hold `queue:work`.
+
+  app.get('/coach/v1/written-answers', async (request) => {
+    requireCapability(request, 'queue:work');
+    const query = z
+      .object({
+        status: z.enum(['pending', 'corrected']).default('pending'),
+        limit: z.coerce.number().int().positive().max(200).default(50),
+      })
+      .parse(request.query);
+    return { writtenAnswers: await writtenAnswers.listQueue(ctx, query) };
+  });
+
+  /** Same path and same conflict rule as a lesson's correction: a second one is a `409` and the first stands. */
+  app.post('/coach/v1/written-answers/:answerId/correction', async (request, reply) => {
+    const auth = requireCapability(request, 'queue:work');
+    const { answerId } = request.params as { answerId: string };
+    const result = await writtenAnswers.correctWrittenAnswer(ctx, answerId, postCorrectionSchema.parse(request.body));
+
+    await audit.record(ctx, {
+      principal: auth.principal,
+      action: 'correction.post',
+      resource: `written-answer/${answerId}`,
+      meta: {
+        ...HTTP,
+        items: result.correction.items.length,
+        categories: Object.keys(result.correction.categoryTally),
+      },
+    });
+
+    return reply.status(201).send(result);
+  });
+
   /** What a learner has been given, titles and labels only. About a person, so gated as one. */
   app.get('/coach/v1/packs/:packId/reading', async (request) => {
     requireCapability(request, 'submission:read-all');
@@ -211,7 +248,7 @@ export function registerCoachRoutes(app: FastifyInstance, ctx: ServiceContext): 
     requireCapability(request, 'submission:read-all');
     const { submissionId } = request.params as { submissionId: string };
     const log = await submissions.sessionLog(ctx, submissionId);
-    return { ...log, lesson: await content.getLesson(ctx, log.submission.lessonId) };
+    return { ...log, lesson: await content.getLesson(ctx, submissions.lessonOf(log.submission)) };
   });
 
   /**

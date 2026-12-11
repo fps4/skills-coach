@@ -16,6 +16,7 @@ import {
   createLearnerTermSchema,
   type SetTermTopicInput,
   requestTermsSchema,
+  createArticleAnswersSchema,
   createSubmissionSchema,
   addSkillSchema,
   menuSchema,
@@ -35,6 +36,7 @@ import * as progress from '../services/progress.js';
 import * as quiz from '../services/quiz.js';
 import * as reading from '../services/reading.js';
 import * as submissions from '../services/submissions.js';
+import * as writtenAnswers from '../services/written-answers.js';
 import * as archive from '../services/archive.js';
 import * as audit from '../services/audit.js';
 import type { ServiceContext } from '../services/context.js';
@@ -235,6 +237,31 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
     const { articleId } = request.params as { articleId: string };
     const { read } = setReadSchema.parse(request.body ?? {});
     return reading.setRead(ctx, learner.learnerId, articleId, read);
+  });
+
+  /**
+   * Hand in written answers to an article's questions (ADR-0035 §1). They wait in the written-answer
+   * queue for a correction. Another learner's article is a `404`, as it is for reading it.
+   */
+  app.post('/api/v1/reading/:articleId/answers', async (request, reply) => {
+    const learner = await caller(request, 'submission:write');
+    const { articleId } = request.params as { articleId: string };
+    const submission = await writtenAnswers.createArticleAnswers(
+      ctx,
+      learner.learnerId,
+      articleId,
+      createArticleAnswersSchema.parse(request.body),
+    );
+
+    const auth = requireCapability(request, 'submission:write');
+    await audit.record(ctx, {
+      principal: auth.principal,
+      action: 'written-answer.create',
+      resource: `submission/${submission.submissionId}`,
+      meta: { articleId },
+    });
+
+    return reply.status(201).send({ submission });
   });
 
   // --- submissions ----------------------------------------------------------

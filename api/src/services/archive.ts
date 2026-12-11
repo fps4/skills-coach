@@ -99,7 +99,11 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
     c.enrollments.find({ learnerId }).toArray(),
     c.drillState.find({ learnerId }).toArray(),
     c.attempts.find({ learnerId }).sort({ at: 1 }).toArray(),
-    c.submissions.find({ learnerId }).sort({ createdAt: 1 }).toArray(),
+    // An article's written answers belong to no block and are not carried in the file (ADR-0035 §1).
+    c.submissions
+      .find({ learnerId, 'source.kind': { $ne: 'article' } })
+      .sort({ createdAt: 1 })
+      .toArray(),
     c.errorLog.find({ learnerId }).toArray(),
     c.blockReviews.find({ learnerId }).toArray(),
     c.quizSessions.find({ learnerId }).sort({ startedAt: 1 }).toArray(),
@@ -128,7 +132,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
     ...new Set([
       ...items.map((item) => item.blockId),
       ...drillState.map((doc) => doc.blockId),
-      ...submissions.map((doc) => doc.blockId),
+      ...submissions.flatMap((doc) => (doc.blockId ? [doc.blockId] : [])),
       ...blockReviews.map((doc) => doc.blockId),
       ...quizSessions.map((doc) => doc.blockId),
       ...enrollments.flatMap((doc) => (doc.currentBlockId ? [doc.currentBlockId] : [])),
@@ -161,7 +165,7 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
   const lessonOrderById = new Map(
     (
       await c.lessons
-        .find({ _id: { $in: submissions.map((doc) => doc.lessonId) } })
+        .find({ _id: { $in: submissions.flatMap((doc) => (doc.lessonId ? [doc.lessonId] : [])) } })
         .project<{ _id: string; order: number }>({ order: 1 })
         .toArray()
     ).map((lesson) => [lesson._id, lesson.order]),
@@ -241,8 +245,8 @@ export async function exportArchive(ctx: ServiceContext, learnerId: string, gene
       ];
     }),
     submissions: submissions.flatMap((doc) => {
-      const block = blockRefById.get(doc.blockId);
-      const lesson = lessonOrderById.get(doc.lessonId);
+      const block = blockRefById.get(doc.blockId ?? '');
+      const lesson = lessonOrderById.get(doc.lessonId ?? '');
       if (!block || lesson === undefined) return [];
       return [
         {

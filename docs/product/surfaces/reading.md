@@ -40,7 +40,8 @@ after a learner's own drill items and a block written for them.
     { "language": "en", "title": "…", "body": "…" }
   ],
   "source": { "url": "…", "site": "AWS Architecture Blog", "author": "…", "publishedAt": "…" },
-  "estimatedMinutes": 7
+  "estimatedMinutes": 7,
+  "questions": [{ "id": "q1", "prompt": "…", "minWords": 40 }]   // optional, ≤ 20; ids stable across a re-load
 }
 ```
 
@@ -105,6 +106,23 @@ other label would vanish along with the articles carrying it.
 Facets are sorted by unread descending, then total, then alphabetically — the list is a place to go
 next, so whatever has most waiting belongs at the top. A facet with nothing unread is kept, showing
 `0`, rather than disappearing.
+
+### Questions and written answers
+
+An article may carry up to twenty **questions**, loaded with it by a coach (who writes them is not decided
+here); the importer reads them from `<slug>.questions.md` beside the article — a list, one question to an item,
+an item optionally opening with `[id]` and the file's frontmatter optionally giving `minWords`. Each question
+has an id that survives loading the article again (same prompt, or the id written out) and is never reused for
+another question, so an answer given yesterday still says which question it answered.
+
+The learner hands in written answers to them with `POST /reading/:articleId/answers`. Each hand-in is stored
+`pending` as a written answer — a submission whose source is the article, with no block — and waits in the
+written-answer queue, which the worker and a coach read through `/coach/v1/written-answers`. The queue item
+carries the article's text in the content language, the questions, the answers, the skill's fine error
+categories and the learner's domain profile, and no learner id or name. A correction of it goes through the
+lesson's path: the same category check, the same counting on the error log (in the block the learner is on,
+because the answer has none), and the same conflict on a second correction. The runtime judges nothing; the
+page that shows the questions and the correction is not built here.
 
 ### Read state
 

@@ -77,6 +77,11 @@ export async function ensureIndexes(db: Db, auditRetentionDays: number): Promise
 
   // The coach's work queue: pending submissions, oldest first.
   await c.submissions.createIndex({ status: 1, createdAt: 1 }, { name: 'submission_queue' });
+  // The written-answer queue (ADR-0035 §1): pending answers to an article's questions, oldest first.
+  await c.submissions.createIndex(
+    { 'source.kind': 1, status: 1, createdAt: 1 },
+    { name: 'submission_by_source_queue' },
+  );
   await c.submissions.createIndex({ learnerId: 1, lessonId: 1 }, { name: 'submission_by_lesson' });
   await c.submissions.createIndex({ learnerId: 1, blockId: 1 }, { name: 'submission_by_block' });
 

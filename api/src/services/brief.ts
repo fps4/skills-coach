@@ -325,7 +325,7 @@ async function lessonEvidence(ctx: ServiceContext, learnerId: string, blockId: s
   if (submissions.length === 0) return [];
 
   const lessons = await ctx.store.collections.lessons
-    .find({ _id: { $in: submissions.map((doc) => doc.lessonId) } })
+    .find({ _id: { $in: submissions.flatMap((doc) => (doc.lessonId ? [doc.lessonId] : [])) } })
     .project<{ _id: string; order: number }>({ order: 1 })
     .toArray();
   const orderById = new Map(lessons.map((lesson) => [lesson._id, lesson.order]));
@@ -339,8 +339,8 @@ async function lessonEvidence(ctx: ServiceContext, learnerId: string, blockId: s
     .map((submission) => {
       const correction = correctionBySubmission.get(submission._id);
       return {
-        lessonOrder: orderById.get(submission.lessonId) ?? 0,
-        lessonId: submission.lessonId,
+        lessonOrder: orderById.get(submission.lessonId ?? '') ?? 0,
+        lessonId: submission.lessonId ?? '',
         status: submission.status,
         categoryTally: correction?.categoryTally,
         ratings: correction?.ratings,

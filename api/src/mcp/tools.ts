@@ -34,6 +34,7 @@ import * as learners from '../services/learners.js';
 import * as reading from '../services/reading.js';
 import * as submissions from '../services/submissions.js';
 import * as termRequests from '../services/term-requests.js';
+import * as writtenAnswers from '../services/written-answers.js';
 import type { ServiceContext } from '../services/context.js';
 
 export interface AuditEntry {
@@ -188,7 +189,7 @@ export const TOOLS: ToolDef[] = [
     readOnly: true,
     run: async (ctx, { submissionId }) => {
       const log = await submissions.sessionLog(ctx, submissionId);
-      return { result: { ...log, lesson: await content.getLesson(ctx, log.submission.lessonId) } };
+      return { result: { ...log, lesson: await content.getLesson(ctx, submissions.lessonOf(log.submission)) } };
     },
   }),
 
@@ -416,6 +417,45 @@ export const TOOLS: ToolDef[] = [
       result: { request: await termRequests.suggest(ctx, requestId, suggestion) },
       audit: { action: 'term.suggest', resource: `term-request/${requestId}` },
     }),
+  }),
+
+  // --- written answers (ADR-0035 §1) ------------------------------------------
+
+  tool({
+    name: 'list_written_answers',
+    description:
+      'Written answers learners gave to the questions on an article, oldest first. Each carries the article’s text, ' +
+      'the questions, the answers, the skill’s fine error categories and the learner’s domain profile — and ' +
+      'nothing about who wrote it. Correct each with `post_written_answer_correction`, naming categories the ' +
+      'skill declares.',
+    capability: 'queue:work',
+    input: z.object({
+      status: z.enum(['pending', 'corrected']).default('pending'),
+      limit: z.number().int().positive().max(200).default(50),
+    }),
+    readOnly: true,
+    run: async (ctx, query) => ({ result: { writtenAnswers: await writtenAnswers.listQueue(ctx, query) } }),
+  }),
+
+  tool({
+    name: 'post_written_answer_correction',
+    description:
+      'Correct a written answer to an article’s question. Supply judgement, not counters, exactly as ' +
+      '`post_correction` does; a second correction of the same answer is refused and the first stands.',
+    capability: 'queue:work',
+    input: z.object({ answerId: z.string().min(1), correction: postCorrectionSchema }),
+    readOnly: false,
+    run: async (ctx, { answerId, correction }) => {
+      const result = await writtenAnswers.correctWrittenAnswer(ctx, answerId, correction);
+      return {
+        result,
+        audit: {
+          action: 'correction.post',
+          resource: `written-answer/${answerId}`,
+          meta: { items: result.correction.items.length, categories: Object.keys(result.correction.categoryTally) },
+        },
+      };
+    },
   }),
 ];
 

@@ -18,13 +18,14 @@ Every request carries `Authorization: Bearer <token>` issued by identity-service
 | Role | Capabilities |
 |---|---|
 | `learner` | `lesson:read` `drill:practice` `drill:curate` `reading:track` `submission:write` `progress:read` `progress:restore` |
-| `coach` | `lesson:read` `pack:publish` `submission:read-all` `correction:write` `review:write` `term:suggest` |
+| `coach` | `lesson:read` `pack:publish` `submission:read-all` `correction:write` `review:write` `term:suggest` `queue:work` |
 | `worker` | `queue:work` `term:suggest` |
 
-`worker` is the word worker's own role ([ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §10): the
-word queue's two calls and nothing else. It cannot publish, correct, review, read a submission or a
-learner, and `/mcp` refuses it as holding no coach capability. Each later queue the worker takes
-adds its own capability to this row. The worker's client in identity-service is `skills-coach-worker`.
+`worker` is the worker's own role ([ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §10): the
+word queue's two calls and the written-answer queue's two, and nothing else. It cannot publish, review, read
+a submission or a learner, and `/mcp` refuses it as holding no coach capability. It corrects only through
+`queue:work`, and only a written answer. A coach holds `queue:work` too, so a session can work a queue by
+hand as the worker does. The worker's client in identity-service is `skills-coach-worker`.
 
 An unrecognised role grants nothing and is logged. An absent `roles` claim is treated as `learner`.
 
@@ -85,6 +86,7 @@ reach another's work.
 | GET | `/packs/:packId/reading` | `lesson:read` | Your reading library for this pack. `?labels`, `?sources`, `?unread`, `?language` |
 | GET | `/reading/:articleId` | `lesson:read` | One article, in the resolved language. `?language` |
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
+| POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
 | GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic |
 | GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment |
 | POST | `/archive/import` | `progress:restore` | Put an archive back. `?dryRun=true` reports and writes nothing |
@@ -417,8 +419,21 @@ Four things this contract commits to:
   language, then falls back to the pack's `contentLanguage`, then whatever exists. `inRequestedLanguage: false` says it fell back, so the
   surface can tell the learner instead of silently changing language on them.
 
-`GET /reading/:articleId` returns the same shape plus `body` — the markdown of the resolved variant.
-Another learner's article is a `404`, not a `403`: to them it does not exist.
+`GET /reading/:articleId` returns the same shape plus `body` — the markdown of the resolved variant — and
+`questions`: `[{ id, prompt, minWords? }]`, up to twenty, empty when the article carries none. Another learner's
+article is a `404`, not a `403`: to them it does not exist.
+
+### `POST /reading/:articleId/answers`
+
+```jsonc
+{ "answers": [{ "questionId": "q1", "text": "…" }, { "questionId": "q2", "text": "…" }] }
+```
+
+Stores one written answer per hand-in, `pending`, with `source: { kind: "article", id }` and no block, and
+returns `201 { submission }`. It waits in the written-answer queue (`GET /coach/v1/written-answers`).
+Answers with no text are dropped. `400` when none has text, when a `questionId` is not one of the article's
+questions, when the same question is answered twice, or when the article carries no questions. Another
+learner's article is a `404`. The learner reads the correction back from `GET /submissions/:id`.
 
 ## Coach API — `/coach/v1`
 
@@ -435,7 +450,7 @@ The only way content and corrections enter the system
 | GET | `/packs/:packId/reading` | `submission:read-all` | What a learner has been given. `?learnerId` required |
 | DELETE | `/reading/:articleId` | `pack:publish` | Remove an article and its read mark. `?learnerId` → `204` |
 | GET | `/blocks/:blockId` | `lesson:read` | Block with full lessons and its drill deck |
-| GET | `/submissions` | `submission:read-all` | The work queue. `?status=pending` first-in-first-out |
+| GET | `/submissions` | `submission:read-all` | The lesson work queue. `?status=pending` first-in-first-out. An article's written answers are not in it |
 | GET | `/submissions/:id` | `submission:read-all` | Submission, correction and the lesson it answers |
 | POST | `/submissions/:id/correction` | `correction:write` | Post a correction → `201` |
 | POST | `/blocks/:blockId/review` | `review:write` | Post a review; **closes the block** → `201` |
@@ -449,8 +464,34 @@ before that still hold the old shape and are served as one string: English if pr
 pack's `contentLanguage`, else the first value.
 | GET | `/blocks/:blockId/brief` | `submission:read-all` | The assembled brief for the next block |
 | GET | `/learners` | `submission:read-all` | Learner ids and display names. No email |
+| GET | `/written-answers` | `queue:work` | Written answers to articles' questions, oldest first. `?status=pending\|corrected`, `?limit`. No learner. See below |
+| POST | `/written-answers/:answerId/correction` | `queue:work` | Post a correction → `201`; a second is `409` and the first stands. See below |
 | GET | `/term-requests` | `queue:work` or `term:suggest` | Words waiting to be filled in, oldest first. `?status=requested\|suggested`, `?limit`. No learner |
 | PUT | `/term-requests/:requestId/suggestion` | `term:suggest` | Propose the card for one word |
+
+### `GET /coach/v1/written-answers` and `POST /coach/v1/written-answers/:answerId/correction`
+
+For the worker and for a coach ([ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §1, §3). Each item is the work and
+never the learner:
+
+```jsonc
+{ "writtenAnswers": [{
+  "answerId": "…",                                  // opaque; the path of the correction
+  "status": "pending", "createdAt": "…", "contentLanguage": "nl",
+  "article": { "title": "…", "language": "nl", "text": "…markdown…" },   // the content language's variant
+  "questions": [{ "id": "q1", "prompt": "…", "minWords": 40 }],
+  "answers": [{ "questionId": "q1", "text": "…" }],
+  "fineCategories": [{ "id": "word-order.verb-last", "familyId": "word-order", "name": "…", "rule": "…", "example": { "wrong": "…", "right": "…" }, "implied": false }],
+  "profile": { "domain": "…", "targetRole": "…" }   // the learner's working world, or null
+}] }
+```
+
+No learner id, name or email is in an item or in the correction's response. An answer whose skill or
+article has been removed is left out. The correction body is a lesson's (`items`, `ratings`, `note`,
+`model`) and goes through the same path: categories are checked against the skill's declared ones, and the
+occurrences are counted on the error log as a lesson's are. An article's answer has no block, so it is
+counted in the block the learner is on when it is corrected (the first when they have none started).
+`404` for an id that is not a written answer.
 
 ### `POST /coach/v1/packs/:packId/blocks`
 
@@ -538,10 +579,16 @@ is a `409`.
       { "language": "en", "title": "Multi-region failover", "body": "# …markdown…" }
     ],
     "source": { "url": "https://aws.amazon.com/blogs/…", "site": "AWS Architecture Blog", "publishedAt": "2026-07-22" },
-    "estimatedMinutes": 11
+    "estimatedMinutes": 11,
+    "questions": [{ "prompt": "Waarom …?", "minWords": 40 }]     // optional; up to 20
   }]
 }
 ```
+
+`questions` are the ones the learner answers in writing. Each gets an id (`q1`, `q2`, …) that **stays when
+the article is loaded again**: a question whose prompt is unchanged, or that writes its `id` out, keeps it,
+and an id once used is never given to another question. A load without `questions` leaves the article's as
+they are; `"questions": []` takes them away.
 
 Returns `{ added, updated, articleIds }` — not the articles, which the caller just sent.
 
@@ -635,6 +682,8 @@ Streamable HTTP, JSON responses, no session. Mounted only when `MCP_RESOURCE_URL
 | `post_block_review` | `review:write` | `POST /coach/v1/blocks/:blockId/review` |
 | `list_term_requests` | `term:suggest` | `GET /coach/v1/term-requests` |
 | `suggest_term` | `term:suggest` | `PUT /coach/v1/term-requests/:requestId/suggestion` |
+| `list_written_answers` | `queue:work` | `GET /coach/v1/written-answers` |
+| `post_written_answer_correction` | `queue:work` | `POST /coach/v1/written-answers/:answerId/correction` |
 
 Two gates. The endpoint refuses a token holding no coach capability at all, and each tool then checks
 its own — `tools/list` shows only what the caller could actually run. There are no learner tools: a
