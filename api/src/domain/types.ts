@@ -49,6 +49,37 @@ export interface ErrorCategoryDef {
    * load-bearing, and ids are frozen once a pack has been corrected against.
    */
   group?: string;
+  /**
+   * The fine categories declared under this family (ADR-0036 §1): what a correction names and a
+   * drill is written for. Every family also carries an implied `<family>.other`, never declared here
+   * (`domain/fine-categories.ts`). Absent on a skill that has declared none.
+   */
+  fine?: FineCategoryDef[];
+}
+
+/**
+ * One fine category: a kind of mistake narrow enough to drill ("the verb goes last after *omdat*",
+ * not "word order"). Text is in the skill's one language (ADR-0026). Ids are frozen once corrected
+ * against, like a family's.
+ */
+export interface FineCategoryDef {
+  id: string;
+  name: string;
+  /** The rule in one line. */
+  rule: string;
+  /** One wrong sentence and its right form. Invented, never a learner's own text (ADR-0006). */
+  example: { wrong: string; right: string };
+}
+
+/**
+ * The numbers that close a category (ADR-0036 §6): `run` right answers in a row on `days` different
+ * days, then `cleanPieces` later corrected pieces of at least `minWords` words without a mistake of it.
+ */
+export interface ClosingRule {
+  run: number;
+  days: number;
+  cleanPieces: number;
+  minWords: number;
 }
 
 /** Maps a source document's headings onto section kinds, so the importer is not language-specific. */
@@ -117,6 +148,8 @@ export interface PackManifest {
   /** How to teach this pack's material. Carried into every brief; never interpreted. */
   method?: PackMethod;
   errorCategories: ErrorCategoryDef[];
+  /** The numbers that close a category; each one the manifest leaves out is the default (ADR-0036 §6). */
+  closing?: Partial<ClosingRule>;
   sectionMap?: SectionMapEntry[];
   /** Words stripped from the front of an answer when matching, per language. */
   matchArticles?: Record<string, string[]>;

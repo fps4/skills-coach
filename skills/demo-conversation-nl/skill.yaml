@@ -71,21 +71,230 @@ method:
 
 # The stable vocabulary for kinds of mistake. These are the join key between correction, drilling
 # and next-block generation — once published, they must not be renamed.
+#
+# Each entry is a *family*. A family may declare *fine categories* (ADR-0036 §1): what a correction
+# names and a drill is written for — an id, a name, the rule in one line, and one wrong-and-right
+# example. The rule and the example are invented here, never a learner's own sentence (ADR-0006).
+# Every count on a fine category also counts on its family (§3), and every family carries an implied
+# `<family>.other`, where a mistake that fits none is filed — never declare that one by hand.
+#
+# This first list is for B1–B2 Dutch. It is product, reviewed like code (ADR-0008): add a fine
+# category when a coach proposes one from a family's `.other`, and never rename one that has been
+# corrected against.
 errorCategories:
   - id: word-order-main
     label: Main-clause word order
+    fine:
+      - id: verb-second-after-opener
+        name: Verb second after an opener
+        rule: "When a main clause opens with anything but the subject, the verb comes next and the subject after it."
+        example:
+          wrong: "Morgen ik ga naar de markt."
+          right: "Morgen ga ik naar de markt."
+      - id: second-verb-at-end
+        name: Second verb at the end
+        rule: "With a modal or a perfect, the second verb goes to the end of the main clause, after the object."
+        example:
+          wrong: "Ik heb gisteren gekocht een boek."
+          right: "Ik heb gisteren een boek gekocht."
+      - id: separable-prefix-at-end
+        name: Separable prefix at the end
+        rule: "In a main clause the prefix of a separable verb leaves the verb and goes to the end."
+        example:
+          wrong: "Ik opbel mijn zus morgen."
+          right: "Ik bel mijn zus morgen op."
+      - id: time-before-place
+        name: Time before place
+        rule: "Of the adverbials in the middle of a clause, time comes before manner, and manner before place."
+        example:
+          wrong: "Ik ga naar Utrecht morgen."
+          right: "Ik ga morgen naar Utrecht."
   - id: word-order-sub
     label: Subclause word order
+    fine:
+      - id: verb-last-after-conjunction
+        name: Verb last after omdat, dat, als
+        rule: "After a subordinating conjunction such as omdat, dat or als, the verb goes to the end of the clause."
+        example:
+          wrong: "Ik blijf thuis omdat ik ben ziek."
+          right: "Ik blijf thuis omdat ik ziek ben."
+      - id: verb-first-after-subclause
+        name: Verb directly after an opening subclause
+        rule: "When a subclause opens the sentence, the verb of the main clause follows it directly, before its subject."
+        example:
+          wrong: "Omdat het regent, wij blijven thuis."
+          right: "Omdat het regent, blijven wij thuis."
+      - id: relative-clause-verb-last
+        name: Verb last in a relative clause
+        rule: "In a relative clause with die or dat, the verb goes to the end."
+        example:
+          wrong: "De man die woont naast mij is aardig."
+          right: "De man die naast mij woont is aardig."
+      - id: indirect-question-order
+        name: Indirect question keeps statement order
+        rule: "After a question word inside a sentence, the subject comes first and the verb last, not the question order."
+        example:
+          wrong: "Ik weet niet waar woont hij."
+          right: "Ik weet niet waar hij woont."
+      - id: om-te-clause
+        name: Te and the infinitive close an om-clause
+        rule: "In an om ... te clause, te and the infinitive come last, after everything else."
+        example:
+          wrong: "Ik ga naar de winkel om te kopen brood."
+          right: "Ik ga naar de winkel om brood te kopen."
   - id: verb-tense
     label: Verb tense
+    fine:
+      - id: zijn-or-hebben
+        name: Zijn or hebben in the perfect
+        rule: "Verbs of movement to a place and of change take zijn in the perfect; most other verbs take hebben."
+        example:
+          wrong: "Ik heb naar huis gegaan."
+          right: "Ik ben naar huis gegaan."
+      - id: irregular-participle
+        name: Irregular past participle
+        rule: "An irregular verb has its own past participle; do not build it with -d or -t."
+        example:
+          wrong: "Hij heeft gisteren hard gelopt."
+          right: "Hij heeft gisteren hard gelopen."
+      - id: irregular-imperfectum
+        name: Irregular imperfectum
+        rule: "An irregular verb has its own imperfectum form; do not add -de or -te to the infinitive."
+        example:
+          wrong: "Gisteren geefde ik hem het boek."
+          right: "Gisteren gaf ik hem het boek."
+      - id: no-ge-with-unstressed-prefix
+        name: No ge- after an unstressed prefix
+        rule: "A verb with an unstressed prefix such as be-, ver- or ont- makes its past participle without ge-."
+        example:
+          wrong: "Ik heb hem niet geverstaan."
+          right: "Ik heb hem niet verstaan."
+      - id: present-for-ongoing
+        name: Present for what is still going on
+        rule: "For something that began in the past and still goes on, Dutch uses the present with sinds or al, not the perfect."
+        example:
+          wrong: "Ik heb sinds twee jaar in Utrecht gewoond."
+          right: "Ik woon sinds twee jaar in Utrecht."
   - id: article
     label: "Article (de/het)"
+    fine:
+      - id: diminutive-het
+        name: A diminutive is a het-word
+        rule: "A word ending in -je is always a het-word, whatever the noun it comes from."
+        example:
+          wrong: "De huisje is klein."
+          right: "Het huisje is klein."
+      - id: plural-de
+        name: De in the plural
+        rule: "In the plural every noun takes de, including the nouns that are het-words in the singular."
+        example:
+          wrong: "Het huizen zijn duur."
+          right: "De huizen zijn duur."
+      - id: de-suffixes
+        name: De-words by their ending
+        rule: "Nouns ending in -ing, -heid, -tie or -teit are de-words."
+        example:
+          wrong: "Het regering heeft besloten."
+          right: "De regering heeft besloten."
+      - id: adjective-e-after-article
+        name: The -e of an adjective after the article
+        rule: "An adjective takes -e, except before a het-word after een, where it stays bare: een groot huis, het grote huis."
+        example:
+          wrong: "Ik woon in een grote huis."
+          right: "Ik woon in een groot huis."
   - id: preposition
     label: Preposition
+    fine:
+      - id: fixed-verb-preposition
+        name: The preposition a verb takes
+        rule: "Many verbs take one fixed preposition, such as wachten op, denken aan and houden van; learn them with the verb."
+        example:
+          wrong: "Ik wacht voor de bus."
+          right: "Ik wacht op de bus."
+      - id: er-with-preposition
+        name: Er with a preposition for a thing
+        rule: "For a thing, a preposition joins er and moves forward (erover, eraan) instead of taking het."
+        example:
+          wrong: "Ik denk aan het."
+          right: "Ik denk eraan."
+      - id: time-preposition
+        name: Prepositions of time
+        rule: "Use om with clock times, op with days and dates, and in with months, seasons and years."
+        example:
+          wrong: "Ik kom in maandag."
+          right: "Ik kom op maandag."
+      - id: place-or-direction
+        name: In or naar
+        rule: "Use in, op or bij for being somewhere, and naar for movement towards a place."
+        example:
+          wrong: "Ik woon naar Utrecht."
+          right: "Ik woon in Utrecht."
   - id: word-choice
     label: Word choice
+    fine:
+      - id: dan-or-als
+        name: Dan or als in a comparison
+        rule: "After a comparative use dan; use als only to say two things are equal."
+        example:
+          wrong: "Hij is groter als ik."
+          right: "Hij is groter dan ik."
+      - id: weten-or-kennen
+        name: Weten or kennen
+        rule: "Use weten for a fact and kennen for a person, a place or something you are familiar with."
+        example:
+          wrong: "Ik weet je zus niet."
+          right: "Ik ken je zus niet."
+      - id: kijken-or-zien
+        name: Kijken or zien
+        rule: "Use kijken, with naar, for looking on purpose, and zien for what you notice."
+        example:
+          wrong: "Ik zie naar een film."
+          right: "Ik kijk naar een film."
+      - id: doen-or-maken
+        name: Doen or maken
+        rule: "Use maken for making something or an error, and doen for an activity such as homework or the dishes."
+        example:
+          wrong: "Ik maak mijn huiswerk elke avond."
+          right: "Ik doe mijn huiswerk elke avond."
+      - id: geen-or-niet
+        name: Geen or niet
+        rule: "Use geen to negate a noun that has een or no article, and niet for everything else."
+        example:
+          wrong: "Ik heb niet een auto."
+          right: "Ik heb geen auto."
   - id: spelling
     label: Spelling
+    fine:
+      - id: verb-ending-t
+        name: The -t of hij, zij and het
+        rule: "In the present, hij, zij and het take the stem plus -t, so a stem that ends in d is written with -dt."
+        example:
+          wrong: "Hij word boos."
+          right: "Hij wordt boos."
+      - id: kofschip
+        name: -t or -d in the participle
+        rule: "A regular participle ends in -t when the stem ends in t, k, f, s, ch or p, and in -d otherwise."
+        example:
+          wrong: "Ik heb gisteren gewerkd."
+          right: "Ik heb gisteren gewerkt."
+      - id: single-or-double-vowel
+        name: Single or double vowel
+        rule: "A long vowel is written double in a closed syllable and single in an open one: maan, manen."
+        example:
+          wrong: "De maanen zijn mooi."
+          right: "De manen zijn mooi."
+      - id: apostrophe-plural
+        name: The apostrophe in a plural
+        rule: "A plural of a word ending in a, i, o, u or y takes 's, to keep the vowel long."
+        example:
+          wrong: "Ik heb twee fotos."
+          right: "Ik heb twee foto's."
+      - id: compound-one-word
+        name: A compound is one word
+        rule: "A compound noun is written as one word, with no space or hyphen."
+        example:
+          wrong: "Ik werk in een kantoor gebouw."
+          right: "Ik werk in een kantoorgebouw."
 
 # Leading words ignored when matching an answer, per language. Defaults cover Dutch and English;
 # a pack in another language overrides them here.
