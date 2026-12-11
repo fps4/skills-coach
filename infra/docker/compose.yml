@@ -153,6 +153,15 @@ services:
       # Optional JSON over the price table in worker/src/prices.ts; check the defaults against the price list.
       WORKER_PRICES: ${WORKER_PRICES:-}
       WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-5}
+      # The transcription service for recordings (ADR-0035 §5): openai, deepgram or elevenlabs. Unset, the
+      # recordings queue idles. Only the named service's key is read; see docs/guides/transcription.md.
+      WORKER_TRANSCRIBE: ${WORKER_TRANSCRIBE:-}
+      WORKER_TRANSCRIBE_MODEL: ${WORKER_TRANSCRIBE_MODEL:-}
+      WORKER_TRANSCRIBE_TIMEOUT_SECONDS: ${WORKER_TRANSCRIBE_TIMEOUT_SECONDS:-}
+      WORKER_TRANSCRIBE_PRICES: ${WORKER_TRANSCRIBE_PRICES:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
 
 volumes:
   coach-mongodata:
