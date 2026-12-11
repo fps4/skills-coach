@@ -67,6 +67,10 @@ describe('packIdFromUrl', () => {
     expect(packIdFromUrl('/reading', search(''))).toBeNull();
   });
 
+  it('reads it off a book’s page, which names its pack in the path', () => {
+    expect(packIdFromUrl('/books/demo-conversation-nl/a-textbook')).toBe('demo-conversation-nl');
+  });
+
   // Today's drills belong to a skill rather than to a block, so the query names the pack itself.
   it('reads it off today’s drills, which name their pack and no block', () => {
     expect(packIdFromUrl('/drills/today', search('packId=demo-conversation-nl'))).toBe('demo-conversation-nl');
@@ -233,6 +237,7 @@ describe('activeTab', () => {
     expect(activeTab('/blocks/demo.b1')).toBe('lessons');
     expect(activeTab('/lessons/demo.b1.l2')).toBe('lessons');
     expect(activeTab('/reading/demo.rab12cd34.x')).toBe('reading');
+    expect(activeTab('/books/demo/a-textbook')).toBe('reading');
     expect(activeTab('/drills/words')).toBe('drills:terms');
     expect(activeTab('/flashcards')).toBe('drills:terms');
     expect(activeTab('/drills/sentences')).toBe('drills:word-order');

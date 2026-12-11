@@ -83,7 +83,8 @@ function describe(article: ArticleInput): string {
   const languages = article.bodies.map((body) => body.language).join('+');
   const words = article.bodies.reduce((total, body) => total + body.body.split(/\s+/).length, 0);
   const labels = article.labels.length > 0 ? ` [${article.labels.join(', ')}]` : '';
-  return `${article.slug} — ${languages}, ~${words} words${labels}`;
+  const heard = article.mode === 'listen' ? `, listening, ${article.listeningQuestions?.length ?? 0} questions` : '';
+  return `${article.slug} — ${languages}, ~${words} words${heard}${labels}`;
 }
 
 async function main(): Promise<void> {

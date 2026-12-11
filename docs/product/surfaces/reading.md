@@ -6,13 +6,13 @@ status: built
 
 # Reading (reading library)
 
-| | |
-|---|---|
-| **Surface key** | `reading` |
-| **Routes** | `/reading?packId=…` · `/reading/{articleId}` |
-| **Capability** | `lesson:read` to read · `reading:track` to mark read |
+|                  |                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Surface key**  | `reading`                                                                                                                                        |
+| **Routes**       | `/reading?packId=…` · `/reading/{articleId}` · `/books/{packId}/{book}`                                                                          |
+| **Capability**   | `lesson:read` to read · `reading:track` to mark read                                                                                             |
 | **Appears when** | the learner has at least one article in this pack, and the pack has not opted out ([ADR-0019](https://maestro.fps4.nl/artifacts/art-tvhp7jkdn0)) |
-| **Decides** | `readingState` |
+| **Decides**      | `readingState`                                                                                                                                   |
 
 A learner's own library of long-form material, held as **parallel text** — the same piece in both
 languages, the target language first, the original there when comprehension breaks down
@@ -21,7 +21,7 @@ languages, the target language first, the original there when comprehension brea
 ## What it is for
 
 A pack is a methodology; the material a learner practises on should come from their own working
-world. A block is the wrong container for *volume of input* — a learner at B1.2 needs to read far
+world. A block is the wrong container for _volume of input_ — a learner at B1.2 needs to read far
 more than six lessons a month, on subjects nobody is going to hand-author. So the library carries
 professional writing the learner would have been reading in English anyway, translated, with the
 original one link away.
@@ -33,15 +33,21 @@ after a learner's own drill items and a block written for them.
 
 ```jsonc
 {
-  "slug": "multi-region-failover",       // stable per pack+learner; re-loading updates in place
-  "labels": ["netwerken", "aws"],        // free strings, ≤ 24
-  "bodies": [                            // 1–8, one per language, no two in the same language
+  "slug": "multi-region-failover", // stable per pack+learner; re-loading updates in place
+  "labels": ["netwerken", "aws"], // free strings, ≤ 24
+  "bodies": [
+    // 1–8, one per language, no two in the same language
     { "language": "nl", "title": "…", "body": "# markdown…", "summary": "…" },
-    { "language": "en", "title": "…", "body": "…" }
+    { "language": "en", "title": "…", "body": "…" },
   ],
-  "source": { "url": "…", "site": "AWS Architecture Blog", "author": "…", "publishedAt": "…" },
+  "source": {
+    "url": "…",
+    "site": "AWS Architecture Blog",
+    "author": "…",
+    "publishedAt": "…",
+  },
   "estimatedMinutes": 7,
-  "questions": [{ "id": "q1", "prompt": "…", "minWords": 40 }]   // optional, ≤ 20; ids stable across a re-load
+  "questions": [{ "id": "q1", "prompt": "…", "minWords": 40 }], // optional, ≤ 20; ids stable across a re-load
 }
 ```
 
@@ -80,11 +86,11 @@ click and the choice lives in the URL, like every other view state.
 All three compose by **intersection**, and all are held in the URL rather than in component state —
 that is what makes a filtered view bookmarkable and shareable-with-yourself-on-another-device.
 
-| Filter | Quantifier | Default |
-|---|---|---|
-| `unread` | — | **true**: a queue, not an archive |
-| `labels` | **every** label named must be carried | none |
-| `sources` | **any one** of the publications named | none |
+| Filter    | Quantifier                            | Default                           |
+| --------- | ------------------------------------- | --------------------------------- |
+| `unread`  | —                                     | **true**: a queue, not an archive |
+| `labels`  | **every** label named must be carried | none                              |
+| `sources` | **any one** of the publications named | none                              |
 
 `labels` narrows and `sources` widens because an article carries several labels but has exactly one
 source: asking for two sources the way `labels` asks for two labels would always yield nothing.
@@ -106,6 +112,29 @@ other label would vanish along with the articles carrying it.
 Facets are sorted by unread descending, then total, then alphabetically — the list is a place to go
 next, so whatever has most waiting belongs at the top. A facet with nothing unread is kept, showing
 `0`, rather than disappearing.
+
+### Listening texts
+
+A text meant for the ear is an article with `mode: listen` and up to twenty keyed `listeningQuestions`
+([US-0029](https://maestro.fps4.nl/artifacts/art-bxr1krtjxf), on ADR-0017, ADR-0014 and ADR-0035 §1). Who writes the
+text and its questions is a coach session, beforehand; the runtime makes no audio and calls no model.
+
+- The questions are `mcq` payloads, filed as **the learner's own items** in their own block `listening-questions` of
+  the skill (a draft, never one of the skill's blocks on their pack page). The learner answers them through
+  `POST /drills/:id/attempts`, graded by the key, and a wrong answer records an occurrence on **each category the
+  question names** — the error log is written by the code that writes it for any keyed answer.
+- **The text is for the ear.** The library list has no summary for a listening article, and `GET /reading/:articleId`
+  gives no text or summary (`textWithheld: true`) until the learner asks with `?show=true`.
+- A load is refused, naming it, for a key that names an option the question does not have, a category the skill does
+  not declare, two questions with one stem, questions on an article that is not `listen`, or a listening article with no
+  question; nothing of the batch is stored.
+- Re-loading by slug keeps the progress on a question with the same stem (its key replaced), removes the ones no longer
+  carried, and a load that says nothing about them leaves them. Removing the article, or the pack with its history,
+  removes the questions and the progress on them.
+- **The archive carries it**: the article with its `mode` and `listeningQuestions`, and the progress and attempts on the
+  questions, which an import files before applying them.
+- Not built here: the audio of the text (US-0028), the worker that writes the audio (US-0027) and the page that plays it
+  (US-0026).
 
 ### Questions and written answers
 
@@ -144,8 +173,9 @@ its own: it is what the learner's chapters say it is, so it exists while it has 
   stay unless the load names the book again, when the load's are the chapter's.
 - **The archive carries a book**: its chapters are articles in the archive, with book, order, topic, words and read
   mark, and the chapter set goes in `books` (by slug), applied on import only where the learner has none set.
-- Not built here: loading a folder of chapters (US-0033), the chapter's words in the deck (US-0032), topics as the
-  order of practice (US-0030) and the book's page (US-0031).
+- **The book's page** (`/books/{packId}/{book}`, US-0031) is where the learner works through it; see below.
+- Not built here: loading a folder of chapters (US-0033), the chapter's words in the deck (US-0032) and topics as
+  the order of practice (US-0030).
 
 ### Read state
 
@@ -153,7 +183,7 @@ Reversible, and **deliberately not automatic**. A surface that marks an article 
 to the bottom is guessing, and it guesses wrong for exactly the article you opened, skimmed and meant
 to come back to. Read is a filter the learner controls, not a measurement of them.
 
-There is no document for "not yet read" — its absence *is* unread, so putting an article back deletes
+There is no document for "not yet read" — its absence _is_ unread, so putting an article back deletes
 the row.
 
 Marking read **returns to the library**: the visit is over, the queue is what you want next, and the
@@ -168,7 +198,7 @@ Newest first, by `addedAt`. A fresh load lands at the top.
 
 ```http
 GET  /api/v1/packs/:packId/reading?labels=a,b&sources=a,b&unread=true|false&language=nl
-GET  /api/v1/reading/:articleId?language=nl
+GET  /api/v1/reading/:articleId?language=nl&show=true   (a listening article's text only with show=true)
 POST /api/v1/reading/:articleId/read   { read: boolean }
 GET  /api/v1/packs/:packId/books/:book   → { book: { chapters, current, currentSet, counts } }
 PUT  /api/v1/packs/:packId/books/:book/current   { articleId | null }
@@ -207,11 +237,32 @@ Lezen                                                    12 · 9 ongelezen
   so it is left out of the URL rather than restated.
 - The source row appears **only when there is more than one source**: with everything from one
   publication the filter would be a single pill that does nothing.
-- The empty state distinguishes *nothing matches this filter* from *all read* — and when unread-only
+- The empty state distinguishes _nothing matches this filter_ from _all read_ — and when unread-only
   is on, offers the way back.
 
 **The article** — title, source line, reading time, the resolved language, a fallback notice when
 `inRequestedLanguage` is false, the markdown, and the read toggle.
+
+**The library shows a book as one entry** (US-0031) — at the place of its first chapter in the list, with its name and
+_n of m chapters read_, leading to the book's page; its chapters are not listed one by one. The count is the book's own:
+with unread-only on (or a label or source chosen) the library is read once more, whole, so a book with two chapters read
+says so. A book appears under the same filters as any article — when one of its chapters passes them — and an article in
+no book is a card as before.
+
+**The book's page** — the chapters in order, as a numbered list, each with its title (opening it as an article), topic,
+the count of its word list and what the learner can do to it:
+
+- The chapter the learner is on is marked with the words _You are here_ and `aria-current="step"`, and the line above the
+  list names it (_You are on …_, or _Every chapter is read_). It is never carried by colour alone; a read chapter says
+  _Read_.
+- **Make current** says this is the chapter the learner is on (`PUT …/current`); the page reloads from the api.
+- **Mark as read** is the article's own read toggle (`read-toggle.tsx`), staying on the page. When the chapter marked is
+  the one the learner had set as current, the page also sets the next unread chapter after it as current — or clears the
+  choice when there is none — so the page that returns has the next chapter current. With none set the api's rule
+  (the first unread chapter) already gives it. The rule is `currentAfterDone` in `web/src/lib/books.ts`.
+- **Add its words** (a chapter with a word list) calls `POST /reading/:articleId/words` (US-0032) and says in words, as a
+  live region, how many were requested and how many skipped, that the rest can be added next when the call stopped at its
+  limit, and links the word requests (`/flashcards?blockId=…&view=add`: the deck the new requests went to, else the pack's first).
 
 **Under the text, when the article carries questions** — the learner answers where they read and reads the
 correction in the same place (ADR-0035 §1, §11):
@@ -222,13 +273,13 @@ correction in the same place (ADR-0035 §1, §11):
 - **What you handed in** lists every hand-in, newest first, each with its answers beside the questions and one
   status line, announced as it changes:
 
-  | State | The page says |
-  |---|---|
-  | handed in, under ten minutes | it **waits for correction** |
-  | ten minutes with no correction | the correction is **late**, and the answers **stay queued** |
-  | the api says `waitsForWeeklyLimit: true` on the hand-in | it **waits for the weekly limit** (ADR-0035 §7) — never "late" |
-  | corrected, with mistakes | each mistake: the learner's sentence, the corrected one, its fine category's **name and rule**, and the line of **why** |
-  | corrected, no mistakes | it was **corrected with nothing to change** — not the same as waiting |
+  | State                                                   | The page says                                                                                                           |
+  | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+  | handed in, under ten minutes                            | it **waits for correction**                                                                                             |
+  | ten minutes with no correction                          | the correction is **late**, and the answers **stay queued**                                                             |
+  | the api says `waitsForWeeklyLimit: true` on the hand-in | it **waits for the weekly limit** (ADR-0035 §7) — never "late"                                                          |
+  | corrected, with mistakes                                | each mistake: the learner's sentence, the corrected one, its fine category's **name and rule**, and the line of **why** |
+  | corrected, no mistakes                                  | it was **corrected with nothing to change** — not the same as waiting                                                   |
 
   The rule is `web/src/lib/written-answers.ts`. While any hand-in waits, the page looks again every thirty
   seconds, so a correction appears without a reload. A category's name and rule are read from the skill
@@ -251,8 +302,8 @@ pipeline until the wiki was removed, ADR-0028.)
 
 ## Loading a library
 
-`<slug>.<lang>.md` files in a directory, YAML frontmatter then markdown — one file per article *per
-language*. An agent can write that layout, a person can proofread it, and a diff can show it, which
+`<slug>.<lang>.md` files in a directory, YAML frontmatter then markdown — one file per article _per
+language_. An agent can write that layout, a person can proofread it, and a diff can show it, which
 a single file holding both languages would not.
 
 ```
@@ -266,8 +317,12 @@ make import-reading SOURCE=./articles PACKID=… LEARNER=…
 - A variant with no title in frontmatter and no leading `#` heading is **dropped**, not imported
   under its filename: an untitled article is unfindable, and a wrong title is harder to notice than a
   missing file.
-- A leading `#` that *is* the title is stripped from the body, because the surface renders the title
+- A leading `#` that _is_ the title is stripped from the body, because the surface renders the title
   itself.
+- `<slug>.listening.md` is a text for the ear, one file: its frontmatter names the `language` and the keyed
+  `questions` (the shape the coach API takes, without `kind`), and the markdown is the text. It loads as one listening
+  article; a slug that is also a reading article, a file with no `language` or no question, or a key that is broken is
+  skipped with a warning naming the file.
 - The importer validates with the **same schema** the API publishes through, so a file that would be
   refused on publish is refused here, where the filename is still in hand to name in the error.
 
@@ -285,14 +340,16 @@ make import-reading SOURCE=./articles PACKID=… LEARNER=…
 
 ## Where the code is
 
-| | |
-|---|---|
-| Language resolution, filters, facets | `api/src/domain/reading.ts` |
-| Library and article | `api/src/services/reading.ts` |
-| Books: chapter order, the current chapter | `api/src/domain/books.ts` · `api/src/services/books.ts` |
-| Routes | `api/src/http/learner.ts` (learner) · `api/src/http/coach.ts` (loading) |
-| Importer | `api/src/importer/reading-source.ts`, `import-reading.ts` |
-| Screens | `web/src/app/(app)/reading/page.tsx`, `[articleId]/page.tsx`, `web/src/components/read-toggle.tsx` |
-| Questions, answers, corrections | `web/src/components/article-questions.tsx`, `correction-view.tsx`; `web/src/lib/written-answers.ts`, `fine-categories.ts` |
-| A learner's hand-ins to an article | `api/src/services/written-answers.ts` → `listForArticle` |
-| Strings | `web/src/i18n/dictionaries.ts` → `reading` |
+|                                                     |                                                                                                                             |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Language resolution, filters, facets                | `api/src/domain/reading.ts`                                                                                                 |
+| Library and article                                 | `api/src/services/reading.ts`                                                                                               |
+| A listening article's questions, the text kept back | `api/src/domain/listening.ts` · `api/src/services/listening.ts`                                                             |
+| Books: chapter order, the current chapter           | `api/src/domain/books.ts` · `api/src/services/books.ts`                                                                     |
+| Routes                                              | `api/src/http/learner.ts` (learner) · `api/src/http/coach.ts` (loading)                                                     |
+| Importer                                            | `api/src/importer/reading-source.ts`, `import-reading.ts`                                                                   |
+| Screens                                             | `web/src/app/(app)/reading/page.tsx`, `[articleId]/page.tsx`, `web/src/components/read-toggle.tsx`                          |
+| The book's page                                     | `web/src/app/(app)/books/[packId]/[book]/page.tsx` · `web/src/components/book-chapter-actions.tsx` · `web/src/lib/books.ts` |
+| Questions, answers, corrections                     | `web/src/components/article-questions.tsx`, `correction-view.tsx`; `web/src/lib/written-answers.ts`, `fine-categories.ts`   |
+| A learner's hand-ins to an article                  | `api/src/services/written-answers.ts` → `listForArticle`                                                                    |
+| Strings                                             | `web/src/i18n/dictionaries.ts` → `reading`, `books`                                                                         |

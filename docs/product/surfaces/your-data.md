@@ -43,7 +43,7 @@ wrong one ([ADR-0018](../../architecture/decisions/0018-the-rail-is-packs-one-le
 | `errorLog` | categories, counts, status |
 | `blockReviews` | end-of-block reviews written for them |
 | `quizSessions` | every sitting, with answers |
-| `articles` | the reading library, each carrying its own read mark |
+| `articles` | the reading library, each carrying its own read mark; a listening article with its keyed questions, whose progress travels in `drillState` and `attempts` (US-0029) |
 
 **Out**, and neither is an oversight:
 

@@ -290,7 +290,8 @@ export const TOOLS: ToolDef[] = [
       'nothing to compare with. Idempotent by slug: re-loading a slug replaces that article in place and leaves the learner’s read ' +
       'mark and its position in the library alone, which is how a translation gets corrected. An article that is a ' +
       'chapter of the learner’s textbook names its `book` (a slug) and its `order`, and may carry a `topic` and up to 200 `words`. Always carry ' +
-      '`source.url` for material that is not yours.',
+      "`source.url` for material that is not yours. A text meant for the ear is `mode: 'listen'` with its keyed " +
+      '`listeningQuestions` (mcq payloads whose categories the skill declares): the learner is not handed its text until they ask to show it.',
     capability: 'pack:publish',
     input: z.object({
       packId: z.string().min(1),

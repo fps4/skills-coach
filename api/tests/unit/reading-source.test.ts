@@ -192,3 +192,54 @@ describe('loadReading with questions', () => {
     expect(warnings.some((warning) => warning.startsWith('failover:') && warning.endsWith('— skipped'))).toBe(true);
   });
 });
+
+describe('a listening file', () => {
+  const question = (stem: string, categories = '[spelling]') =>
+    `  - stem: ${stem}\n    options:\n      - { ref: a, text: Eerste }\n      - { ref: b, text: Tweede }\n    correct: [a]\n    explanation: Omdat het zo is.\n    categories: ${categories}\n`;
+  const listening = (questions: string, extra = '') =>
+    `---\nlanguage: nl\ntitle: Een gesprek\nlabels: [luisteren]\nquestions:\n${questions}${extra}---\n\nDit is de tekst die je hoort.\n`;
+
+  it('loads <slug>.listening.md as one listening article with its questions', async () => {
+    const source = await directoryWith({ 'gesprek.listening.md': listening(question('Wat hoor je?')) });
+    const { articles, warnings } = await loadReading({ source });
+    expect(warnings).toEqual([]);
+    expect(articles).toHaveLength(1);
+    expect(articles[0]).toMatchObject({
+      slug: 'gesprek',
+      mode: 'listen',
+      labels: ['luisteren'],
+      bodies: [{ language: 'nl', title: 'Een gesprek', body: 'Dit is de tekst die je hoort.' }],
+      listeningQuestions: [{ kind: 'mcq', stem: 'Wat hoor je?', correct: ['a'], categories: ['spelling'] }],
+    });
+  });
+
+  it('skips a file whose key names an option it does not have, naming it', async () => {
+    const broken = question('Wat hoor je?').replace('correct: [a]', 'correct: [z]');
+    const source = await directoryWith({ 'gesprek.listening.md': listening(broken) });
+    const { articles, warnings } = await loadReading({ source });
+    expect(articles).toEqual([]);
+    expect(warnings.join('\n')).toContain('gesprek.listening.md');
+    expect(warnings.join('\n')).toContain('correct names options this question does not define: z');
+  });
+
+  it('skips a file with no language or no questions, and says why', async () => {
+    const source = await directoryWith({
+      'een.listening.md': '---\ntitle: Een\nquestions:\n---\n\nTekst.\n',
+      'twee.listening.md': '---\nlanguage: nl\ntitle: Twee\n---\n\nTekst.\n',
+    });
+    const { articles, warnings } = await loadReading({ source });
+    expect(articles).toEqual([]);
+    expect(warnings.join('\n')).toContain('een.listening.md: no `language`');
+    expect(warnings.join('\n')).toContain('twee.listening.md: no `questions`');
+  });
+
+  it('skips a slug that is also a reading article, rather than make two of one', async () => {
+    const source = await directoryWith({
+      'gesprek.nl.md': article('Lezen'),
+      'gesprek.listening.md': listening(question('Wat hoor je?')),
+    });
+    const { articles, warnings } = await loadReading({ source });
+    expect(articles.map((entry) => entry.mode)).toEqual([undefined]);
+    expect(warnings.join('\n')).toContain('gesprek.listening.md');
+  });
+});

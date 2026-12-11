@@ -268,7 +268,8 @@ export function activeTab(pathname: string): SkillTab['id'] | null {
 
   if (head === 'progress') return 'overview';
   if (head === 'packs' || head === 'blocks' || head === 'lessons' || head === 'sessions') return 'lessons';
-  if (head === 'reading') return 'reading';
+  // A book's page is part of the reading library, which is where its entry leads from (US-0031).
+  if (head === 'reading' || head === 'books') return 'reading';
   if (head === 'guides') return 'guides';
   if (head === 'quiz') return 'quiz';
   // `/drills/words` is the flashcards' old address; it redirects, but a tab must not flicker off on the way.
@@ -310,6 +311,8 @@ export function packIdFromUrl(pathname: string, search?: URLSearchParams | null)
   if ((head === 'blocks' || head === 'lessons') && tail) return packIdFromEntityId(tail);
   // An article is `${packId}.r…`, so a URL naming one already carries its pack; the library itself
   // names the pack directly, because it belongs to no block.
+  // A book's page names its pack in the path: `/books/{packId}/{book}`.
+  if (head === 'books' && tail) return tail;
   if (head === 'reading') return tail ? packIdFromEntityId(tail) : (search?.get('packId') ?? null);
   // A pack's landing page (ADR-0018). It names the pack in the query, because progress belongs to a
   // pack without belonging to any block of it.

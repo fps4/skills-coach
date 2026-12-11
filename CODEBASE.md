@@ -44,6 +44,8 @@ api/src/
     fix-drill.ts       a drill for one fine category in four forms (gap, choose, order, rewrite): the rules
                        its key must satisfy, and how an answer is checked against it (ADR-0036 §4)
     reading.ts         which language variant a learner is shown, and the library's three filters
+    listening.ts       a listening article: its keyed questions' categories and what a load leaves, and the
+                       text kept from the learner until they ask to show it (US-0029)
     written-answers.ts an article's questions keep their ids across a re-load; what a hand-in of answers
                        must satisfy (ADR-0035 §1)
     recordings.ts      a recorded answer to a speaking prompt: what may be stored (audio, 10 MB, five minutes), and the
@@ -101,6 +103,8 @@ api/src/
     usage.ts           model spend: a post's `usage` filed per learner and week, the learner's week added
                        up when read, and the learners past the weekly limit whose items the queues
                        leave out (ADR-0035 §7)
+    listening.ts       a listening article's keyed questions, filed as the learner's own `mcq` items in their
+                       own block, answered through the drills (US-0029)
     reading.ts         a learner's own library of articles: parallel text, loaded for one
                        person, and read state kept apart from the content (ADR-0017)
     quiz.ts            sittings: start, answer, finish. Grading delegates to drills.ts,
@@ -127,6 +131,7 @@ api/src/
                       as the deployment's operator tasks
                      `reading-source.ts` / `import-reading.ts` are the same idea for a
                       library: `<slug>.<lang>.md` files → articles → coach API
+                      (and `<slug>.listening.md` → a listening article with its keyed questions)
 ```
 
 **The important line is `domain/`.** Everything that decides whether an answer is right, whether a
