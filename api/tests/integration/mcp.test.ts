@@ -312,6 +312,20 @@ describeIfMongo('mcp', () => {
       ].map((match) => `${match[1]?.toUpperCase()} ${match[2]}`);
       expect(recordingRoutes.sort()).toEqual(Object.keys(noTool).sort());
 
+      // The audio of a listening text (US-0028) is posted as bytes, so its two coach routes live in
+      // `http/listening-audio.ts`, as the recordings' do, and have no tool for the same reason.
+      const noToolListening: Record<string, string> = {
+        'GET /coach/v1/listening-audio':
+          'audio queue: the worker reads it over HTTP, and it is only ever worked with the post',
+        'POST /coach/v1/listening-audio/:requestId':
+          'audio: the body is the bytes, which do not travel as a tool argument',
+      };
+      const listeningSource = await readFile(new URL('../../src/http/listening-audio.ts', import.meta.url), 'utf8');
+      const listeningRoutes = [
+        ...listeningSource.matchAll(/scope\.(get|post|put|patch|delete)\(\s*'(\/coach\/v1[^']*)'/g),
+      ].map((match) => `${match[1]?.toUpperCase()} ${match[2]}`);
+      expect(listeningRoutes.sort()).toEqual(Object.keys(noToolListening).sort());
+
       expect(routes.length).toBeGreaterThan(0);
       const names = new Set(TOOLS.map((tool) => tool.name));
       for (const route of routes) {
