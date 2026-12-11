@@ -28,6 +28,7 @@ import { getPack } from './content.js';
 import { postCorrection } from './corrections.js';
 import { newEventId, type ServiceContext } from './context.js';
 import { toSubmission } from './submissions.js';
+import * as usage from './usage.js';
 
 // ---------------------------------------------------------------------------
 // The learner's side
@@ -98,14 +99,28 @@ export interface QueuedWrittenAnswer {
   profile: LearnerProfile | null;
 }
 
-/** Written answers in the queue, oldest first so nothing starves. */
+/**
+ * Whether this answer waits on the weekly model limit (ADR-0035 §7): it is an article's, still
+ * pending, and its learner is past the limit — so the worker's queue leaves it out. What the learner
+ * reads back with it, so the page can say why nothing has come.
+ */
+export async function waitsForWeeklyLimit(ctx: ServiceContext, submission: Submission): Promise<boolean> {
+  if (submission.source.kind !== 'article' || submission.status !== 'pending') return false;
+  return usage.overLimit(ctx, submission.learnerId);
+}
+
+/**
+ * Written answers in the queue, oldest first so nothing starves. A learner past the weekly model
+ * limit has none in it; they stay pending and are listed again once the week turns.
+ */
 export async function listQueue(
   ctx: ServiceContext,
   { status = 'pending', limit = 50 }: { status?: SubmissionStatus; limit?: number } = {},
 ): Promise<QueuedWrittenAnswer[]> {
   const c = ctx.store.collections;
+  const held = await usage.heldLearners(ctx);
   const docs = await c.submissions
-    .find({ 'source.kind': 'article', status })
+    .find({ 'source.kind': 'article', status, ...(held.length > 0 ? { learnerId: { $nin: held } } : {}) })
     .sort({ createdAt: 1 })
     .limit(Math.min(Math.max(limit, 1), 200))
     .toArray();

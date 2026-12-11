@@ -21,6 +21,7 @@ import { getPack } from './content.js';
 import { groupByCategory, recordOccurrences } from './error-log.js';
 import { getSubmission, occurrencePlace } from './submissions.js';
 import { newEventId, type ServiceContext } from './context.js';
+import { recordUsage } from './usage.js';
 
 const toCorrection = (doc: CorrectionDoc): Correction => {
   const { _id, ...rest } = doc;
@@ -105,6 +106,11 @@ export async function postCorrection(
     byCategory: groupByCategory(items, place.ref),
     now,
   });
+
+  // What the correction cost, filed against the learner whose work it was (ADR-0035 §7). Kept off the
+  // correction itself: the learner reads that back, and the cost is not theirs to see per answer.
+  if (parsed.usage)
+    await recordUsage(ctx, submission.learnerId, parsed.usage, { kind: 'correction', id: submissionId });
 
   return { correction: toCorrection(doc), errorLog };
 }

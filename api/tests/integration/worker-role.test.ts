@@ -63,6 +63,54 @@ describeIfMongo('the worker role', () => {
     expect(suggested.statusCode).toBe(200);
   });
 
+  it('posts the usage of its calls beside a suggestion and a correction, and is told nothing of it', async () => {
+    const me = await call('GET', '/api/v1/me', 'learner-token');
+    const learnerId = me.json().learner.learnerId as string;
+    const usage = { model: 'model-x', inputTokens: 900, outputTokens: 120, audioSeconds: 0, costUsd: 0.0421 };
+
+    await call('POST', '/api/v1/blocks/words-skill.b1/term-requests', 'learner-token', { terms: ['verdwijnen'] });
+    const words = await call('GET', '/coach/v1/term-requests', 'worker-token');
+    const suggested = await call(
+      'PUT',
+      `/coach/v1/term-requests/${words.json().requests[0].requestId}/suggestion`,
+      'worker-token',
+      { translation: 'to disappear', usage },
+    );
+    expect(suggested.statusCode).toBe(200);
+
+    const loaded = await call('POST', `/coach/v1/packs/${WORDS.packId}/reading`, 'coach-token', {
+      learnerId,
+      articles: [
+        {
+          slug: 'een-tekst',
+          bodies: [{ language: 'nl', title: 'Een tekst', body: 'Tekst over woorden.' }],
+          questions: [{ prompt: 'Wat staat er?' }],
+        },
+      ],
+    });
+    await call('POST', `/api/v1/reading/${loaded.json().articleIds[0]}/answers`, 'learner-token', {
+      answers: [{ questionId: 'q1', text: 'Er staat een tekst.' }],
+    });
+    const queued = await call('GET', '/coach/v1/written-answers', 'worker-token');
+    const corrected = await call(
+      'POST',
+      `/coach/v1/written-answers/${queued.json().writtenAnswers[0].answerId}/correction`,
+      'worker-token',
+      { items: [], usage },
+    );
+    expect(corrected.statusCode).toBe(201);
+
+    // The responses to the worker name no learner and carry no figure.
+    for (const response of [suggested, corrected]) {
+      expect(JSON.stringify(response.json())).not.toContain(learnerId);
+      expect(JSON.stringify(response.json())).not.toContain('0.0421');
+    }
+    // The learner reads their week; the worker reads nobody's.
+    const mine = await call('GET', '/api/v1/me/usage', 'learner-token');
+    expect(mine.json().usage).toMatchObject({ costUsd: 0.0842, inputTokens: 1800, outputTokens: 240 });
+    expect((await call('GET', '/api/v1/me/usage', 'worker-token')).statusCode).toBe(403);
+  });
+
   it('lists the written answers and posts a correction of one, and only that', async () => {
     const me = await call('GET', '/api/v1/me', 'learner-token');
     const learnerId = me.json().learner.learnerId as string;

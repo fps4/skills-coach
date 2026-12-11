@@ -46,6 +46,7 @@ export const COLLECTIONS = {
   articles: 'articles',
   readingState: 'readingState',
   termRequests: 'termRequests',
+  usage: 'usage',
   auditEvents: 'auditEvents',
 } as const;
 
@@ -88,6 +89,28 @@ export interface TermRequestDoc {
   drillItemId?: string;
 }
 
+/**
+ * What one post from the worker cost (ADR-0035 §7): evidence, appended and never edited. A week's
+ * figure is added up from these when it is read — there is no counter to drift.
+ *
+ * Filed against the learner the queue item belongs to and the ISO week it was posted in. It never
+ * goes back to the worker, and a learner reads only the sum of their own.
+ */
+export interface UsageDoc {
+  _id: string;
+  learnerId: string;
+  /** `2026-W50`. */
+  week: string;
+  at: Date;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  audioSeconds: number;
+  costUsd: number;
+  /** The post it came with: a word suggestion, or the correction of a submission. */
+  source: { kind: 'term-suggestion' | 'correction'; id: string };
+}
+
 /** Per learner, per drill item: the spaced-repetition state. */
 export type DrillStateDoc = DrillProgress & {
   _id: string;
@@ -125,6 +148,7 @@ export interface Collections {
   articles: Collection<ArticleDoc>;
   readingState: Collection<ReadingStateDoc>;
   termRequests: Collection<TermRequestDoc>;
+  usage: Collection<UsageDoc>;
   auditEvents: Collection<AuditEventDoc>;
 }
 
@@ -158,6 +182,7 @@ export function collections(db: Db): Collections {
     articles: db.collection<ArticleDoc>(COLLECTIONS.articles),
     readingState: db.collection<ReadingStateDoc>(COLLECTIONS.readingState),
     termRequests: db.collection<TermRequestDoc>(COLLECTIONS.termRequests),
+    usage: db.collection<UsageDoc>(COLLECTIONS.usage),
     auditEvents: db.collection<AuditEventDoc>(COLLECTIONS.auditEvents),
   };
 }
