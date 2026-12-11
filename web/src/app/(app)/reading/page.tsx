@@ -20,6 +20,7 @@ import { PageShell, Pill } from '@/components/atoms';
 import { Card, CardContent } from '@/components/ui/card';
 import { api, query } from '@/lib/api';
 import { bookHref, libraryEntries, type LibraryEntry } from '@/lib/books';
+import { listeningHref } from '@/lib/listening';
 import { formatDate } from '@/lib/text';
 import { getDictionary, type Dictionary } from '@/i18n/dictionaries';
 import { cn } from '@/lib/utils';
@@ -67,7 +68,8 @@ function FilterLink({ href, active, children }: { href: string; active: boolean;
 
 function ArticleCard({ article, readLabel, minutesLabel }: { article: ArticleSummary; readLabel: string; minutesLabel: string }) {
   return (
-    <Link href={`/reading/${article.articleId}`} className="block">
+    // A text for the ear opens on the Listening page, where it is played (US-0026).
+    <Link href={article.mode === 'listen' ? listeningHref(article.articleId) : `/reading/${article.articleId}`} className="block">
       <Card className={cn('transition-colors hover:border-primary/50', article.readAt ? 'opacity-60' : undefined)}>
         <CardContent className="space-y-2 p-4">
           <div className="flex items-start justify-between gap-3">

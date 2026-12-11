@@ -133,8 +133,8 @@ text and its questions is a coach session, beforehand; the runtime makes no audi
   removes the questions and the progress on them.
 - **The archive carries it**: the article with its `mode` and `listeningQuestions`, and the progress and attempts on the
   questions, which an import files before applying them.
-- Not built here: the audio of the text (US-0028), the worker that writes the audio (US-0027) and the page that plays it
-  (US-0026).
+- The audio of the text is US-0028 and its page is [Listening](listening.md) (US-0026); the library lists a listening text
+  and opens it there. Not built here: the worker that writes the audio (US-0027).
 
 ### Questions and written answers
 
@@ -270,6 +270,9 @@ correction in the same place (ADR-0035 §1, §11):
 - Each question has a labelled answer box. A **draft** is kept in the browser (`localStorage`, per article) as the
   learner types and restored after a reload; it is dropped when the answers are handed in. A hand-in with no
   answer is refused on the page, before the api is asked.
+- Each question can also be **answered by speaking**: under it, a closed "Answer this by speaking" opens the recorder
+  ([speaking](speaking.md#the-recorder-us-0024)). The recording is a recording, not a hand-in, and has its own page; no
+  audio is ever kept in the browser, unlike the draft.
 - **What you handed in** lists every hand-in, newest first, each with its answers beside the questions and one
   status line, announced as it changes:
 

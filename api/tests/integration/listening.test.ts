@@ -115,6 +115,25 @@ describeIfMongo('a listening article', () => {
     otherId = (await call('GET', '/api/v1/me', 'other-token')).json().learner.learnerId;
   });
 
+  describe('the skill’s progress', () => {
+    it('counts the listening texts among the library, so a surface can tell whether the skill has any', async () => {
+      const progress = async () =>
+        (await call('GET', `/api/v1/progress?packId=${TEST_PACK.packId}`, 'learner-token')).json().reading;
+      expect(await progress()).toEqual({ total: 0, unread: 0, listening: 0 });
+
+      await loadOne('verhuizing');
+      expect(await progress()).toEqual({ total: 1, unread: 1, listening: 1 });
+
+      const plain = { slug: 'gewoon', labels: [], bodies: [{ language: 'nl', title: 'Gewoon', body: 'Tekst.' }] };
+      expect((await load([plain])).statusCode).toBe(201);
+      expect(await progress()).toEqual({ total: 2, unread: 2, listening: 1 });
+
+      // Another learner's library is theirs: nothing of it is counted here.
+      const other = (await call('GET', `/api/v1/progress?packId=${TEST_PACK.packId}`, 'other-token')).json().reading;
+      expect(other.listening).toBe(0);
+    });
+  });
+
   describe('loading it', () => {
     it('stores its questions as keyed items owned by the learner, with no key in what the learner is dealt', async () => {
       const articleId = await loadOne();

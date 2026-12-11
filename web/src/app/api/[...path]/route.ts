@@ -37,7 +37,9 @@ async function proxy(request: NextRequest, path: string[]): Promise<NextResponse
   if (!token) return unauthorized();
 
   const target = `${API_INTERNAL_URL}/api/${suffix}${request.nextUrl.search}`;
-  const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.text();
+  // Bytes both ways: a recording's audio goes up through here as the raw body, and reading it as text
+  // would mangle it. A JSON body passes through the same way, unchanged.
+  const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer();
 
   const response = await fetch(target, {
     method: request.method,

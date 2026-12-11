@@ -10,6 +10,11 @@
  * that silently does not play.
  *
  * Both states have a name a screen reader reads: the button says what it plays, and so does the player.
+ *
+ * A listening text (US-0026) asks three more of it: its `rate`, which the page's speed control sets and the
+ * player keeps through the load; `restart`, a count the page raises to play from the start again (which also
+ * loads the audio, when it has not been asked for yet); and no `mediaType` when the type is the one the audio
+ * was served with.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -26,13 +31,20 @@ export function AudioClip({
   mediaType,
   label,
   dictionary,
+  rate = 1,
+  restart = 0,
 }: {
   /** The proxied route the audio is read from, e.g. `/v1/recordings/<id>/audio`. */
   path: string;
-  mediaType: string;
+  /** The audio's type; the type it was served with when left out. */
+  mediaType?: string;
   /** What the clip is, in words: it names the button and the player. */
   label: string;
   dictionary: Dictionary;
+  /** How fast it plays, 1 being as spoken. */
+  rate?: number;
+  /** Raised by the page to play from the start; the audio is loaded first when it has not been. */
+  restart?: number;
 }) {
   const t = dictionary.recording;
   const [phase, setPhase] = useState<Phase>({ name: 'idle' });
@@ -56,11 +68,22 @@ export function AudioClip({
     }
   }, [url]);
 
+  // The speed holds through the load and through a new source: a browser may reset it when one is set.
+  useEffect(() => {
+    const element = player.current;
+    if (!url || !element) return;
+    element.defaultPlaybackRate = rate;
+    element.playbackRate = rate;
+  }, [url, rate]);
+
   const load = async (): Promise<void> => {
     setPhase({ name: 'loading' });
     try {
       const blob = await clientBlob(path);
-      setPhase({ name: 'ready', url: URL.createObjectURL(new Blob([blob], { type: mediaType })) });
+      setPhase({
+        name: 'ready',
+        url: URL.createObjectURL(new Blob([blob], { type: mediaType ?? (blob.type || 'audio/mpeg') })),
+      });
     } catch (cause) {
       setPhase({
         name: 'failed',
@@ -72,6 +95,27 @@ export function AudioClip({
       });
     }
   };
+
+  // From the start again: the page raised `restart`. Not on the first render, and not for the value it began with.
+  const seen = useRef(restart);
+  useEffect(() => {
+    if (restart === seen.current) return;
+    seen.current = restart;
+    const element = player.current;
+    if (!element) {
+      if (phase.name === 'idle' || phase.name === 'failed') void load();
+      return;
+    }
+    element.currentTime = 0;
+    try {
+      const started = element.play?.();
+      if (started && typeof started.catch === 'function') started.catch(() => undefined);
+    } catch {
+      // The browser would not start it on its own; the controls are there.
+    }
+    // `load` and `phase` are read when `restart` changes, which is the only time this is meant to run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restart]);
 
   if (phase.name === 'ready') {
     return <audio ref={player} controls src={phase.url} aria-label={label} className="w-full" />;

@@ -260,17 +260,26 @@ export async function getArticle(
   };
 }
 
+/** What the rail and the skill's tabs ask of a library: how much, how much is unread, and how much of it is for the ear. */
+export interface PackReadingCounts extends ReadingCounts {
+  /** The listening texts among them: what the Listening tab is present on (ADR-0019, US-0026). */
+  listening: number;
+}
+
 /** How much is in a learner's library for a pack, and how much of it is still waiting. */
-export async function counts(ctx: ServiceContext, learnerId: string, packId: string): Promise<ReadingCounts> {
+export async function counts(ctx: ServiceContext, learnerId: string, packId: string): Promise<PackReadingCounts> {
   const docs = await ctx.store.collections.articles
     .find({ learnerId, packId })
-    .project<{ _id: string }>({ _id: 1 })
+    .project<{ _id: string; mode?: 'read' | 'listen' }>({ _id: 1, mode: 1 })
     .toArray();
   const read = await readMap(ctx, learnerId, packId);
-  return readingCounts(
-    docs.map((doc) => ({ articleId: doc._id })),
-    (articleId) => read.has(articleId),
-  );
+  return {
+    ...readingCounts(
+      docs.map((doc) => ({ articleId: doc._id })),
+      (articleId) => read.has(articleId),
+    ),
+    listening: docs.filter((doc) => doc.mode === 'listen').length,
+  };
 }
 
 // ---------------------------------------------------------------------------
