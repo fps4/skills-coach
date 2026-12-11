@@ -43,6 +43,8 @@ api/src/
     reading.ts         which language variant a learner is shown, and the library's three filters
     written-answers.ts an article's questions keep their ids across a re-load; what a hand-in of answers
                        must satisfy (ADR-0035 §1)
+    usage.ts           which ISO week an instant is in, the sum of what was posted, and when a week's
+                       cost is past the limit (ADR-0035 §7)
     quiz.ts            assembling a sitting from weakness, and scoring one
     grading.ts         what to ask (masking a cue that holds the answer), what counts — typed,
                        overridden or self-graded — and what the learner is told
@@ -72,6 +74,9 @@ api/src/
     written-answers.ts the written-answer queue: a learner's answers to an article's questions, what the
                        worker or a coach is handed (the work, never the learner), and their correction
                        through `postCorrection` (ADR-0035 §1)
+    usage.ts           model spend: a post's `usage` filed per learner and week, the learner's week added
+                       up when read, and the learners past the weekly limit whose items the queues
+                       leave out (ADR-0035 §7)
     reading.ts         a learner's own library of articles: parallel text, loaded for one
                        person, and read state kept apart from the content (ADR-0017)
     quiz.ts            sittings: start, answer, finish. Grading delegates to drills.ts,

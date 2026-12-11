@@ -80,3 +80,20 @@ describe('production guards', () => {
     expect(config.auth.mode).toBe('dev');
   });
 });
+
+describe('the weekly model limit', () => {
+  it('is absent by default, so nothing is held back', () => {
+    expect(loadConfig({}).usage.weeklyLimitUsd).toBeUndefined();
+    expect(loadConfig({ WEEKLY_MODEL_LIMIT_USD: '' }).usage.weeklyLimitUsd).toBeUndefined();
+  });
+
+  it('reads a dollar figure', () => {
+    expect(loadConfig({ WEEKLY_MODEL_LIMIT_USD: '12.5' }).usage.weeklyLimitUsd).toBe(12.5);
+  });
+
+  it('refuses a figure that is not a positive number', () => {
+    expect(() => loadConfig({ WEEKLY_MODEL_LIMIT_USD: 'lots' })).toThrow(ConfigError);
+    expect(() => loadConfig({ WEEKLY_MODEL_LIMIT_USD: '-3' })).toThrow(ConfigError);
+    expect(() => loadConfig({ WEEKLY_MODEL_LIMIT_USD: '0' })).toThrow(ConfigError);
+  });
+});

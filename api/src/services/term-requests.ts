@@ -41,6 +41,7 @@ import type { TermRequestDoc } from '../db/collections.js';
 import { getBlockFor, getPack } from './content.js';
 import { addTerm } from './learner-terms.js';
 import type { ServiceContext } from './context.js';
+import * as usage from './usage.js';
 
 /** A request as its learner sees it. */
 export interface TermRequest {
@@ -54,6 +55,11 @@ export interface TermRequest {
   suggestedAt?: Date;
   resolvedAt?: Date;
   drillItemId?: string;
+  /**
+   * True while the request waits on the weekly model limit (ADR-0035 §7): the learner is past it, so
+   * the request is left out of the worker's queue until the week turns. Set where requests are listed.
+   */
+  waitsForWeeklyLimit?: boolean;
 }
 
 /** A request as a coach sees it: the word and its languages, and nothing about who asked. */
@@ -140,6 +146,7 @@ export async function listRequests(
   blockId: string,
   { resolvedSince }: { resolvedSince: Date },
 ): Promise<TermRequest[]> {
+  const held = await usage.overLimit(ctx, learnerId);
   const docs = await ctx.store.collections.termRequests
     .find({
       learnerId,
@@ -148,7 +155,7 @@ export async function listRequests(
     })
     .sort({ requestedAt: -1 })
     .toArray();
-  return docs.map(toRequest);
+  return docs.map((doc) => ({ ...toRequest(doc), waitsForWeeklyLimit: held && doc.status === 'requested' }));
 }
 
 /** How many of this learner's requests in a pack wait on a coach, and how many wait on them. */
@@ -240,14 +247,16 @@ export async function discardRequest(ctx: ServiceContext, learnerId: string, req
  * The queue: words waiting to be filled in, oldest first.
  *
  * The projection is the privacy boundary — see the header — so it is built here, once, rather than by
- * whichever transport asks.
+ * whichever transport asks. A learner past the weekly model limit has no words in it (ADR-0035 §7):
+ * they stay requested, and are listed again once the week turns.
  */
 export async function listQueue(
   ctx: ServiceContext,
   { status = 'requested', limit = 50 }: { status?: 'requested' | 'suggested'; limit?: number } = {},
 ): Promise<QueuedTermRequest[]> {
+  const held = await usage.heldLearners(ctx);
   const docs = await ctx.store.collections.termRequests
-    .find({ status })
+    .find({ status, ...(held.length > 0 ? { learnerId: { $nin: held } } : {}) })
     .sort({ requestedAt: 1 })
     .limit(Math.min(Math.max(limit, 1), 200))
     .toArray();
@@ -283,7 +292,8 @@ export async function suggest(
   requestId: string,
   input: TermSuggestionInput,
 ): Promise<QueuedTermRequest> {
-  const suggestion = termSuggestionSchema.parse(input);
+  // The cost is filed as usage and kept off the suggestion, which the learner reads and may accept.
+  const { usage: cost, ...suggestion } = termSuggestionSchema.parse(input);
   const doc = await ctx.store.collections.termRequests.findOne({ _id: requestId });
   if (!doc) throw notFound(`word request ${requestId}`);
   const status = transition(doc, 'suggest');
@@ -294,6 +304,7 @@ export async function suggest(
     { returnDocument: 'after' },
   );
   if (!updated) throw conflict('this word request changed while the suggestion was being saved');
+  if (cost) await usage.recordUsage(ctx, updated.learnerId, cost, { kind: 'term-suggestion', id: requestId });
 
   const pack = await getPack(ctx, updated.packId);
   return {

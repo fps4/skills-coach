@@ -55,6 +55,7 @@ reach another's work.
 | PATCH | `/me` | `progress:read` | `{ displayName?, profile? }`. No interface language (ADR-0025): a `uiLanguage` sent by an older client is stripped |
 | GET | `/me/menu` | `progress:read` | Your folders and which skills show — every started skill placed exactly once |
 | PUT | `/me/menu` | `progress:read` | Replace the menu wholesale. Reconciled with what you have started, never refused for it |
+| GET | `/me/usage` | `progress:read` | This ISO week's model spend on your work and the weekly limit — see below |
 | POST | `/me/menu/skills` | `lesson:read` | `{ packId, folderId? }` — add a skill from the library: **enrols** and shows it. `404` for an unpublished skill |
 | GET | `/packs` | `lesson:read` | Every published pack |
 | GET | `/packs/:packId` | `lesson:read` | Pack and its blocks. **Enrols the learner** |
@@ -437,7 +438,28 @@ Stores one written answer per hand-in, `pending`, with `source: { kind: "article
 returns `201 { submission }`. It waits in the written-answer queue (`GET /coach/v1/written-answers`).
 Answers with no text are dropped. `400` when none has text, when a `questionId` is not one of the article's
 questions, when the same question is answered twice, or when the article carries no questions. Another
-learner's article is a `404`. The learner reads the correction back from `GET /submissions/:id`.
+learner's article is a `404`. The learner reads the correction back from `GET /submissions/:id`, which
+says `waitsForWeeklyLimit: true` for a pending written answer while the learner is past the weekly model limit
+(see `GET /me/usage`).
+
+### `GET /me/usage`
+
+[ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §7. The caller's own week, added up from what the
+worker posted for their work — the figure is derived on every read, nothing is counted in advance:
+
+```jsonc
+{ "usage": {
+  "week": "2026-W50", "from": "2026-12-07T00:00:00.000Z", "to": "2026-12-14T00:00:00.000Z",   // ISO week, UTC
+  "costUsd": 0.75, "inputTokens": 1510, "outputTokens": 305, "audioSeconds": 12.5,
+  "limitUsd": 5,             // WEEKLY_MODEL_LIMIT_USD, or null when none is configured
+  "overLimit": false         // true once costUsd is past limitUsd (at the limit is not past it)
+} }
+```
+
+While `overLimit`, the learner's new items are left out of the worker's queues and their own reads say so: a
+word request in `GET /blocks/:blockId/term-requests` and a written answer in `GET /submissions/:id` carry
+`waitsForWeeklyLimit`. They are listed again once the week turns, nothing is lost. With no limit configured
+nothing is held back.
 
 ## Coach API — `/coach/v1`
 
@@ -472,7 +494,24 @@ pack's `contentLanguage`, else the first value.
 | GET | `/written-answers` | `queue:work` | Written answers to articles' questions, oldest first. `?status=pending\|corrected`, `?limit`. No learner. See below |
 | POST | `/written-answers/:answerId/correction` | `queue:work` | Post a correction → `201`; a second is `409` and the first stands. See below |
 | GET | `/term-requests` | `queue:work` or `term:suggest` | Words waiting to be filled in, oldest first. `?status=requested\|suggested`, `?limit`. No learner |
-| PUT | `/term-requests/:requestId/suggestion` | `term:suggest` | Propose the card for one word |
+| PUT | `/term-requests/:requestId/suggestion` | `term:suggest` | Propose the card for one word. May carry `usage` — see below |
+
+### `usage` on a post
+
+Every post the worker makes through the coach API — a word suggestion, a correction of a written answer or of
+a lesson — may carry an optional `usage` object
+([ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §7):
+
+```jsonc
+"usage": { "model": "…", "inputTokens": 1200, "outputTokens": 300, "audioSeconds": 0, "costUsd": 0.0123 }
+```
+
+`model` and `costUsd` are required; tokens and audio seconds default to `0`; none may be negative (`400`).
+The cost is at list price, worked out by the one who made the calls — the runtime holds no price list. It is
+stored as evidence against the learner the item belongs to and the ISO week it was posted in, only once the
+post itself succeeded (a `409` files nothing), and is never stored on the suggestion or the correction the
+learner reads. What goes back to the worker is unchanged: no learner, no figure. A learner past
+`WEEKLY_MODEL_LIMIT_USD` has their items left out of `GET /term-requests` and `GET /written-answers`.
 
 ### `GET /coach/v1/written-answers` and `POST /coach/v1/written-answers/:answerId/correction`
 
