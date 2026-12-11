@@ -410,6 +410,101 @@ describeIfMongo('requests for drills', () => {
     });
   });
 
+  describe('with today’s drills', () => {
+    const categories = async () =>
+      (await call('GET', '/api/v1/error-log/categories', 'learner-token')).json().categories as {
+        fineCategory: string;
+        status: string;
+      }[];
+    const today = async (token: string) =>
+      (await call('GET', '/api/v1/drills/today', token)).json() as {
+        items: { drillItemId: string; prompt: Record<string, unknown>; category: { fineCategory: string } }[];
+        due: number;
+      };
+
+    it('reach the learner’s today from a written answer, are answered, and move the category to Practising', async () => {
+      // A written answer, corrected by the worker, naming a fine category.
+      const otherId = (await call('GET', '/api/v1/me', 'other-token')).json().learner.learnerId as string;
+      const loaded = await call('POST', `/coach/v1/packs/${PACK.packId}/reading`, 'coach-token', {
+        learnerId,
+        articles: [
+          {
+            slug: 'een-tekst',
+            bodies: [{ language: 'nl', title: 'Een tekst', body: 'Tekst over woorden.' }],
+            questions: [{ prompt: 'Wat staat er?' }],
+          },
+        ],
+      });
+      await call('POST', `/api/v1/reading/${loaded.json().articleIds[0]}/answers`, 'learner-token', {
+        answers: [{ questionId: 'q1', text: MISTAKE.original }],
+      });
+      const waiting = await call('GET', '/coach/v1/written-answers', 'worker-token');
+      const corrected = await call(
+        'POST',
+        `/coach/v1/written-answers/${waiting.json().writtenAnswers[0].answerId}/correction`,
+        'worker-token',
+        { items: [{ ...MISTAKE, categories: ['verb-last'] }] },
+      );
+      expect(corrected.statusCode).toBe(201);
+      expect((await categories()).map((entry) => [entry.fineCategory, entry.status])).toEqual([['verb-last', 'open']]);
+
+      // Queued, and answered by the worker with six drills.
+      const [request] = await queue();
+      expect((await post(request?.requestId as string, { drills: six() })).statusCode).toBe(201);
+
+      // They are today's drills of the learner, as prompts without their keys, and of nobody else.
+      const mine = await today('learner-token');
+      expect(mine.items).toHaveLength(6);
+      expect(mine.items.every((item) => item.category.fineCategory === 'verb-last')).toBe(true);
+      expect(JSON.stringify(mine)).not.toContain('Ik zie dat hij weg is');
+      expect((await today('other-token')).items).toEqual([]);
+      expect(otherId).not.toBe(learnerId);
+
+      // The learner answers one right: the category is Practising and that drill is not due again today.
+      const first = mine.items[0] as { drillItemId: string; prompt: { prompt: string } };
+      const n = Number(/(\d)\.$/.exec(first.prompt.prompt)?.[1]);
+      const answered = await call('POST', `/api/v1/drills/${first.drillItemId}/attempts`, 'learner-token', {
+        stage: 1,
+        given: drill(n).key,
+      });
+      expect(answered.statusCode).toBe(200);
+      expect(answered.json().correct).toBe(true);
+      expect((await categories()).map((entry) => [entry.fineCategory, entry.status])).toEqual([
+        ['verb-last', 'practising'],
+      ]);
+      expect((await today('learner-token')).items.map((item) => item.drillItemId)).not.toContain(first.drillItemId);
+
+      // The drills stay out of the pack page and of the learner's progress.
+      const blocks = await call('GET', `/api/v1/packs/${PACK.packId}/blocks`, 'learner-token');
+      expect(JSON.stringify(blocks.json())).not.toContain('fix-drills');
+      const progress = await call('GET', `/api/v1/progress?packId=${PACK.packId}`, 'learner-token');
+      expect(progress.statusCode).toBe(200);
+      expect(progress.json().currentBlock.slug).toBe('first-block');
+      expect(JSON.stringify(progress.json())).not.toContain('fix-drills');
+    });
+
+    it('cannot be answered or revealed by another learner', async () => {
+      await correct(['verb-last']);
+      const [request] = await queue();
+      await post(request?.requestId as string, { drills: six() });
+      await correct(['verb-last']); // opens it so today holds them
+      const mine = await today('learner-token');
+      expect(mine.items).toHaveLength(6);
+
+      for (const item of mine.items) {
+        const answered = await call('POST', `/api/v1/drills/${item.drillItemId}/attempts`, 'other-token', {
+          stage: 1,
+          given: 'x',
+        });
+        expect(answered.statusCode).toBe(404);
+        const revealed = await call('POST', `/api/v1/drills/${item.drillItemId}/reveal`, 'other-token', { stage: 1 });
+        expect(revealed.statusCode).toBe(404);
+      }
+      expect(await harness.store.collections.attempts.countDocuments({})).toBe(0);
+      expect(await harness.store.collections.fineCategoryState.countDocuments({ status: 'practising' })).toBe(0);
+    });
+  });
+
   describe('over MCP', () => {
     const rpc = (name: string, args: Record<string, unknown>) => ({
       jsonrpc: '2.0',
