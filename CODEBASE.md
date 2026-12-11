@@ -32,6 +32,9 @@ api/src/
     schemas.ts         zod — the validation boundary for everything entering the system
     matching.ts        tolerant answer comparison
     drill-progress.ts  the stage/streak/mastery machine, shared by all drill kinds
+    practice-exam.ts   a skill's practice exam declared in its manifest: parts of four kinds, each with minutes,
+                       tasks and, on a keyed part only, a pass mark; the rules and the messages that name the
+                       part and the field (US-0037)
     flashcards.ts      a card answered typed or self-graded, per pack; the reveal and learn mode, which
                        record nothing; the one builder every card payload goes through (ADR-0027)
     topics.ts          a card's topic is its group: the filter, a deck's topics with their counts, and the

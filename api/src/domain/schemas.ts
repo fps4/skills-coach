@@ -10,6 +10,7 @@
  */
 
 import { z } from 'zod';
+import { PRACTICE_EXAM_KINDS, practiceExamProblems } from './practice-exam.js';
 import { TOPIC_ID } from './topics.js';
 import { ARCHIVE_KIND } from './portable.js';
 import { fixDrillProblems } from './fix-drill.js';
@@ -489,6 +490,35 @@ export const packMethodSchema = z.object({
   sequencing: z.record(z.string()).optional(),
 });
 
+/**
+ * A skill's practice exam (US-0037): ordered parts, each with its kind, minutes, tasks and — on a keyed
+ * part only — its pass mark, and the source they were read from.
+ *
+ * The rules are `practiceExamProblems`'s, so the message names the part and the field, and the linter
+ * reads the same ones. They run on the raw declaration first; only an exam that passes them is parsed
+ * into its typed shape, which is why the shape below can be plain.
+ */
+export const practiceExamSchema = z
+  .unknown()
+  .superRefine((declared, ctx) => {
+    for (const problem of practiceExamProblems(declared)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: problem.path, message: problem.message });
+    }
+  })
+  .pipe(
+    z.object({
+      source: nonEmpty,
+      parts: z.array(
+        z.object({
+          kind: z.enum(PRACTICE_EXAM_KINDS),
+          minutes: z.number().int().positive(),
+          tasks: z.number().int().positive(),
+          passMark: z.number().min(0).max(1).optional(),
+        }),
+      ),
+    }),
+  );
+
 export const packManifestSchema = z.object({
   packId: nonEmpty.regex(/^[a-z0-9][a-z0-9-]*$/, 'packId must be lower-case slug-like'),
   title: oneLanguageTextSchema,
@@ -552,6 +582,11 @@ export const packManifestSchema = z.object({
   sectionMap: z.array(z.object({ match: nonEmpty, kind: sectionKindSchema })).optional(),
   matchArticles: z.record(z.array(z.string())).optional(),
   presentation: packPresentationSchema.optional(),
+  /**
+   * The skill's practice exam, in parts (US-0037). Optional: a skill that declares none is read, and
+   * behaves, exactly as before.
+   */
+  practiceExam: practiceExamSchema.optional(),
   /**
    * How the pack's cards are answered (ADR-0027). `typed` — matched on the server, with "accept
    * anyway" — is the default and what a word deck wants; `self` turns the card over and lets the

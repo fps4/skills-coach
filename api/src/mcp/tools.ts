@@ -207,7 +207,8 @@ export const TOOLS: ToolDef[] = [
       'Publish or update a pack manifest. Error category ids are the join key for the whole adaptation loop — ' +
       'adding one is safe, renaming one orphans every entry filed under the old id. A skill is written in one ' +
       'language: its title, description, goal, tagline and category labels are one string each, never one per ' +
-      'language.',
+      'language. A manifest may declare a practiceExam: a source and ordered parts, each a kind (keyed-reading, ' +
+      'keyed-listening, written, spoken), minutes and tasks, and a passMark from 0 to 1 that only a keyed part has.',
     capability: 'pack:publish',
     input: z.object({ manifest: packManifestSchema }),
     readOnly: false,
