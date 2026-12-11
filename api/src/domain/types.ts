@@ -675,6 +675,8 @@ export interface Correction {
   submissionId: string;
   learnerId: string;
   items: CorrectionItem[];
+  /** Spoken slips of a recording's transcript, kept as said and counted nowhere (ADR-0036 §9). */
+  slips?: { original: string; explanation?: string }[];
   categoryTally: Record<string, number>;
   /** Advisory only — never a persisted consequential score. See AGENTS.md. */
   ratings?: Ratings;

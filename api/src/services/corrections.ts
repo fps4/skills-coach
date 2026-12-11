@@ -48,12 +48,59 @@ export async function postCorrection(
   const parsed = postCorrectionSchema.parse(input);
   const submission = await getSubmission(ctx, submissionId);
 
-  const existing = await ctx.store.collections.corrections.findOne({ submissionId });
+  return correctPiece(
+    ctx,
+    {
+      id: submissionId,
+      what: `submission ${submissionId}`,
+      learnerId: submission.learnerId,
+      packId: submission.packId,
+      words: wordsOfPiece(submission.answers),
+      place: () => occurrencePlace(ctx, submission),
+      stored: (now) =>
+        ctx.store.collections.submissions
+          .updateOne({ _id: submissionId }, { $set: { status: 'corrected' as const, correctedAt: now } })
+          .then(() => undefined),
+    },
+    parsed,
+  );
+}
+
+/**
+ * One piece of a learner's work that is corrected: a submission, or a recording's transcript
+ * (ADR-0036 §9). What differs between them is only where they are found, how many words they hold,
+ * where their occurrences are counted, and what is marked once the correction is stored; everything
+ * the correction does to the learner's record is {@link correctPiece}'s, so speech feeds the same
+ * record writing does and the two cannot drift.
+ */
+export interface CorrectedPiece {
+  /** What the correction is filed under: the submission's id, or the recording's. One correction each. */
+  id: string;
+  /** How a conflict names it. */
+  what: string;
+  learnerId: string;
+  packId: string;
+  /** The words of the learner's own piece. */
+  words: number;
+  /** Where its occurrences are counted: a block's order, and the reference the examples carry. */
+  place: () => Promise<{ blockOrder: number; ref: string }>;
+  /** Marks the piece corrected, once the correction is stored and before anything is counted. */
+  stored: (now: Date) => Promise<void>;
+  /** Spoken slips: kept on the correction as said, and counted nowhere. */
+  slips?: { original: string; explanation?: string }[];
+}
+
+export async function correctPiece(
+  ctx: ServiceContext,
+  piece: CorrectedPiece,
+  parsed: PostCorrectionInput,
+): Promise<CorrectionResult> {
+  const existing = await ctx.store.collections.corrections.findOne({ submissionId: piece.id });
   if (existing) {
-    throw conflict(`submission ${submissionId} has already been corrected`);
+    throw conflict(`${piece.what} has already been corrected`);
   }
 
-  const pack = await getPack(ctx, submission.packId);
+  const pack = await getPack(ctx, piece.packId);
   // Nothing is invented at correction time (ADR-0036 §3): an id is a declared fine category, a family's
   // other, or a family — and a family that declares fine categories files under its other.
   const named = [...new Set(parsed.items.flatMap((item) => item.categories))];
@@ -72,9 +119,10 @@ export async function postCorrection(
   const now = ctx.now();
   const doc: CorrectionDoc = {
     _id: newEventId(),
-    submissionId,
-    learnerId: submission.learnerId,
+    submissionId: piece.id,
+    learnerId: piece.learnerId,
     items,
+    ...(piece.slips && piece.slips.length > 0 ? { slips: piece.slips } : {}),
     categoryTally: tallyCategories(items),
     ratings: parsed.ratings,
     note: parsed.note,
@@ -88,22 +136,19 @@ export async function postCorrection(
     // Two corrections at once both passed the check above and the unique index let one through. The
     // loser is the same conflict the sequential case gives, before anything is counted.
     if ((error as { code?: number }).code === 11000) {
-      throw conflict(`submission ${submissionId} has already been corrected`);
+      throw conflict(`${piece.what} has already been corrected`);
     }
     throw error;
   }
 
-  await ctx.store.collections.submissions.updateOne(
-    { _id: submissionId },
-    { $set: { status: 'corrected' as const, correctedAt: now } },
-  );
+  await piece.stored(now);
 
   // Where the occurrences are counted: a lesson's block, or — for work outside any block — the one
   // the learner is on (`occurrencePlace`).
-  const place = await occurrencePlace(ctx, submission);
+  const place = await piece.place();
   const errorLog = await recordOccurrences(ctx, {
-    learnerId: submission.learnerId,
-    packId: submission.packId,
+    learnerId: piece.learnerId,
+    packId: piece.packId,
     blockOrder: place.blockOrder,
     byCategory: groupByCategory(items, place.ref),
     now,
@@ -111,18 +156,18 @@ export async function postCorrection(
 
   // Where each fine category stands moves with the piece: named ones reopen, resting ones may close.
   const opened = await recordCorrectedPiece(ctx, {
-    learnerId: submission.learnerId,
-    packId: submission.packId,
+    learnerId: piece.learnerId,
+    packId: piece.packId,
     categories: items.flatMap((item) => item.categories),
-    words: wordsOfPiece(submission.answers),
+    words: piece.words,
     now,
   });
 
   // Each category it named asks for drills, unless six wait already (ADR-0036 §5). The runtime asks,
   // never whoever corrected.
   await queueDrillRequests(ctx, {
-    learnerId: submission.learnerId,
-    packId: submission.packId,
+    learnerId: piece.learnerId,
+    packId: piece.packId,
     categories: opened,
     items,
     now,
@@ -130,8 +175,7 @@ export async function postCorrection(
 
   // What the correction cost, filed against the learner whose work it was (ADR-0035 §7). Kept off the
   // correction itself: the learner reads that back, and the cost is not theirs to see per answer.
-  if (parsed.usage)
-    await recordUsage(ctx, submission.learnerId, parsed.usage, { kind: 'correction', id: submissionId });
+  if (parsed.usage) await recordUsage(ctx, piece.learnerId, parsed.usage, { kind: 'correction', id: piece.id });
 
   return { correction: toCorrection(doc), errorLog };
 }
@@ -169,7 +213,12 @@ export async function listUnfiled(ctx: ServiceContext, packId: string): Promise<
   const pack = await getPack(ctx, packId);
   const familyOfOther = new Map(pack.errorCategories.map((family) => [otherIdOf(family.id), family.id]));
 
-  const submissionIds = await ctx.store.collections.submissions.distinct('_id', { packId });
+  // A recording's correction is filed under the recording's id, and what is spoken falls under an other
+  // like what is written (ADR-0036 §9).
+  const submissionIds = [
+    ...(await ctx.store.collections.submissions.distinct('_id', { packId })),
+    ...(await ctx.store.collections.recordings.distinct('_id', { packId })),
+  ];
   const docs = await ctx.store.collections.corrections
     .find({ submissionId: { $in: submissionIds }, 'items.categories': { $in: [...familyOfOther.keys()] } })
     .sort({ at: 1 })

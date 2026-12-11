@@ -178,12 +178,19 @@ export async function occurrencePlace(
     return { blockOrder: block.order, ref: submission.lessonId ?? submission.source.id };
   }
 
-  const enrollment = await ctx.store.collections.enrollments.findOne({
-    learnerId: submission.learnerId,
-    packId: submission.packId,
-  });
+  return currentBlockPlace(ctx, submission.learnerId, submission.packId, `article:${submission.source.id}`);
+}
+
+/** The block the learner is on in a skill — the first when they have not started one — as a place to count in. */
+export async function currentBlockPlace(
+  ctx: ServiceContext,
+  learnerId: string,
+  packId: string,
+  ref: string,
+): Promise<{ blockOrder: number; ref: string }> {
+  const enrollment = await ctx.store.collections.enrollments.findOne({ learnerId, packId });
   const current = enrollment?.currentBlockId
     ? await ctx.store.collections.blocks.findOne({ _id: enrollment.currentBlockId }, { projection: { order: 1 } })
     : null;
-  return { blockOrder: Math.max(1, current?.order ?? 1), ref: `article:${submission.source.id}` };
+  return { blockOrder: Math.max(1, current?.order ?? 1), ref };
 }
