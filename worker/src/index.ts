@@ -1,7 +1,8 @@
 /**
  * The worker (ADR-0034, ADR-0035): polls the word-request queue and fills each word in, and polls
- * the written-answer queue and corrects each answer, both through `/coach/v1` as a coach would over
- * MCP. Each task names its own model; correction starts on the smallest current Claude model.
+ * the written-answer queue and corrects each answer, and polls the drill-request queue and writes six
+ * drills for each, all through `/coach/v1` as a coach would over MCP. Each task names its own model;
+ * correction and drills start on the smallest current Claude model.
  *
  * A worker started without its secrets (the Anthropic key, the worker client secret) does not
  * crash-loop: it says once which are missing and waits to be stopped, so a deploy can bring it up
@@ -10,8 +11,9 @@
 import { CoachApi } from './coach-api.js';
 import { taskModels, workerClient } from './config.js';
 import { ClaudeAnswerCorrector } from './corrector.js';
+import { ClaudeDrillModel, ModelDrillWriter } from './drill-writer.js';
 import { costOf, priceTable } from './prices.js';
-import { AnswerWorker, WordWorker, type Logger } from './worker.js';
+import { AnswerWorker, DrillWorker, WordWorker, type Logger } from './worker.js';
 import { ClaudeCardWriter } from './writer.js';
 
 const env = (name: string, fallback?: string): string => {
@@ -77,11 +79,14 @@ async function main(): Promise<void> {
   // A model with no price would post its calls as free: refuse to start rather than skew the weekly limit.
   const prices = priceTable(process.env);
   costOf(prices, MODELS.corrections, 0, 0);
+  costOf(prices, MODELS.drills, 0, 0);
 
   const writer = new ClaudeCardWriter(API_KEY, MODELS.words);
   const corrector = new ClaudeAnswerCorrector(API_KEY, MODELS.corrections, prices);
+  const drillWriter = new ModelDrillWriter(new ClaudeDrillModel(API_KEY, MODELS.drills), prices);
   const words = new WordWorker(api, log);
   const answers = new AnswerWorker(api, log);
+  const drills = new DrillWorker(api, log);
   log.info('worker started', {
     models: MODELS,
     pollSeconds: POLL_MS / 1000,
@@ -103,6 +108,13 @@ async function main(): Promise<void> {
         run: async () => {
           const result = await answers.cycle(corrector);
           if (result.corrected + result.failed > 0) log.info('cycle done', { queue: 'written answers', ...result });
+        },
+      },
+      {
+        queue: 'drill requests',
+        run: async () => {
+          const result = await drills.cycle(drillWriter);
+          if (result.answered + result.failed > 0) log.info('cycle done', { queue: 'drill requests', ...result });
         },
       },
     ];

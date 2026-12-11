@@ -6,6 +6,7 @@
  */
 import type { QueuedTermRequest, TermSuggestion } from './card.js';
 import type { CorrectionPost, QueuedWrittenAnswer } from './correction.js';
+import type { DrillsPost, QueuedDrillRequest } from './drills.js';
 
 export interface CoachApiConfig {
   apiUrl: string;
@@ -18,6 +19,8 @@ export class CoachApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** What the api said was wrong, for a `400`: the rule a worker can be told. Never a secret or a learner. */
+    readonly detail?: string,
   ) {
     super(message);
   }
@@ -55,6 +58,19 @@ export class CoachApi {
     await this.call('POST', `/coach/v1/written-answers/${encodeURIComponent(answerId)}/correction`, correction);
   }
 
+  /** The requests for drills waiting, oldest first: the category, the mistake and the working world, never the learner. */
+  async listDrillRequests(limit: number): Promise<QueuedDrillRequest[]> {
+    const body = (await this.call('GET', `/coach/v1/drill-requests?status=requested&limit=${limit}`)) as {
+      drillRequests: QueuedDrillRequest[];
+    };
+    return body.drillRequests;
+  }
+
+  /** Six drills answer a request. A drill that breaks a rule is a `400` naming it; a second answer is a `409`. */
+  async postDrills(requestId: string, post: DrillsPost): Promise<void> {
+    await this.call('POST', `/coach/v1/drill-requests/${encodeURIComponent(requestId)}/drills`, post);
+  }
+
   private async call(method: string, path: string, body?: unknown): Promise<unknown> {
     const token = await this.accessToken();
     const response = await fetch(new URL(path, this.config.apiUrl), {
@@ -68,7 +84,11 @@ export class CoachApi {
     });
     if (response.status === 401) this.token = undefined;
     if (!response.ok) {
-      throw new CoachApiError(response.status, `${method} ${path.split('?')[0]} → ${response.status}`);
+      throw new CoachApiError(
+        response.status,
+        `${method} ${path.split('?')[0]} → ${response.status}`,
+        response.status === 400 ? await refusalOf(response) : undefined,
+      );
     }
     return response.json();
   }
@@ -95,5 +115,16 @@ export class CoachApi {
     const lifetime = Math.max((body.expires_in ?? 300) - 60, 30);
     this.token = { value, expiresAt: this.now() + lifetime * 1000 };
     return value;
+  }
+}
+
+/** The message of an api error body, `{ error: { message } }`, cut short; undefined when there is none. */
+async function refusalOf(response: Response): Promise<string | undefined> {
+  try {
+    const body = (await response.json()) as { error?: { message?: unknown; details?: unknown } };
+    const message = typeof body.error?.message === 'string' ? body.error.message : undefined;
+    return message?.slice(0, 1000);
+  } catch {
+    return undefined;
   }
 }

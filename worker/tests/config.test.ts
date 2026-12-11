@@ -34,7 +34,11 @@ describe('the worker’s client', () => {
 
 describe('the model each task uses', () => {
   it('starts correction on the smallest Claude model and leaves word filling on WORKER_MODEL’s own default', () => {
-    expect(taskModels({})).toEqual({ words: 'claude-opus-5-5', corrections: 'claude-haiku-5-5' });
+    expect(taskModels({})).toEqual({
+      words: 'claude-opus-5-5',
+      corrections: 'claude-haiku-5-5',
+      drills: 'claude-haiku-5-5',
+    });
     expect(taskModels({ WORKER_MODEL_CORRECT: '  ' }).corrections).toBe('claude-haiku-5-5');
   });
 
@@ -42,6 +46,7 @@ describe('the model each task uses', () => {
     expect(taskModels({ WORKER_MODEL: 'claude-sonnet-5-5' })).toEqual({
       words: 'claude-sonnet-5-5',
       corrections: 'claude-haiku-5-5',
+      drills: 'claude-haiku-5-5',
     });
   });
 
@@ -49,6 +54,20 @@ describe('the model each task uses', () => {
     expect(taskModels({ WORKER_MODEL_CORRECT: 'claude-sonnet-5-5' })).toEqual({
       words: 'claude-opus-5-5',
       corrections: 'claude-sonnet-5-5',
+      drills: 'claude-haiku-5-5',
+    });
+  });
+
+  it('starts drill writing on the smallest Claude model when WORKER_MODEL_DRILLS is unset or blank', () => {
+    expect(taskModels({}).drills).toBe('claude-haiku-5-5');
+    expect(taskModels({ WORKER_MODEL_DRILLS: '  ' }).drills).toBe('claude-haiku-5-5');
+  });
+
+  it('lets WORKER_MODEL_DRILLS change drill writing alone', () => {
+    expect(taskModels({ WORKER_MODEL_DRILLS: 'claude-sonnet-5-5' })).toEqual({
+      words: 'claude-opus-5-5',
+      corrections: 'claude-haiku-5-5',
+      drills: 'claude-sonnet-5-5',
     });
   });
 });
