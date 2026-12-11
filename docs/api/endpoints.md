@@ -102,9 +102,9 @@ reach another's work.
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
 | GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits, and `waitsForWeeklyLimit` → `{ handIns: [{ submission, correction, waitsForWeeklyLimit }] }`. `404` for another learner's article |
 | POST | `/recordings` | `speech:record` | The body is the audio, `Content-Type` its type; `?lessonId&sectionId` or `?articleId&questionId`, and `?durationSeconds` — a recorded answer to a speaking prompt → `201` `{ recording }`. See Recordings below |
-| GET | `/recordings/:recordingId` | `speech:record` | Your own recording: status, whether its audio is still kept and until when, and what has been made of it — `transcript`, `correction` (mistakes and slips apart) and `reply`, each `null` until posted. `404` for another's |
+| GET | `/recordings/:recordingId` | `speech:record` | Your own recording: status, whether its audio is still kept and until when, and what has been made of it — `transcript`, `correction` (mistakes and slips apart) and `reply` (`text`, `hasAudio`, `audioKept`), each `null` until posted. `404` for another's |
 | GET | `/recordings/:recordingId/audio` | `speech:record` | Your own audio, in the type it was sent. `404` for another's, and once deleted |
-| GET | `/recordings/:recordingId/reply/audio` | `speech:record` | The audio of the reply to your recording. `404` for another's, before there is a reply, and once the recording's audio is deleted |
+| GET | `/recordings/:recordingId/reply/audio` | `speech:record` | The audio of the reply to your recording. `404` for another's, before there is a reply, for a reply posted as text alone (`hasAudio` false), and once the recording's audio is deleted |
 | GET | `/packs/:packId/books/:book` | `lesson:read` | One of your textbooks: its chapters in order, each with topic, word count and read mark, and the chapter you are on → `{ book }`. `404` for a book that is not yours. See below |
 | PUT | `/packs/:packId/books/:book/current` | `reading:track` | `{ articleId }` — the chapter you are on; `{ articleId: null }` goes back to the first unread → `{ book }`. `404` for a chapter that is not in your book |
 | POST | `/reading/:articleId/words` | `drill:curate` | `{ blockId? }` — a chapter's word list becomes word requests under the chapter's topic, skipping words already in the deck or already requested; at most 50 per call → `201` `{ requests, made, skipped, remaining }`. `404` for another learner's article; `409` for an article that is not a chapter. See below |
@@ -791,15 +791,19 @@ else `null`), `corrected` and `replied` — so a pass after a failed one posts o
   that fell under a family's `.other` are in `GET /packs/:packId/unfiled` as a written one's are. `201 { recordingId,
   stored: "correction", correctionId, categoryTally, slips, at }`, where `slips` is a number. `409` if there is no
   transcript yet.
-- `POST /coach/v1/recordings/:recordingId/reply` `{ text, audio, mediaType, durationSeconds, usage? }` — the short spoken
-  reply: `text` up to 2 000 characters, `audio` base64 of at most 3 MB in one of the recording types, `durationSeconds`
-  more than 0 and at most 60. The body may be up to about 4 MB, which only this route allows. It is posted as JSON
-  because a tool cannot carry audio, so it has no MCP tool. Storing it **analyses the recording** — `status:
-  "analysed"`, `analysedAt` now, so its thirty days start — in the same write. `201 { recordingId, stored: "reply",
-  status: "analysed", at }`. `409` if there is no transcript yet. The reply's audio is kept with the recording's and
-  deleted with it (`GET /recordings/:recordingId/reply/audio` is a `404` after), its text stays.
+- `POST /coach/v1/recordings/:recordingId/reply` `{ text, audio, mediaType, durationSeconds, usage? }` or `{ text, usage? }` —
+  the short reply: `text` up to 2 000 characters, `audio` base64 of at most 3 MB in one of the recording types,
+  `durationSeconds` more than 0 and at most 60. **The audio is optional, as a whole**: the worker posts a reply with
+  no `audio`, `mediaType` or `durationSeconds` when it has no speech service (US-0020). Some of the three without the
+  others is a `400` whose `details` name each one missing. The body may be up to about 4 MB, which only this route
+  allows. It is posted as JSON because a tool cannot carry audio, so it has no MCP tool. Storing it **analyses the
+  recording** — `status: "analysed"`, `analysedAt` now, so its thirty days start — in the same write, whether it has
+  audio or not. `201 { recordingId, stored: "reply", status: "analysed", at }`. `409` if there is no transcript yet,
+  or if the recording's audio is no longer kept. A reply with audio keeps it with the recording's and deletes it with
+  it (`GET /recordings/:recordingId/reply/audio` is a `404` after), its text stays. A reply without audio stores no
+  file: the learner's read of the recording has `reply.hasAudio: false` and `GET …/reply/audio` is a `404`.
 
-A second of any of the three is a `409` and the first stands, also when two arrive at once (the write is conditioned on
+A second of any of the three is a `409` and the first stands (a reply as text alone and one with audio are the same reply), also when two arrive at once (the write is conditioned on
 there being none; a correction is held by the same unique index a written one is). A post for a recording that is not
 there is a `404`. **What a post answers is the least it can be**: not the transcript, not the items, no learner id, no
 cost, nothing derived from the learner. `usage` on each is filed against the recording's learner and week as on any worker
@@ -850,7 +854,7 @@ pack's `contentLanguage`, else the first value.
 | GET | `/recordings/:recordingId/audio` | `queue:work` | The audio of one, in the type it was sent. `404` once deleted. No MCP tool |
 | POST | `/recordings/:recordingId/transcript` | `queue:work` | `{ text, usage? }` — what was said → `201`; a second is `409`. Tool `post_recording_transcript`. See Recordings below |
 | POST | `/recordings/:recordingId/correction` | `queue:work` | The written correction's body with each item a `mistake` or a `slip` → `201`; a second is `409`. Tool `post_recording_correction`. See Recordings below |
-| POST | `/recordings/:recordingId/reply` | `queue:work` | `{ text, audio (base64), mediaType, durationSeconds ≤ 60, usage? }` → `201`; the recording is analysed; a second is `409`. No MCP tool. See Recordings below |
+| POST | `/recordings/:recordingId/reply` | `queue:work` | `{ text, audio (base64), mediaType, durationSeconds ≤ 60, usage? }`, or `{ text, usage? }` alone → `201`; the recording is analysed; a second is `409`; some audio fields without the others is `400`. No MCP tool. See Recordings below |
 | GET | `/term-requests` | `queue:work` or `term:suggest` | Words waiting to be filled in, oldest first. `?status=requested\|suggested`, `?limit`. No learner |
 | PUT | `/term-requests/:requestId/suggestion` | `term:suggest` | Propose the card for one word. May carry `usage` — see below |
 

@@ -324,14 +324,14 @@ export interface RecordingCycleResult {
   replied: number;
   /** Recordings with a step that failed, or that were let go: counted once, whatever else was posted before it. */
   failed: number;
-  /** Waiting out a failure, left queued after a give-up, or waiting for a reply that no speech service is set up to make. */
+  /** Waiting out a failure, left queued after a give-up, or waiting for a reply that the process cannot make (its speech service is set but unusable). */
   deferred: number;
 }
 
 /**
  * Recordings read from the queue each pass: the api's most. The queue lists every pending recording, oldest first,
  * whichever step it is at (`transcript`, `corrected` and `replied` say which) and cannot be asked for those that
- * still need work, so a recording that is waiting for a reply this process cannot make (no speech service) keeps its
+ * still need work, so a recording that is waiting for a reply this process cannot make (a speech service that is set but unusable) keeps its
  * place in the window. The window is wide enough that a few do not hide a new one.
  */
 const RECORDINGS_BATCH = 200;
@@ -373,8 +373,8 @@ export class RecordingWorker {
     for (const id of [...this.leftQueued]) if (!ids.includes(id)) this.leftQueued.delete(id);
 
     for (const item of items) {
-      // Nothing left to do for it here: its reply is all that is missing and no speech service is set up to make
-      // one, or it has one already. Left in the queue for when there is, or for the api's backstop.
+      // Nothing left to do for it here: its reply is all that is missing and none can be made (a speech service is
+      // set but unusable), or it has one already. Left in the queue for when there is, or for the api's backstop.
       const nothingToDo = item.replied || (item.corrected && !turn.canReply);
       if (nothingToDo || this.leftQueued.has(item.recordingId) || this.waits.waiting(item.recordingId)) {
         result.deferred += 1;
@@ -441,11 +441,19 @@ export class RecordingWorker {
     if (reply.kind === 'posted') {
       progress.replied = true;
       this.waits.clear(id);
+      if (reply.notSpoken) {
+        this.log.warn('reply could not be spoken; posted as text alone', {
+          recordingId: id,
+          reason: reply.notSpoken.reason,
+          message: reply.notSpoken.message,
+        });
+      }
       this.log.info('recording replied', {
         recordingId: id,
         characters: reply.characters,
         seconds: reply.seconds,
-        speaker: reply.speaker,
+        speaker: reply.speaker ?? 'none',
+        textOnly: reply.textOnly,
         modelCostUsd: reply.modelCostUsd,
         speechCostUsd: reply.speechCostUsd,
         ms: this.now() - started,
@@ -521,19 +529,11 @@ export class RecordingWorker {
     if (failure.reason === 'account') throw new Error(`transcription: ${failure.message}`);
   }
 
-  /** The same for the speech service: its correction stays posted, its reply waits or is left to a person. */
+  /**
+   * The speech service said `retry`: its correction stays posted and the reply waits like any failure. A `give-up` never
+   * reaches here: the turn posts that reply as text alone, and says so.
+   */
   private speechFailed(turn: SpeechTurn, id: string, failure: SpeakFailure): void {
-    if (failure.kind === 'give-up') {
-      this.waits.clear(id);
-      turn.forget(id);
-      this.leftQueued.add(id);
-      this.log.warn('reply could not be spoken; left in the queue', {
-        recordingId: id,
-        reason: failure.reason,
-        message: failure.message,
-      });
-      return;
-    }
     const { count, wait } = this.waits.fail(id);
     this.log.warn('reply not spoken; will retry', {
       recordingId: id,

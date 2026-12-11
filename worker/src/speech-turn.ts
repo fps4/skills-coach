@@ -8,11 +8,13 @@
  * same corrector as for writing, told the text was spoken (`spokenUserMessage`), and the transcript is posted as the
  * service heard it: the corrector corrects, the transcriber does not.
  *
- * The reply step is there only when a speech service is configured: without one the turn ends at the correction, as it
- * did before the reply existed, and a corrected recording is left for when one is (`canReply`). The reply is written by
- * the model from the transcript alone (`reply.ts`), spoken through the port, and posted with the api's reply post,
- * which is what marks the recording analysed. A reply's text is kept in memory between a failed speech call and the
- * next pass, so the model is not paid for twice.
+ * The reply step is there when a reply can be made (`canReply`). It is written by the model from the transcript alone
+ * (`reply.ts`), spoken through the port when there is one, and posted with the api's reply post, which is what marks
+ * the recording analysed. With no speech service set up (`WORKER_SPEECH` unset) the reply is posted as text alone
+ * (US-0020 AC-2); so it is when the service gives up on the text (it will not take it, and asking again would not
+ * change that), and the report says so. A service that is set but cannot be used is no reply step at all: the turn
+ * ends at the correction and a corrected recording is left for when one works, so no reply loses its voice to a typo.
+ * A reply's text is kept in memory between a failed speech call and the next pass, so the model is not paid for twice.
  *
  * What goes to the transcription service is the audio, its type and its length; to the model, the prompt, the
  * transcript, the categories and the profile's three fields; to the speech service, the reply's text and its language.
@@ -20,9 +22,9 @@
  */
 import { toSpokenCorrection, type QueuedRecording, type SpokenCorrectionPost, type Usage } from './correction.js';
 import type { SpokenCorrector } from './corrector.js';
-import { buildReplyPost, type ReplyPost } from './reply.js';
+import { buildReplyPost, buildTextReplyPost, type BuiltReply, type ReplyPost } from './reply.js';
 import type { ReplyWriter, WrittenReply } from './reply-writer.js';
-import type { SpeakFailure, Speaker } from './speak.js';
+import type { SpeakFailure, Speaker, Speech } from './speak.js';
 import type { TranscribeFailure, Transcriber } from './transcribe.js';
 
 /** What the turn needs of the coach api: the audio, and the three posts. */
@@ -36,10 +38,13 @@ export interface SpeechQueue {
 /** The api takes a transcript of at most 20 000 characters (`postTranscriptSchema`). */
 const MAX_TRANSCRIPT = 20_000;
 
-/** The speech service and the model that writes what it says. Both, or there is no reply step. */
+/**
+ * The model that writes the reply, and the speech service that says it. With no speaker the reply is posted as text
+ * alone; with no replier at all there is no reply step.
+ */
 export interface Replier {
   writer: ReplyWriter;
-  speaker: Speaker;
+  speaker?: Speaker;
 }
 
 /** What became of the reply step in this pass. Absent from a result when the step was not due or not configured. */
@@ -47,12 +52,17 @@ export type ReplyReport =
   | {
       kind: 'posted';
       characters: number;
+      /** Zero for a reply posted as text alone. */
       seconds: number;
-      speaker: string;
+      /** `service/model`, or null for a reply posted as text alone. */
+      speaker: string | null;
       modelCostUsd: number;
       speechCostUsd: number;
+      /** Posted with no audio. `notSpoken` says why when a speech service was set up and gave up on the text. */
+      textOnly: boolean;
+      notSpoken?: SpeakFailure;
     }
-  /** The port said so; `retry` waits for a later pass, `give-up` is left to the caller. No text, no audio in it. */
+  /** The port said `retry`: the caller waits for a later pass. No text, no audio in it. */
   | { kind: 'speech-failed'; failure: SpeakFailure }
   /** What came back is more than the api takes (too long, too large): it is never posted, and not tried again. */
   | { kind: 'unpostable'; problem: string }
@@ -96,7 +106,7 @@ export class SpeechTurn {
     private readonly replier?: Replier,
   ) {}
 
-  /** True when a speech service is configured, so a recording that is only waiting for its reply has work to do. */
+  /** True when a reply can be made, spoken or as text alone, so a recording that is only waiting for it has work to do. */
   get canReply(): boolean {
     return this.replier !== undefined;
   }
@@ -180,10 +190,22 @@ export class SpeechTurn {
       const written = this.written.get(id) ?? (await replier.writer.write(item, transcript));
       this.written.set(id, written);
 
-      const spoken = await replier.speaker.speak({ text: written.text, language: item.contentLanguage });
-      if (!spoken.ok) return { kind: 'speech-failed', failure: spoken.failure };
-
-      const built = buildReplyPost(written.text, spoken.speech, written.usage);
+      let spoken: Speech | undefined;
+      let notSpoken: SpeakFailure | undefined;
+      if (replier.speaker) {
+        const outcome = await replier.speaker.speak({ text: written.text, language: item.contentLanguage });
+        if (outcome.ok) {
+          spoken = outcome.speech;
+        } else if (outcome.failure.kind === 'retry') {
+          return { kind: 'speech-failed', failure: outcome.failure };
+        } else {
+          // The service will not take this text, and asking again would not change that: the reply goes as text.
+          notSpoken = outcome.failure;
+        }
+      }
+      const built: BuiltReply = spoken
+        ? buildReplyPost(written.text, spoken, written.usage)
+        : buildTextReplyPost(written.text, written.usage);
       if (!built.ok) {
         this.written.delete(id);
         return { kind: 'unpostable', problem: built.problem };
@@ -192,11 +214,13 @@ export class SpeechTurn {
       this.written.delete(id);
       return {
         kind: 'posted',
-        characters: spoken.speech.characters,
-        seconds: spoken.speech.durationSeconds,
-        speaker: `${spoken.speech.service}/${spoken.speech.model}`,
+        characters: spoken?.characters ?? written.text.length,
+        seconds: spoken?.durationSeconds ?? 0,
+        speaker: spoken ? `${spoken.service}/${spoken.model}` : null,
         modelCostUsd: written.usage.costUsd,
-        speechCostUsd: spoken.speech.costUsd,
+        speechCostUsd: spoken?.costUsd ?? 0,
+        textOnly: !spoken,
+        ...(notSpoken ? { notSpoken } : {}),
       };
     } catch (error) {
       return { kind: 'error', error };
