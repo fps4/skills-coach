@@ -43,6 +43,7 @@ import { LISTENING_BLOCK } from '../domain/listening.js';
 import type { DrillItemDoc } from '../db/collections.js';
 import { FROM_LEARNER } from './content.js';
 import { fileQuestions as fileListeningQuestions, listeningItemId } from './listening.js';
+import { syncOnLoad as syncListeningAudio } from './listening-audio.js';
 import { archiveRecordings } from './recordings.js';
 import { bookStateIdFor } from './books.js';
 import { fineCategoryStateIdFor } from './fine-categories.js';
@@ -896,6 +897,16 @@ export async function importArchive(
       },
       { upsert: true },
     );
+    // The audio does not travel; a restored listening text asks for its own (US-0028).
+    const packDoc = await c.packs.findOne({ _id: pack }, { projection: { contentLanguage: 1 } });
+    await syncListeningAudio(ctx, {
+      packId: pack,
+      learnerId,
+      articleId: _id,
+      mode: article.mode === 'listen' && article.listeningQuestions?.length ? 'listen' : 'read',
+      bodies: article.bodies,
+      contentLanguage: packDoc?.contentLanguage ?? '',
+    });
     // Read is a floor too — an archive that does not know an article was read cannot unread it.
     if (readAt && !liveRead) {
       await c.readingState.replaceOne(

@@ -16,7 +16,7 @@
  *   itself cannot disagree. What that variant's markdown *looks like* is the surface's business.
  */
 
-import { notFound } from '../http/errors.js';
+import { conflict, notFound } from '../http/errors.js';
 import { articleSchema, type ArticleInput } from '../domain/schemas.js';
 import {
   availableLanguages,
@@ -33,7 +33,9 @@ import {
 import { bookFieldsOnLoad } from '../domain/books.js';
 import { assignQuestionIds } from '../domain/written-answers.js';
 import { withheldFields } from '../domain/listening.js';
+import { audioStatusOf, type AudioStatus } from '../domain/listening-audio.js';
 import * as listening from './listening.js';
+import * as listeningAudio from './listening-audio.js';
 import type { Article, ArticleQuestion, ArticleSource } from '../domain/types.js';
 import type { ArticleDoc } from '../db/collections.js';
 import { getPack } from './content.js';
@@ -72,6 +74,8 @@ export interface ArticleSummary {
   languages: string[];
   /** `listen` for a text meant for the ear (US-0029). */
   mode: 'read' | 'listen';
+  /** A listening text's audio: `preparing` until it arrives and the text can be opened (US-0028). Absent for a reading text. */
+  audio?: AudioStatus;
 }
 
 /** The article itself, with the resolved variant's markdown and the questions that come with it. */
@@ -200,6 +204,13 @@ export async function library(
     .filter((entry): entry is ArticleSummary => entry !== null)
     .map((entry) => (withheldFields(entry.mode, false).summary ? withoutSummary(entry) : entry));
 
+  // A listening text whose audio has not arrived is listed, as being prepared (US-0028).
+  const ready = await listeningAudio.readyArticleIds(ctx, learnerId, packId);
+  for (const entry of articles) {
+    const audio = audioStatusOf(entry.mode, { ready: ready.has(entry.articleId) });
+    if (audio) entry.audio = audio;
+  }
+
   return {
     articles,
     labels: labelFacets(refs, isRead),
@@ -231,6 +242,11 @@ export async function getArticle(
 
   const summary = summarize(doc, state?.readAt ?? null, language, pack.contentLanguage);
   if (!summary) throw notFound(`article ${articleId} has no readable variant`);
+
+  // A listening text cannot be opened until its audio has arrived (US-0028).
+  const audio = audioStatusOf(summary.mode, { ready: await listeningAudio.hasAudio(ctx, learnerId, articleId) });
+  if (audio === 'preparing') throw conflict(`the audio of article ${articleId} is being prepared`);
+  if (audio) summary.audio = audio;
 
   const withheld = withheldFields(summary.mode, showText);
   const refs = listening.listeningRefs(doc.packId, learnerId, doc);
@@ -386,6 +402,15 @@ export async function upsertArticles(
     };
 
     await ctx.store.collections.articles.replaceOne({ _id: articleId }, doc, { upsert: true });
+    // A listening text's audio is asked for once per wording (US-0028).
+    await listeningAudio.syncOnLoad(ctx, {
+      packId,
+      learnerId,
+      articleId,
+      mode: doc.mode ?? 'read',
+      bodies: doc.bodies,
+      contentLanguage: pack.contentLanguage,
+    });
     if (existing) updated += 1;
     else added += 1;
     articles.push({ ...doc, articleId });
@@ -403,6 +428,8 @@ export async function removeArticle(ctx: ServiceContext, learnerId: string, arti
   if (!removed) throw notFound(`article ${articleId}`);
   // A listening article's questions go with it, and the progress on them (US-0029).
   await listening.removeFor(ctx, removed.packId, learnerId, removed);
+  // And its audio, which is kept only as long as the text is (US-0028).
+  await listeningAudio.removeForArticle(ctx, articleId);
   await ctx.store.collections.readingState.deleteOne({ _id: readingStateIdFor(learnerId, articleId) });
 }
 
