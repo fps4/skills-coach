@@ -39,6 +39,7 @@ export async function countPackFootprint(ctx: ServiceContext, packId: string): P
     quizSessions: await c.quizSessions.countDocuments({ packId }),
     articles: await c.articles.countDocuments({ packId }),
     readingState: await c.readingState.countDocuments({ packId }),
+    bookState: await c.bookState.countDocuments({ packId }),
   };
 }
 
@@ -60,6 +61,7 @@ export async function removePackWithHistory(ctx: ServiceContext, packId: string)
     drillDisputes: (await c.drillDisputes.deleteMany({ packId })).deletedCount,
     quizSessions: (await c.quizSessions.deleteMany({ packId })).deletedCount,
     readingState: (await c.readingState.deleteMany({ packId })).deletedCount,
+    bookState: (await c.bookState.deleteMany({ packId })).deletedCount,
     articles: (await c.articles.deleteMany({ packId })).deletedCount,
     enrollments: (await c.enrollments.deleteMany({ packId })).deletedCount,
     drillItems: (await c.drillItems.deleteMany({ packId })).deletedCount,

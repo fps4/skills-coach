@@ -124,6 +124,29 @@ lesson's path: the same category check, the same counting on the error log (in t
 because the answer has none), and the same conflict on a second correction. The runtime judges nothing. The learner's own hand-ins to one
 article, with their corrections, are read back with `GET /reading/:articleId/answers`.
 
+### Textbooks
+
+A learner may study from a **book**: their own textbook, held as an ordered set of **chapters**. A chapter is an
+article that names its `book` (a slug the chapters share), with its `order` in the book, a `topic` and a list of up
+to 200 `words` ([US-0034](https://maestro.fps4.nl/artifacts/art-9hsfnj0rpj), on ADR-0017). A book is no document of
+its own: it is what the learner's chapters say it is, so it exists while it has chapters and is read in their order.
+
+- A chapter is loaded like any article, by slug, and is the learner's alone: another learner's book is a `404`.
+  The chapter's text is its bodies. **No text of a book is ever in this repository** (ADR-0006) — a publisher's or the
+  learner's own, it is loaded into the database by a coach and tests use invented chapters.
+- The book lists its chapters in order, each with topic, the count of its word list and the read mark. Read marks are
+  the article's own (`readingState`), so reading a chapter anywhere in the library marks it here.
+- The learner says which chapter they are on, `PUT /packs/:packId/books/:book/current`; one set stays until they
+  change it, even once read. None set: the first unread chapter is current. A book with every chapter read and none set
+  has no current chapter. Only that choice is stored (`bookState`); everything else is derived on read, and no score
+  is kept.
+- Loading a chapter again by its slug keeps its read mark and the learner's current chapter; its place, topic and list
+  stay unless the load names the book again, when the load's are the chapter's.
+- **The archive carries a book**: its chapters are articles in the archive, with book, order, topic, words and read
+  mark, and the chapter set goes in `books` (by slug), applied on import only where the learner has none set.
+- Not built here: loading a folder of chapters (US-0033), the chapter's words in the deck (US-0032), topics as the
+  order of practice (US-0030) and the book's page (US-0031).
+
 ### Read state
 
 Reversible, and **deliberately not automatic**. A surface that marks an article read when you scroll
@@ -147,6 +170,8 @@ Newest first, by `addedAt`. A fresh load lands at the top.
 GET  /api/v1/packs/:packId/reading?labels=a,b&sources=a,b&unread=true|false&language=nl
 GET  /api/v1/reading/:articleId?language=nl
 POST /api/v1/reading/:articleId/read   { read: boolean }
+GET  /api/v1/packs/:packId/books/:book   → { book: { chapters, current, currentSet, counts } }
+PUT  /api/v1/packs/:packId/books/:book/current   { articleId | null }
 POST /api/v1/reading/:articleId/answers   { answers: [{ questionId, text }] }
 GET  /api/v1/reading/:articleId/answers   → { handIns: [{ submission, correction | null, waitsForWeeklyLimit }] }
 ```
@@ -264,6 +289,7 @@ make import-reading SOURCE=./articles PACKID=… LEARNER=…
 |---|---|
 | Language resolution, filters, facets | `api/src/domain/reading.ts` |
 | Library and article | `api/src/services/reading.ts` |
+| Books: chapter order, the current chapter | `api/src/domain/books.ts` · `api/src/services/books.ts` |
 | Routes | `api/src/http/learner.ts` (learner) · `api/src/http/coach.ts` (loading) |
 | Importer | `api/src/importer/reading-source.ts`, `import-reading.ts` |
 | Screens | `web/src/app/(app)/reading/page.tsx`, `[articleId]/page.tsx`, `web/src/components/read-toggle.tsx` |

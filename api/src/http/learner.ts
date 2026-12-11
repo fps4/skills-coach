@@ -24,6 +24,7 @@ import {
   patchMeSchema,
   postAttemptSchema,
   revealCardSchema,
+  setCurrentChapterSchema,
   setReadSchema,
   startQuizSchema,
 } from '../domain/schemas.js';
@@ -36,6 +37,7 @@ import * as usage from '../services/usage.js';
 import * as learners from '../services/learners.js';
 import * as progress from '../services/progress.js';
 import * as quiz from '../services/quiz.js';
+import * as books from '../services/books.js';
 import * as reading from '../services/reading.js';
 import * as submissions from '../services/submissions.js';
 import * as writtenAnswers from '../services/written-answers.js';
@@ -248,6 +250,23 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
     const { articleId } = request.params as { articleId: string };
     const { read } = setReadSchema.parse(request.body ?? {});
     return reading.setRead(ctx, learner.learnerId, articleId, read);
+  });
+
+  // A textbook: the chapters of a book in order, and the one the learner is on (US-0034). A book is
+  // the learner's own articles that name it, so another learner's is a `404`.
+
+  app.get('/api/v1/packs/:packId/books/:book', async (request) => {
+    const learner = await caller(request, 'lesson:read');
+    const { packId, book } = request.params as { packId: string; book: string };
+    const { language } = readingQuerySchema.parse(request.query);
+    return { book: await books.getBook(ctx, learner.learnerId, packId, book, language) };
+  });
+
+  app.put('/api/v1/packs/:packId/books/:book/current', async (request) => {
+    const learner = await caller(request, 'reading:track');
+    const { packId, book } = request.params as { packId: string; book: string };
+    const { articleId } = setCurrentChapterSchema.parse(request.body);
+    return { book: await books.setCurrentChapter(ctx, learner.learnerId, packId, book, articleId) };
   });
 
   /**

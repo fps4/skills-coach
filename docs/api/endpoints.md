@@ -91,6 +91,8 @@ reach another's work.
 | POST | `/reading/:articleId/read` | `reading:track` | `{ read: boolean }` — mark read, or put it back |
 | POST | `/reading/:articleId/answers` | `submission:write` | `{ answers: [{ questionId, text }] }` — hand in written answers to the article's questions → `201` `{ submission }`. See below |
 | GET | `/reading/:articleId/answers` | `submission:write` | Your own hand-ins to this article's questions, newest first, each with its correction or `null` while it waits, and `waitsForWeeklyLimit` → `{ handIns: [{ submission, correction, waitsForWeeklyLimit }] }`. `404` for another learner's article |
+| GET | `/packs/:packId/books/:book` | `lesson:read` | One of your textbooks: its chapters in order, each with topic, word count and read mark, and the chapter you are on → `{ book }`. `404` for a book that is not yours. See below |
+| PUT | `/packs/:packId/books/:book/current` | `reading:track` | `{ articleId }` — the chapter you are on; `{ articleId: null }` goes back to the first unread → `{ book }`. `404` for a chapter that is not in your book |
 | GET | `/progress` | `progress:read` | Overview, or one pack with `?packId`. `decks.topics` is the current block's deck by topic; `errorLog.fine` is the pack's fine categories as `GET /error-log/categories` lists them, under the families in `errorLog.entries`; `decks.fix` counts your drills that fix a mistake |
 | GET | `/error-log/categories` | `progress:read` | Where each of your fine categories stands: Open, Practising, Resting or Closed. `?packId`. See below |
 | GET | `/archive` | `progress:read` | Everything about you, as a JSON attachment |
@@ -500,6 +502,38 @@ Four things this contract commits to:
 `questions`: `[{ id, prompt, minWords? }]`, up to twenty, empty when the article carries none. Another learner's
 article is a `404`, not a `403`: to them it does not exist.
 
+### `GET /packs/:packId/books/:book`
+
+`?language=nl` picks the language the chapter titles are shown in, as for the library.
+
+A textbook ([ADR-0017](https://maestro.fps4.nl/artifacts/art-vt9f6r3q03), US-0034). A book is not a document of its own: it is the learner's articles in this pack that name it, each a **chapter** with its place in the order, a topic and a word list.
+
+```jsonc
+{
+  "book": {
+    "packId": "dutch-conversation-nl",
+    "book": "invented-book",
+    "chapters": [{                       // in the order of the book
+      "articleId": "dutch-conversation-nl.r8f14e45f.chapter-one",
+      "slug": "chapter-one",
+      "order": 1,
+      "title": "Hoofdstuk een",
+      "topic": "the topic of the chapter",   // null when none was loaded
+      "wordCount": 24,                       // the size of its word list
+      "readAt": null
+    }],
+    "current": "dutch-conversation-nl.r8f14e45f.chapter-one",   // null once every chapter is read and none was set
+    "currentSet": false,                 // true when the learner set it; false when it is the first unread
+    "counts": { "total": 12, "unread": 12 }
+  }
+}
+```
+
+- **The learner's own.** A book of another learner, or one with no chapters, is a `404`, never a `403`. `PUT …/current` is a `404` for a chapter that is not in this learner's book.
+- **Derived on read.** Nothing is scored or stored for a book but the chapter the learner set; `current` is that chapter while it is in the book, otherwise the first unread chapter.
+- **Re-loading a chapter by slug** keeps its read mark, and its place, topic and word list unless the load names the book again; the chapter the learner set is kept too.
+- **It travels in the archive** (`GET /archive`): the chapters as articles, with their book, order, topic, words and read mark, and the chapter set per book in `books: [{ pack, book, current }]`, applied on import only where the learner has none.
+
 ### `POST /reading/:articleId/answers`
 
 ```jsonc
@@ -796,7 +830,8 @@ is a `409`.
     ],
     "source": { "url": "https://aws.amazon.com/blogs/…", "site": "AWS Architecture Blog", "publishedAt": "2026-07-22" },
     "estimatedMinutes": 11,
-    "questions": [{ "prompt": "Waarom …?", "minWords": 40 }]     // optional; up to 20
+    "questions": [{ "prompt": "Waarom …?", "minWords": 40 }],    // optional; up to 20
+    "book": "a-textbook", "order": 3, "topic": "…", "words": ["…"]  // optional: a chapter of a book, see below
   }]
 }
 ```
@@ -805,6 +840,11 @@ is a `409`.
 the article is loaded again**: a question whose prompt is unchanged, or that writes its `id` out, keeps it,
 and an id once used is never given to another question, even after every question was cleared. A load without `questions` leaves the article's as
 they are; `"questions": []` takes them away.
+
+`book` makes the article a **chapter** of that book (a slug), and then `order` is required; `topic` (a line) and `words` (up to 200)
+are optional, and none of the three is allowed without `book`. A load that names `book` is the chapter's whole description, so a `topic`
+or `words` it leaves out are dropped; a load that does not name it leaves the chapter where it was. The chapter's text is its bodies,
+like any article's.
 
 Returns `{ added, updated, articleIds }` — not the articles, which the caller just sent.
 
