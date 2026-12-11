@@ -10,7 +10,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requireCapability } from '../auth/plugin.js';
+import { requireAnyCapability, requireCapability } from '../auth/plugin.js';
 import {
   learnerProfileSchema,
   packManifestSchema,
@@ -139,7 +139,9 @@ export function registerCoachRoutes(app: FastifyInstance, ctx: ServiceContext): 
   // about who asked — see services/term-requests.ts for why that projection is the privacy boundary.
 
   app.get('/coach/v1/term-requests', async (request) => {
-    requireCapability(request, 'term:suggest');
+    // `queue:work` is the worker's; `term:suggest` is what a coach token holds, and the worker's
+    // client signs in with it until the realm has the `worker` role (ADR-0035 §10).
+    requireAnyCapability(request, ['queue:work', 'term:suggest']);
     const query = z
       .object({
         status: z.enum(['requested', 'suggested']).default('requested'),

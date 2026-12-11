@@ -70,10 +70,16 @@ with a model key. It needs:
 | Variable | Kind | What |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | secret | The model key. |
-| `COACH_CLIENT_SECRET` | secret | The coach automation client's; the worker mints its own coach token. |
-| `COACH_TOKEN_URL`, `COACH_CLIENT_ID` | config | The realm's token endpoint and `skills-coach-coach`. |
+| `WORKER_CLIENT_SECRET` | secret | The worker client's; the worker mints its own token with it. |
+| `COACH_TOKEN_URL`, `WORKER_CLIENT_ID` | config | The realm's token endpoint and `skills-coach-worker`, the client that holds the `worker` role. |
 | `COACH_API_URL` | config | The api in-network, `http://api:8000`. |
 | `WORKER_MODEL`, `WORKER_POLL_SECONDS` | config | Default `claude-opus-5-5`, 5 seconds. |
+
+The old names `COACH_CLIENT_ID` and `COACH_CLIENT_SECRET` are still read for one release when the
+`WORKER_*` ones are unset, so a deployment keeps working with the coach client and the `coach` role
+until the realm has `skills-coach-worker`; the worker logs which client it signs in as at start, and
+a warning while it reads the old names. To switch: register the client and role in identity-service
+(ADR-0002), set `WORKER_CLIENT_ID` and `WORKER_CLIENT_SECRET`, unset the old two, recreate the container.
 
 Without either secret the worker logs which is missing and idles, so it can be deployed before they
 exist; set them and recreate the container. Its log is `docker logs skills-coach-worker`: one line per word filled in, and a warning with a retry

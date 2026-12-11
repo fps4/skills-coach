@@ -24,6 +24,19 @@ describe('resolveCapabilities', () => {
     expect(capabilities.has('submission:write')).toBe(false);
   });
 
+  it('grants the worker the word queue and nothing a coach authors, corrects or reads', () => {
+    const { capabilities } = resolveCapabilities(['worker']);
+    expect([...capabilities].sort()).toEqual(['queue:work', 'term:suggest']);
+    for (const held of ['pack:publish', 'review:write', 'correction:write', 'submission:read-all', 'lesson:read']) {
+      expect(capabilities.has(held as never)).toBe(false);
+    }
+  });
+
+  it('keeps queue:work out of the learner and coach roles', () => {
+    expect(resolveCapabilities(['learner']).capabilities.has('queue:work')).toBe(false);
+    expect(resolveCapabilities(['coach']).capabilities.has('queue:work')).toBe(false);
+  });
+
   it('keeps a learner out of the coach’s queue of everyone’s submissions', () => {
     expect(resolveCapabilities(['learner']).capabilities.has('submission:read-all')).toBe(false);
   });

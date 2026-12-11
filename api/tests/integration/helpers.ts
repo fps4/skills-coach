@@ -47,6 +47,12 @@ export const COACH: Principal = {
   kind: 'client',
 };
 
+export const WORKER: Principal = {
+  subject: 'worker-client-under-test',
+  roles: ['worker'],
+  kind: 'client',
+};
+
 export const OTHER_LEARNER: Principal = {
   subject: 'other-learner-under-test',
   email: 'other@example.invalid',
@@ -61,6 +67,7 @@ export const OTHER_LEARNER: Principal = {
 const PRINCIPALS: Record<string, Principal> = {
   'learner-token': LEARNER,
   'coach-token': COACH,
+  'worker-token': WORKER,
   'other-token': OTHER_LEARNER,
   'roleless-token': { subject: 'roleless-under-test', email: 'roleless@example.invalid', roles: [], kind: 'user' },
   'stranger-token': { subject: 'stranger-under-test', roles: ['auditor'], kind: 'client' },

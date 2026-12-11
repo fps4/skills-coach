@@ -1,5 +1,5 @@
 /**
- * The worker's only way into Skills Coach: `/coach/v1`, with a coach token (ADR-0001, ADR-0034).
+ * The worker's only way into Skills Coach: `/coach/v1`, with the worker client's token (ADR-0001, ADR-0034, ADR-0035 §10).
  *
  * The token comes from the realm's client-credentials grant and is held until shortly before it
  * expires. A 401 drops it, so a rotated secret or a revoked token heals on the next cycle.

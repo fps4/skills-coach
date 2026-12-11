@@ -109,7 +109,8 @@ worker/src/
   card.ts        what the model is asked and what may be sent back: the prompt, the answer's shape, and
                  `toSuggestion`, which clips to the api's limits — pure, read by the tests (ADR-0034)
   writer.ts      the one model call in the repository: a word in, a structured card out
-  coach-api.ts   `/coach/v1` with a client-credentials coach token — its only way in (ADR-0001)
+  coach-api.ts   `/coach/v1` with a client-credentials token — its only way in (ADR-0001)
+  config.ts      the client it signs in as: `WORKER_CLIENT_*`, the old `COACH_CLIENT_*` read for one release
   worker.ts      one pass over the queue, oldest first, with a growing wait for a word that fails
   index.ts       the loop; without ANTHROPIC_API_KEY it idles and says so rather than crash-looping
 ```

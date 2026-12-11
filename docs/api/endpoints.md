@@ -19,6 +19,12 @@ Every request carries `Authorization: Bearer <token>` issued by identity-service
 |---|---|
 | `learner` | `lesson:read` `drill:practice` `drill:curate` `reading:track` `submission:write` `progress:read` `progress:restore` |
 | `coach` | `lesson:read` `pack:publish` `submission:read-all` `correction:write` `review:write` `term:suggest` |
+| `worker` | `queue:work` `term:suggest` |
+
+`worker` is the word worker's own role ([ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §10): the
+word queue's two calls and nothing else. It cannot publish, correct, review, read a submission or a
+learner, and `/mcp` refuses it as holding no coach capability. Each later queue the worker takes
+adds its own capability to this row. The worker's client in identity-service is `skills-coach-worker`.
 
 An unrecognised role grants nothing and is logged. An absent `roles` claim is treated as `learner`.
 
@@ -443,7 +449,7 @@ before that still hold the old shape and are served as one string: English if pr
 pack's `contentLanguage`, else the first value.
 | GET | `/blocks/:blockId/brief` | `submission:read-all` | The assembled brief for the next block |
 | GET | `/learners` | `submission:read-all` | Learner ids and display names. No email |
-| GET | `/term-requests` | `term:suggest` | Words waiting to be filled in, oldest first. `?status=requested\|suggested`, `?limit`. No learner |
+| GET | `/term-requests` | `queue:work` or `term:suggest` | Words waiting to be filled in, oldest first. `?status=requested\|suggested`, `?limit`. No learner |
 | PUT | `/term-requests/:requestId/suggestion` | `term:suggest` | Propose the card for one word |
 
 ### `POST /coach/v1/packs/:packId/blocks`
