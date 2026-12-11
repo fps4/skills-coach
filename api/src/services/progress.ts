@@ -9,7 +9,6 @@ import { blockProgress, type BlockProgress } from '../domain/progression.js';
 import { redrillCategories, retireCategories, topRecurring } from '../domain/error-log.js';
 import type { DeckSummary } from '../domain/drill-progress.js';
 import type { TopicSummary } from '../domain/topics.js';
-import type { ReadingCounts } from '../domain/reading.js';
 import type { Block, ErrorLogEntry, PackManifest } from '../domain/types.js';
 import { getBlockFor, getPack, listBlocks } from './content.js';
 import { listErrorLog } from './corrections.js';
@@ -17,7 +16,7 @@ import { listFineCategoryStates, type FineCategoryReading } from './fine-categor
 import { deckSummary, topicSummaries } from './drills.js';
 import { getEnrollment, listEnrollments } from './learners.js';
 import { packBreakdown } from './quiz.js';
-import { counts as readingCountsFor } from './reading.js';
+import { counts as readingCountsFor, type PackReadingCounts } from './reading.js';
 import { blockSubmissionState } from './submissions.js';
 import { countRequests } from './term-requests.js';
 import type { CategoryBreakdown, QuizScore } from '../domain/quiz.js';
@@ -41,7 +40,7 @@ export interface PackProgress {
     topics: TopicSummary[];
   };
   /** How much is in this learner's library and how much is unread — what the rail shows (ADR-0017). */
-  reading: ReadingCounts;
+  reading: PackReadingCounts;
   /** Words asked to be filled in: waiting on a coach, and ready for the learner to review (ADR-0023). */
   wordRequests: { waiting: number; ready: number };
   /** Per-category accuracy across every sitting. Advisory, derived on read (ADR-0014). */

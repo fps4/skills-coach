@@ -1,7 +1,8 @@
 /**
  * The worker (ADR-0034, ADR-0035): polls the word-request queue and fills each word in, and polls
  * the written-answer queue and corrects each answer, and polls the drill-request queue and writes six
- * drills for each, all through `/coach/v1` as a coach would over MCP. Each task names its own model;
+ * drills for each, and — when a transcription service is configured — polls the recordings queue, has each
+ * recording transcribed and corrects the transcript, all through `/coach/v1` as a coach would over MCP. Each task names its own model;
  * correction and drills start on the smallest current Claude model.
  *
  * A worker started without its secrets (the Anthropic key, the worker client secret) does not
@@ -14,7 +15,8 @@ import { taskModels, workerClient } from './config.js';
 import { ClaudeAnswerCorrector } from './corrector.js';
 import { ClaudeDrillModel, ModelDrillWriter } from './drill-writer.js';
 import { costOf, priceTable } from './prices.js';
-import { AnswerWorker, DrillWorker, WordWorker, type Logger } from './worker.js';
+import { SpeechTurn } from './speech-turn.js';
+import { AnswerWorker, DrillWorker, RecordingWorker, WordWorker, type Logger } from './worker.js';
 import { ClaudeCardWriter } from './writer.js';
 
 const env = (name: string, fallback?: string): string => {
@@ -88,9 +90,11 @@ async function main(): Promise<void> {
   const words = new WordWorker(api, log);
   const answers = new AnswerWorker(api, log);
   const drills = new DrillWorker(api, log);
-  // Transcription is the port the recordings queue will be worked through (ADR-0035 §5). With no
-  // service named, or one that cannot be used, that queue idles; the other queues are not held up.
+  // Transcription is the port the recordings queue is worked through (ADR-0035 §5). With no service
+  // named, or one that cannot be used, that queue idles, said once here; the other queues are not held up.
   const transcription = loadTranscriber(process.env);
+  const recordings = new RecordingWorker(api, log);
+  const speech = transcription.kind === 'ready' ? new SpeechTurn(api, transcription.transcriber, corrector) : undefined;
   if (transcription.kind === 'ready') {
     log.info('recordings: transcribing with', {
       service: transcription.transcriber.service,
@@ -132,6 +136,18 @@ async function main(): Promise<void> {
           if (result.answered + result.failed > 0) log.info('cycle done', { queue: 'drill requests', ...result });
         },
       },
+      // Only with a transcription service to work through; without one the queue is not even read.
+      ...(speech
+        ? [
+            {
+              queue: 'recordings',
+              run: async () => {
+                const result = await recordings.cycle(speech);
+                if (result.corrected + result.failed > 0) log.info('cycle done', { queue: 'recordings', ...result });
+              },
+            },
+          ]
+        : []),
     ];
     let failed = false;
     for (const pass of passes) {

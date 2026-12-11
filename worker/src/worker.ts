@@ -3,17 +3,19 @@
  *
  * Items are worked one at a time, oldest first. An item that fails waits before it is tried again,
  * longer each time, so one item the model cannot answer never turns into a request every few seconds
- * — and never holds up the items behind it. There are three queues, words, written answers and
- * requests for drills; each has its own pass and its own table of waits, in the one process.
+ * — and never holds up the items behind it. There are four queues, words, written answers, requests
+ * for drills and recordings; each has its own pass and its own table of waits, in the one process.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { toSuggestion, type QueuedTermRequest, type TermSuggestion } from './card.js';
 import { CoachApiError } from './coach-api.js';
-import { toCorrection, type CorrectionPost, type QueuedWrittenAnswer } from './correction.js';
+import { toCorrection, type CorrectionPost, type QueuedRecording, type QueuedWrittenAnswer } from './correction.js';
 import { CorrectionRefusedError, type AnswerCorrector } from './corrector.js';
 import type { Usage } from './correction.js';
 import { DrillsInvalidError, DrillsRefusedError, type DrillWriter } from './drill-writer.js';
 import type { DrillsPost, QueuedDrillRequest } from './drills.js';
+import type { SpeechQueue, SpeechTurn, TurnResult } from './speech-turn.js';
+import type { TranscribeFailure } from './transcribe.js';
 import { CardRefusedError, type CardWriter } from './writer.js';
 
 /**
@@ -306,6 +308,138 @@ export class DrillWorker {
       costUsd: usage.costUsd,
       ms: this.now() - started,
     };
+  }
+}
+
+export interface RecordingQueue extends SpeechQueue {
+  listRecordings(limit: number): Promise<QueuedRecording[]>;
+}
+
+export interface RecordingCycleResult {
+  corrected: number;
+  failed: number;
+  /** Waiting out a failure, already corrected (the reply is not made yet), or left queued after a give-up. */
+  deferred: number;
+}
+
+/**
+ * Recordings read from the queue each pass. The api's most; a recording whose correction is posted stays in the
+ * queue until its reply is, and this pass leaves it alone, so the window is wide enough that a few do not hide a new one.
+ */
+const RECORDINGS_BATCH = 200;
+
+/** The fourth pass: recorded answers waiting for a transcript and its correction, with their own waits. */
+export class RecordingWorker {
+  private readonly waits: Waits;
+  private readonly now: () => number;
+  /** Recordings the transcription service will not take, left queued and not asked about again by this process. */
+  private readonly leftQueued = new Set<string>();
+
+  constructor(
+    private readonly queue: RecordingQueue,
+    private readonly log: Logger,
+    now: () => number = Date.now,
+  ) {
+    this.now = now;
+    this.waits = new Waits(now);
+  }
+
+  async cycle(turn: SpeechTurn): Promise<RecordingCycleResult> {
+    const result: RecordingCycleResult = { corrected: 0, failed: 0, deferred: 0 };
+    const items = await this.queue.listRecordings(RECORDINGS_BATCH);
+    const ids = items.map((item) => item.recordingId);
+    this.waits.keepOnly(ids);
+    for (const id of [...this.leftQueued]) if (!ids.includes(id)) this.leftQueued.delete(id);
+
+    for (const item of items) {
+      // Corrected: all that is left of its turn is the spoken reply, which is not made here yet.
+      if (item.corrected || this.leftQueued.has(item.recordingId) || this.waits.waiting(item.recordingId)) {
+        result.deferred += 1;
+        continue;
+      }
+      if (await this.work(turn, item)) result.corrected += 1;
+      else result.failed += 1;
+    }
+    return result;
+  }
+
+  private async work(turn: SpeechTurn, item: QueuedRecording): Promise<boolean> {
+    const started = this.now();
+    const id = item.recordingId;
+    let done: TurnResult;
+    try {
+      done = await turn.run(item);
+    } catch (error) {
+      // Someone else did this step first (409), or the recording or its audio is gone (404): the first stands.
+      if (error instanceof CoachApiError && (error.status === 404 || error.status === 409)) {
+        this.waits.clear(id);
+        this.log.info('recording no longer waiting', { recordingId: id, status: error.status });
+        return false;
+      }
+      const { count, wait } = this.waits.fail(id);
+      this.log.warn('recording not corrected; will retry', {
+        recordingId: id,
+        attempt: count,
+        retryInSeconds: Math.round(wait / 1000),
+        reason:
+          error instanceof CorrectionRefusedError ? 'refused' : String(error instanceof Error ? error.message : error),
+      });
+      if (isAccountProblem(error)) throw error;
+      return false;
+    }
+
+    if (done.kind === 'transcription-failed') return this.transcriptionFailed(id, done.failure);
+    if (done.kind === 'no-speech') {
+      this.waits.clear(id);
+      this.leftQueued.add(id);
+      this.log.warn('no speech heard in the recording; left in the queue', { recordingId: id });
+      return false;
+    }
+    this.waits.clear(id);
+    // Counts, cost and ids: never the transcript, the audio or anything of the learner.
+    this.log.info('recording corrected', {
+      recordingId: id,
+      transcribed: done.transcribed,
+      mistakes: done.mistakes,
+      slips: done.slips,
+      refiledAsOther: done.refiled,
+      dropped: done.dropped,
+      audioSeconds: done.audioSeconds,
+      ...(done.transcription ? { transcriber: `${done.transcription.service}/${done.transcription.model}` } : {}),
+      transcriptionCostUsd: done.transcriptionCostUsd,
+      model: done.usage.model,
+      costUsd: done.usage.costUsd,
+      ms: this.now() - started,
+    });
+    return true;
+  }
+
+  /**
+   * A `retry` waits like any failure and the recording stays pending. A `give-up` is not asked about again by
+   * this process; it stays in the queue, for a person, until the api deletes its audio (ADR-0035 §9).
+   */
+  private transcriptionFailed(id: string, failure: TranscribeFailure): false {
+    if (failure.kind === 'give-up') {
+      this.waits.clear(id);
+      this.leftQueued.add(id);
+      this.log.warn('recording could not be transcribed; left in the queue', {
+        recordingId: id,
+        reason: failure.reason,
+        message: failure.message,
+      });
+      return false;
+    }
+    const { count, wait } = this.waits.fail(id);
+    this.log.warn('recording not transcribed; will retry', {
+      recordingId: id,
+      attempt: count,
+      retryInSeconds: Math.round(wait / 1000),
+      reason: failure.reason,
+      message: failure.message,
+    });
+    // A refused key or an empty account fails every recording alike: say so once, loudly, and back off.
+    if (failure.reason === 'account') throw new Error(`transcription: ${failure.message}`);
+    return false;
   }
 }
 

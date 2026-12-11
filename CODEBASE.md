@@ -162,8 +162,15 @@ worker/src/
   correction.ts  what a written answer's correction asks of the model and may post back: the prompt (the
                  learner's text is data, in delimited blocks), the answer's shape, and `toCorrection`, which
                  clips and files an undeclared category under its family's `.other` — pure (ADR-0035 §1, §8)
+                 The same file holds the spoken form: the prompt that says the text was spoken and asks for
+                 restarts and fillers as slips, `spokenUserMessage`, and `toSpokenCorrection`, which files a
+                 mistake as a written one is and a slip under no category (ADR-0035 §4, ADR-0036 §9)
   corrector.ts   a model call: an answer's article, questions, answers, categories and profile in, mistakes
-                 out, with the tokens it used and what they cost
+                 out, with the tokens it used and what they cost; `correctSpoken` is the same corrector for
+                 a transcript, not a second one
+  speech-turn.ts  one recording's turn: audio from the api, through the transcription port, the transcript
+                 posted with its audio seconds and cost, corrected, the correction posted with the model's cost;
+                 a recording with its transcript already posted is only corrected (ADR-0035 §4 steps 2 and 3)
   drills.ts      what a request for drills asks of the model and what may be posted: the prompt (the mistake
                  and the category's rule in delimited blocks, the first drill from the mistake's sentence), the
                  answer's shape, `toDrill`, and the four forms' rules copied from the api's `fix-drill.ts` and
@@ -183,9 +190,10 @@ worker/src/
   transcribe-check.ts  the test that chooses the first service: which known mistakes a transcript kept;
                  run by `worker/scripts/transcribe-check.ts` on a folder outside the repository
                  (`docs/guides/transcription.md`)
-  worker.ts      one pass per queue (words, written answers, requests for drills), oldest first, each with its
-                 own growing wait for an item that fails; a 409 or 404 is let go; a 400 on drills asks the
-                 model once more with the api's message
+  worker.ts      one pass per queue (words, written answers, requests for drills, recordings), oldest first, each
+                 with its own growing wait for an item that fails; a 409 or 404 is let go; a 400 on drills asks the
+                 model once more with the api's message; a recording the transcription service gives up on is left
+                 queued
   index.ts       the loop; without ANTHROPIC_API_KEY it idles and says so rather than crash-looping
 ```
 
@@ -244,8 +252,11 @@ web/src/
     correction-view.tsx  one mistake of a correction, and (`SlipView`) one spoken slip set apart from the mistakes
     recording-view.tsx   a recorded answer's page: status, the recording's deletion, transcript, correction with
                      slips apart, and the reply (US-0019). Where it stands is pure, in lib/recordings.ts
-    audio-clip.tsx   a recording's audio or its reply's, fetched when asked and held in memory only — never in
-                     browser storage (ADR-0035 §9)
+    audio-clip.tsx   a recording's audio or its reply's, or a listening text's, fetched when asked and held in memory
+                     only — never in browser storage; it plays at a speed and from the start again on request (ADR-0035 §9)
+    listening-list.tsx / listening-player.tsx / listening-questions.tsx  the Listening surface: the texts with their length and
+                     questions answered, the player with its speed and the text kept back until asked for, and the questions
+                     answered one at a time with the key and why (US-0026). What decides what they say is pure, in lib/listening.ts
     recorder.tsx     records a spoken answer in the browser: microphone only on Record and every track stopped
                      after, the take heard and discarded before it is sent, the limits met before the upload, the
                      api's refusals said with the take kept (US-0024). Its limits and type choice are pure, in
