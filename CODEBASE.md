@@ -49,6 +49,8 @@ api/src/
     grading.ts         what to ask (masking a cue that holds the answer), what counts — typed,
                        overridden or self-graded — and what the learner is told
     error-log.ts       counter and status-transition rules
+    fine-category-state.ts  where one fine category stands — Open, Practising, Resting, Closed — and the
+                       transitions on a drill answered and a piece corrected (ADR-0036 §6, §9)
     progression.ts     next lesson, block completion, answer references
     ramp.ts            position on a pack's competency ramp
     menu.ts            the learner's folders of skills: every started skill placed exactly once (ADR-0021)
@@ -69,6 +71,8 @@ api/src/
                        Derived, never stored (ADR-0030)
     learner-terms.ts   the words a learner adds themselves — owned, private, and
                        untouched by a republish (ADR-0012)
+    fine-categories.ts a fine category's state, stored per learner and moved by `drills.ts` and
+                       `corrections.ts` through the rules above; read for the learner (ADR-0036 §6)
     error-log.ts       the ONE place counters are written — a coach's correction and a
                        wrong answer against a key both go through it (ADR-0014)
     written-answers.ts the written-answer queue: a learner's answers to an article's questions, what the

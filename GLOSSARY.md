@@ -180,6 +180,12 @@ against. The numbers that close a category (five right answers in a row, on thre
 pieces of eighty words) are a skill's `closing`, and those are the defaults
 ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §1, §2, §6).
 
+**Category state** — where a learner's fine category stands: **Open** when a correction names it,
+**Practising** once its first drill is answered, **Resting** after the run of right answers on enough
+days, **Closed** after enough later corrected pieces of enough words without it. A correction that
+names it again returns it to Open, whatever its state. Advisory, like every status
+([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §6, §9).
+
 **Error log** *(Dutch pack: "foutenlog")* — per learner, per category: examples, first and last seen,
 a count, and a status of `new` → `recurring` → `improving` → `mastered`. This is the memory that
 makes adaptation possible.
