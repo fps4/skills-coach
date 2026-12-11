@@ -183,7 +183,10 @@ export interface UsageDoc {
   audioSeconds: number;
   costUsd: number;
   /** The post it came with: a word suggestion, the correction of a submission or of a recording, or a recording's transcript or reply. */
-  source: { kind: 'term-suggestion' | 'correction' | 'drills' | 'transcript' | 'reply' | 'listening-audio'; id: string };
+  source: {
+    kind: 'term-suggestion' | 'correction' | 'drills' | 'transcript' | 'reply' | 'listening-audio';
+    id: string;
+  };
 }
 
 /** Per learner, per drill item: the spaced-repetition state. */
