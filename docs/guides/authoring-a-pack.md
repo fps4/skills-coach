@@ -74,6 +74,12 @@ closing:                     # optional — the numbers that close a category, e
   cleanPieces: 2             # then this many later corrected pieces without the mistake (default 2)
   minWords: 80               # each at least this long (default 80)
 
+practiceExam:                # optional — a practice exam in parts, see below
+  source: where the parts were read from
+  parts:
+    - { kind: keyed-reading, minutes: 30, tasks: 12, passMark: 0.6 }
+    - { kind: written, minutes: 45, tasks: 2 }
+
 sectionMap:                  # optional — override how headings map to section kinds
   - { match: dictee, kind: dictation }
 
@@ -95,6 +101,19 @@ English. A `{ nl: …, en: … }` value is refused with a message saying so.
 
 The runtime never interprets a dial. It carries them into the brief, so whoever writes the next
 block knows which rung they are aiming at.
+
+### Practice exam
+
+A skill that prepares for an exam may declare the exam's shape (US-0037): ordered `parts`, each with a
+`kind` — `keyed-reading`, `keyed-listening`, `written` or `spoken` — its `minutes`, its number of `tasks`,
+and a `passMark` between 0 and 1 that a keyed part **needs** and a written or spoken part **may not have**,
+because no key marks it. `source` names where the parts were read from, and is required. Leave the whole
+block out and the skill is published and behaves as it did.
+
+`make validate` and the publish refuse a breach with a message that names the part and the field
+(`part 2 (written): passMark is not allowed on a written part, which no key marks`). The figures of a
+real exam are recorded from its official description, never from memory; the demo skill's are invented and
+say so. This is not the certification `exam` of objectives and shares — it only lays out the sitting.
 
 ### Method
 

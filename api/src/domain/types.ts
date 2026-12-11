@@ -7,6 +7,7 @@
  */
 
 import type { FlashcardSettings } from './flashcards.js';
+import type { PracticeExam } from './practice-exam.js';
 import type { LearnerMenu } from './menu.js';
 import type { TermDetails } from './term-request.js';
 
@@ -159,6 +160,11 @@ export interface PackManifest {
    * so a manifest written before flashcards had modes keeps behaving as it did.
    */
   flashcards?: FlashcardSettings;
+  /**
+   * The practice exam the skill declares, as ordered parts (US-0037). Absent for a skill that has
+   * none — which is every skill stored before this existed, and reads as it always did.
+   */
+  practiceExam?: PracticeExam;
   version: number;
 }
 

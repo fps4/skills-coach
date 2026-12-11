@@ -24,6 +24,13 @@ map. A skill is written in one language: every title, description and label it c
 never one per language ([ADR-0026](https://maestro.fps4.nl/artifacts/art-qedcq2y777)). Everything skill-specific enters the platform through a pack; nothing about a skill is hardcoded
 in the runtime.
 
+**Practice exam** — the shape of an exam a skill prepares for, declared in the manifest as ordered
+**parts**, each with its **kind** (`keyed-reading`, `keyed-listening`, `written` or `spoken`), its minutes,
+its number of tasks and, on a keyed part only, a **pass mark** between 0 and 1, and the **source** the parts
+were read from. A keyed part is one an answer key marks; a written or spoken part is marked by a person and
+carries no pass mark. It is not a certification's `exam` of objectives and shares. The runtime reads it and
+hardcodes nothing of any exam (ADR-0004, ADR-0008).
+
 **Method** — a pack's declared teaching method: the lesson arc, its authoring rules, and its
 per-topic sequencing notes. Where the **ramp** says how hard the next block should be, the method
 says how it should be built. Both are carried into the **brief** verbatim and neither is interpreted.
