@@ -60,8 +60,19 @@ method:                      # optional — how the material should be taught, s
 
 errorCategories:             # THE STABLE VOCABULARY — see below. Optional for a skill with
                              # nothing to correct: a word deck, a reading list (ADR-0022)
-  - id: word-order-sub
+  - id: word-order-sub       # a family
     label: Subclause word order
+    fine:                    # optional — fine categories under it, see below
+      - id: verb-last-after-conjunction
+        name: Verb last after omdat, dat, als
+        rule: After a subordinating conjunction the verb goes to the end of the clause.
+        example: { wrong: "Ik blijf thuis omdat ik ben ziek.", right: "Ik blijf thuis omdat ik ziek ben." }
+
+closing:                     # optional — the numbers that close a category, each one optional
+  run: 5                     # right answers in a row (default 5)
+  days: 3                    # on at least this many different days (default 3)
+  cleanPieces: 2             # then this many later corrected pieces without the mistake (default 2)
+  minWords: 80               # each at least this long (default 80)
 
 sectionMap:                  # optional — override how headings map to section kinds
   - { match: dictee, kind: dictation }
@@ -159,10 +170,24 @@ On the deployment that is the operator's `publish-pack` task rather than a local
 api binds to loopback there. It publishes the manifest baked into the running api image, so merge
 the manifest and let it deploy first.
 
-The linter checks what the schema cannot: a duplicated error-category id, a ramp step naming a level
+The linter checks what the schema cannot: a duplicated error-category id, a fine id used twice or equal to a family id, a ramp step naming a level
 the framework does not list, and ramp ranges that overlap or leave a gap. Each of those is resolved
 silently at runtime — an overlap means the first step declared wins and the other is unreachable —
 so the check is the only place they surface.
+
+### Fine categories
+
+A family may declare **fine categories** ([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21)
+§1): narrow enough to drill, where a family is not. Each has an `id`, a `name`, the `rule` in one line
+and one `example` of a wrong and a right sentence. The example is invented, never a learner's sentence.
+A skill that declares none is read exactly as before.
+
+- A fine id is unique across the whole skill and never equal to a family id; the linter fails the
+  manifest and names the id.
+- Every family carries an implied `<family>.other`, where a mistake that fits no declared fine
+  category is filed. Never declare it by hand; the linter refuses it.
+- `closing` is the skill's own numbers for when a category closes; leave a number out to keep its
+  default. `domain/fine-categories.ts` resolves a fine id to its family and reads the defaults.
 
 ### Error categories are a commitment
 

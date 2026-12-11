@@ -160,6 +160,20 @@ task statements). Categories are the join key between correction, drilling, quiz
 next-block generation, so they must stay stable across a pack's life. A category may declare a free
 `group` label — an exam domain, say — which the viewer groups by and the runtime never interprets.
 
+**Family** — an error category as a pack declares it today: `word-order-sub`, `article`. A family may
+declare **fine categories** under it, and every count on a fine category also counts on its family, so
+what already reads from families (the progress page, the brief) keeps working
+([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §3).
+
+**Fine category** — an error category narrow enough to drill: an id, a name, the rule in one line and
+one wrong-and-right example, declared by the manifest under a family ("the verb goes last after
+*omdat*", not "word order"). A correction names a declared fine category or none; a mistake that fits
+none is filed under its family's implied **other**, `<family>.other`, which a manifest never declares by
+hand. Fine ids are unique across the skill, never equal to a family id, and frozen once corrected
+against. The numbers that close a category (five right answers in a row, on three days, then two clean
+pieces of eighty words) are a skill's `closing`, and those are the defaults
+([ADR-0036](https://maestro.fps4.nl/artifacts/art-fekbj4ca21) §1, §2, §6).
+
 **Error log** *(Dutch pack: "foutenlog")* — per learner, per category: examples, first and last seen,
 a count, and a status of `new` → `recurring` → `improving` → `mastered`. This is the memory that
 makes adaptation possible.

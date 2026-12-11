@@ -405,9 +405,32 @@ export const packManifestSchema = z.object({
         label: oneLanguageTextSchema.optional(),
         // A free grouping label, e.g. an exam domain. Carried, never interpreted.
         group: oneLanguageTextSchema.optional(),
+        // Fine categories under this family (ADR-0036 §1): what a correction names and a drill is
+        // written for. Optional — a skill that declares none reads exactly as before. Uniqueness of
+        // the ids across the skill is the linter's (`fineCategoryProblems`), as with the families'.
+        fine: z
+          .array(
+            z.object({
+              id: nonEmpty,
+              name: oneLanguageTextSchema,
+              rule: oneLanguageTextSchema,
+              example: z.object({ wrong: nonEmpty, right: nonEmpty }),
+            }),
+          )
+          .optional(),
       }),
     )
     .default([]),
+  // The numbers that close a category (ADR-0036 §6). Each is optional and defaults in
+  // `closingRuleOf`, so a manifest may change one and leave the rest.
+  closing: z
+    .object({
+      run: z.number().int().positive().optional(),
+      days: z.number().int().positive().optional(),
+      cleanPieces: z.number().int().positive().optional(),
+      minWords: z.number().int().positive().optional(),
+    })
+    .optional(),
   sectionMap: z.array(z.object({ match: nonEmpty, kind: sectionKindSchema })).optional(),
   matchArticles: z.record(z.array(z.string())).optional(),
   presentation: packPresentationSchema.optional(),

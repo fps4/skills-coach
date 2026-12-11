@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { ZodError } from 'zod';
 
+import { fineCategoryProblems } from '../domain/fine-categories.js';
 import type { PackManifestInput } from '../domain/schemas.js';
 import { MANIFEST_FILE, loadManifest } from './pack-source.js';
 
@@ -54,6 +55,7 @@ function lint(manifest: PackManifestInput, guides: ReadonlySet<string>): string[
   const ids = manifest.errorCategories.map((category) => category.id);
   const duplicates = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
   for (const id of duplicates) problems.push(`error category "${id}" is declared more than once`);
+  problems.push(...fineCategoryProblems(manifest));
 
   const ramp = manifest.framework.ramp ?? [];
   const levels = new Set(manifest.framework.levels);
@@ -163,12 +165,14 @@ async function main(): Promise<void> {
       ];
       const ramp = manifest.framework.ramp?.length ?? 0;
       const topics = manifest.flashcards?.topics?.length ?? 0;
+      const fineCount = manifest.errorCategories.reduce((sum, family) => sum + (family.fine?.length ?? 0), 0);
 
       log(
         `${problems.length === 0 ? '✓' : '✗'} ${entry.name}/${MANIFEST_FILE} — ${manifest.packId} ` +
           `(${manifest.contentLanguage} → ${manifest.translationLanguage}), ` +
           `${manifest.framework.levels.length} levels, ${ramp} ramp step${ramp === 1 ? '' : 's'}, ` +
           `${manifest.errorCategories.length} error categories` +
+          (fineCount > 0 ? `, ${fineCount} fine` : '') +
           (topics > 0 ? `, ${topics} topics` : ''),
       );
 
