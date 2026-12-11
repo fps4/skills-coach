@@ -1,13 +1,16 @@
 /**
- * One pass over the queue: every requested word gets a card, or a later retry (ADR-0034).
+ * One pass over a queue: every waiting item gets its result, or a later retry (ADR-0034, ADR-0035 §1).
  *
- * Words are filled one at a time, oldest first. A word that fails waits before it is tried again,
- * longer each time, so one word the model cannot answer never turns into a request every few seconds
- * — and never holds up the words behind it.
+ * Items are worked one at a time, oldest first. An item that fails waits before it is tried again,
+ * longer each time, so one item the model cannot answer never turns into a request every few seconds
+ * — and never holds up the items behind it. There are two queues, words and written answers; each
+ * has its own pass and its own table of waits, in the one process.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { toSuggestion, type QueuedTermRequest, type TermSuggestion } from './card.js';
 import { CoachApiError } from './coach-api.js';
+import { toCorrection, type CorrectionPost, type QueuedWrittenAnswer } from './correction.js';
+import { CorrectionRefusedError, type AnswerCorrector } from './corrector.js';
 import { CardRefusedError, type CardWriter } from './writer.js';
 
 export interface Queue {
@@ -97,4 +100,83 @@ export class WordWorker {
 
 function isAccountProblem(error: unknown): boolean {
   return error instanceof Anthropic.APIError && (error.status === 401 || error.status === 402 || error.status === 403);
+}
+
+export interface AnswerQueue {
+  listWrittenAnswers(limit: number): Promise<QueuedWrittenAnswer[]>;
+  postCorrection(answerId: string, correction: CorrectionPost): Promise<void>;
+}
+
+export interface AnswerCycleResult {
+  corrected: number;
+  failed: number;
+  deferred: number;
+}
+
+/** The second pass: written answers waiting for a correction, with their own waits. */
+export class AnswerWorker {
+  private readonly failures = new Map<string, { count: number; retryAt: number }>();
+
+  constructor(
+    private readonly queue: AnswerQueue,
+    private readonly log: Logger,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  async cycle(corrector: AnswerCorrector): Promise<AnswerCycleResult> {
+    const result: AnswerCycleResult = { corrected: 0, failed: 0, deferred: 0 };
+    const items = await this.queue.listWrittenAnswers(BATCH);
+    const waiting = new Set(items.map((item) => item.answerId));
+    for (const id of this.failures.keys()) if (!waiting.has(id)) this.failures.delete(id);
+
+    for (const item of items) {
+      const failure = this.failures.get(item.answerId);
+      if (failure && failure.retryAt > this.now()) {
+        result.deferred += 1;
+        continue;
+      }
+      if (await this.correct(corrector, item)) result.corrected += 1;
+      else result.failed += 1;
+    }
+    return result;
+  }
+
+  private async correct(corrector: AnswerCorrector, item: QueuedWrittenAnswer): Promise<boolean> {
+    const started = this.now();
+    try {
+      const { correction, usage } = await corrector.correct(item);
+      const built = toCorrection(correction, item, usage);
+      await this.queue.postCorrection(item.answerId, built.post);
+      this.failures.delete(item.answerId);
+      this.log.info('answer corrected', {
+        answerId: item.answerId,
+        mistakes: built.post.items.length,
+        refiledAsOther: built.refiled,
+        dropped: built.dropped,
+        model: usage.model,
+        costUsd: usage.costUsd,
+        ms: this.now() - started,
+      });
+      return true;
+    } catch (error) {
+      // Someone else corrected it first (409), or it is gone (404): the first stands, nothing to retry.
+      if (error instanceof CoachApiError && (error.status === 404 || error.status === 409)) {
+        this.failures.delete(item.answerId);
+        this.log.info('answer no longer waiting', { answerId: item.answerId, status: error.status });
+        return false;
+      }
+      const count = (this.failures.get(item.answerId)?.count ?? 0) + 1;
+      const wait = Math.min(FIRST_RETRY_MS * 2 ** (count - 1), LAST_RETRY_MS);
+      this.failures.set(item.answerId, { count, retryAt: this.now() + wait });
+      this.log.warn('answer not corrected; will retry', {
+        answerId: item.answerId,
+        attempt: count,
+        retryInSeconds: Math.round(wait / 1000),
+        reason:
+          error instanceof CorrectionRefusedError ? 'refused' : String(error instanceof Error ? error.message : error),
+      });
+      if (isAccountProblem(error)) throw error;
+      return false;
+    }
+  }
 }

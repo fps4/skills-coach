@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { workerClient } from '../src/config.js';
+import { taskModels, workerClient } from '../src/config.js';
 
 describe('the worker’s client', () => {
   it('signs in as skills-coach-worker when nothing names a client', () => {
@@ -29,5 +29,26 @@ describe('the worker’s client', () => {
 
   it('has no secret when neither name is set', () => {
     expect(workerClient({}).clientSecret).toBeUndefined();
+  });
+});
+
+describe('the model each task uses', () => {
+  it('starts correction on the smallest Claude model and leaves word filling on WORKER_MODEL’s own default', () => {
+    expect(taskModels({})).toEqual({ words: 'claude-opus-5-5', corrections: 'claude-haiku-5-5' });
+    expect(taskModels({ WORKER_MODEL_CORRECT: '  ' }).corrections).toBe('claude-haiku-5-5');
+  });
+
+  it('keeps word filling on WORKER_MODEL when correction is left unset', () => {
+    expect(taskModels({ WORKER_MODEL: 'claude-sonnet-5-5' })).toEqual({
+      words: 'claude-sonnet-5-5',
+      corrections: 'claude-haiku-5-5',
+    });
+  });
+
+  it('lets WORKER_MODEL_CORRECT change correction alone', () => {
+    expect(taskModels({ WORKER_MODEL_CORRECT: 'claude-sonnet-5-5' })).toEqual({
+      words: 'claude-opus-5-5',
+      corrections: 'claude-sonnet-5-5',
+    });
   });
 });

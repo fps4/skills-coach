@@ -114,16 +114,24 @@ are the real specification of the product's behaviour.
 MCP server additive: `mcp/tools.ts` is a second caller of the same service functions, behind the same
 capability gate and writing the same audit trail, not a fork.
 
-## `worker/` — the word worker
+## `worker/` — the worker
 
 ```
 worker/src/
   card.ts        what the model is asked and what may be sent back: the prompt, the answer's shape, and
                  `toSuggestion`, which clips to the api's limits — pure, read by the tests (ADR-0034)
-  writer.ts      the one model call in the repository: a word in, a structured card out
+  writer.ts      a model call: a word in, a structured card out
+  correction.ts  what a written answer's correction asks of the model and may post back: the prompt (the
+                 learner's text is data, in delimited blocks), the answer's shape, and `toCorrection`, which
+                 clips and files an undeclared category under its family's `.other` — pure (ADR-0035 §1, §8)
+  corrector.ts   a model call: an answer's article, questions, answers, categories and profile in, mistakes
+                 out, with the tokens it used and what they cost
+  prices.ts      the price table (`WORKER_PRICES` over documented defaults) and the cost of a call (ADR-0035 §7)
   coach-api.ts   `/coach/v1` with a client-credentials token — its only way in (ADR-0001)
-  config.ts      the client it signs in as: `WORKER_CLIENT_*`, the old `COACH_CLIENT_*` read for one release
-  worker.ts      one pass over the queue, oldest first, with a growing wait for a word that fails
+  config.ts      the client it signs in as: `WORKER_CLIENT_*`, the old `COACH_CLIENT_*` read for one release;
+                 each task's model: `WORKER_MODEL` for words, `WORKER_MODEL_CORRECT` for corrections (ADR-0035 §6)
+  worker.ts      one pass per queue (words, written answers), oldest first, each with its own growing wait
+                 for an item that fails; a 409 on a correction is let go
   index.ts       the loop; without ANTHROPIC_API_KEY it idles and says so rather than crash-looping
 ```
 

@@ -73,7 +73,10 @@ with a model key. It needs:
 | `WORKER_CLIENT_SECRET` | secret | The worker client's; the worker mints its own token with it. |
 | `COACH_TOKEN_URL`, `WORKER_CLIENT_ID` | config | The realm's token endpoint and `skills-coach-worker`, the client that holds the `worker` role. |
 | `COACH_API_URL` | config | The api in-network, `http://api:8000`. |
-| `WORKER_MODEL`, `WORKER_POLL_SECONDS` | config | Default `claude-opus-5-5`, 5 seconds. |
+| `WORKER_MODEL` | config | The model that fills in a word. Default `claude-opus-5-5`. |
+| `WORKER_MODEL_CORRECT` | config | The model that corrects a written answer ([ADR-0035](https://maestro.fps4.nl/artifacts/art-tkrc501yq7) §6): the smallest that does the task. Default `claude-haiku-5-5`; raise it only when corrections are shown to need more. The start log names each task's model. |
+| `WORKER_PRICES` | config | Optional JSON laid over the worker's price table (US dollars per million tokens), `{"claude-haiku-5-5":{"inputPerMTok":1,"outputPerMTok":5}}`. The defaults are in `worker/src/prices.ts`; **check them against the provider's current price list** and set this when they differ — the cost posted with each correction, and so the weekly limit, is worked out from them. The worker will not start when `WORKER_MODEL_CORRECT` has no price. |
+| `WORKER_POLL_SECONDS` | config | 5 seconds. |
 
 The old names `COACH_CLIENT_ID` and `COACH_CLIENT_SECRET` are still read for one release when the
 `WORKER_*` ones are unset, so a deployment keeps working with the coach client and the `coach` role
@@ -82,8 +85,8 @@ a warning while it reads the old names. To switch: register the client and role 
 (ADR-0002), set `WORKER_CLIENT_ID` and `WORKER_CLIENT_SECRET`, unset the old two, recreate the container.
 
 Without either secret the worker logs which is missing and idles, so it can be deployed before they
-exist; set them and recreate the container. Its log is `docker logs skills-coach-worker`: one line per word filled in, and a warning with a retry
-time for a word that was not.
+exist; set them and recreate the container. Its log is `docker logs skills-coach-worker`: one line per word filled in or answer
+corrected (with the model and what the correction cost), and a warning with a retry time for one that was not.
 
 ## Networking
 
