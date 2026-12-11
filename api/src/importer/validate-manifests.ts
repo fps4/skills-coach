@@ -165,6 +165,7 @@ async function main(): Promise<void> {
       ];
       const ramp = manifest.framework.ramp?.length ?? 0;
       const topics = manifest.flashcards?.topics?.length ?? 0;
+      const examParts = manifest.practiceExam?.parts.length ?? 0;
       const fineCount = manifest.errorCategories.reduce((sum, family) => sum + (family.fine?.length ?? 0), 0);
 
       log(
@@ -173,7 +174,8 @@ async function main(): Promise<void> {
           `${manifest.framework.levels.length} levels, ${ramp} ramp step${ramp === 1 ? '' : 's'}, ` +
           `${manifest.errorCategories.length} error categories` +
           (fineCount > 0 ? `, ${fineCount} fine` : '') +
-          (topics > 0 ? `, ${topics} topics` : ''),
+          (topics > 0 ? `, ${topics} topics` : '') +
+          (examParts > 0 ? `, practice exam of ${examParts} part${examParts === 1 ? '' : 's'}` : ''),
       );
 
       for (const problem of problems) log(`    · ${problem}`);

@@ -57,7 +57,7 @@ reach another's work.
 | PUT | `/me/menu` | `progress:read` | Replace the menu wholesale. Reconciled with what you have started, never refused for it |
 | GET | `/me/usage` | `progress:read` | This ISO week's model spend on your work and the weekly limit — see below |
 | POST | `/me/menu/skills` | `lesson:read` | `{ packId, folderId? }` — add a skill from the library: **enrols** and shows it. `404` for an unpublished skill |
-| GET | `/packs` | `lesson:read` | Every published pack |
+| GET | `/packs` | `lesson:read` | Every published pack, each with its `practiceExam` when its manifest declares one |
 | GET | `/packs/:packId` | `lesson:read` | Pack and its blocks. **Enrols the learner** |
 | GET | `/packs/:packId/blocks` | `lesson:read` | Published blocks only |
 | GET | `/blocks/:blockId` | `lesson:read` | Block, lesson index, progress, deck summaries |
@@ -748,7 +748,7 @@ The only way content and corrections enter the system
 | Method | Path | Capability | Purpose |
 |---|---|---|---|
 | GET | `/packs` | `lesson:read` | Every pack |
-| POST | `/packs` | `pack:publish` | Upsert a pack manifest |
+| POST | `/packs` | `pack:publish` | Upsert a pack manifest. A manifest may declare a `practiceExam` — see below. `400` names the part and the field of one that breaks a rule |
 | POST | `/packs/:packId/blocks` | `pack:publish` | Publish a block with lessons and drills → `201` |
 | POST | `/blocks/:blockId/archive` | `pack:publish` | Archive a block |
 | POST | `/packs/:packId/reading` | `pack:publish` | Load articles into one learner's library → `201` |
@@ -860,6 +860,31 @@ on first use and is not listed among the skill's blocks; a drill the learner alr
 was, with its progress, and not counted in `stored`. `usage` is filed against the learner once the post
 succeeded. A request already answered is `409` and the first answer stands; two posts at once give one `201` and a `409`.
 `404` for an id that is not a request.
+
+### `practiceExam` on a pack manifest
+
+`POST /coach/v1/packs` (and the `upsert_pack` tool) takes an optional `practiceExam` in the manifest
+(US-0037), and `GET /api/v1/packs`, `GET /api/v1/packs/:packId` and `GET /coach/v1/packs` give it back
+exactly as declared; a skill without one has no `practiceExam` key, and is published and read as before.
+It is the exam's shape, declared once and read by the runtime. It is not the certification `exam` of
+objectives and shares, and it marks no sitting.
+
+```json
+"practiceExam": {
+  "source": "where the parts were read from",
+  "parts": [
+    { "kind": "keyed-reading", "minutes": 30, "tasks": 12, "passMark": 0.6 },
+    { "kind": "written", "minutes": 45, "tasks": 2 }
+  ]
+}
+```
+
+- `source` — required, a non-empty string. `parts` — required, at least one, in the order the exam is sat.
+- A part's `kind` is `keyed-reading`, `keyed-listening`, `written` or `spoken`. `minutes` and `tasks` are
+  whole numbers above 0.
+- `passMark` is a number from 0 to 1, **required** on a keyed part and **refused** on a written or spoken one.
+- An unknown field is refused. Every problem is returned at once in `error.details`, each message naming the part
+  and the field: `{ "path": "practiceExam.parts.1.passMark", "message": "part 2 (written): passMark is not allowed on a written part, which no key marks" }`.
 
 ### `GET /coach/v1/packs/:packId/disputed-drills`
 
