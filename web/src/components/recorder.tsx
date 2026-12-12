@@ -40,7 +40,7 @@ import {
 } from '@/lib/recorder';
 import { formatLength } from '@/lib/recordings';
 import type { Dictionary } from '@/i18n/dictionaries';
-import type { Recording } from '@/lib/types';
+import type { ExamSitting, Recording } from '@/lib/types';
 
 /** How often the elapsed time is looked at, and how often it is said aloud. */
 const TICK_MS = 250;
@@ -77,6 +77,8 @@ export function Recorder({
   label,
   contentLanguage,
   dictionary,
+  onSent,
+  lockedReason,
 }: {
   /** The speaking prompt the recording answers: a lesson's `speak` section or an article's question. */
   prompt: RecordingPromptRef;
@@ -85,6 +87,13 @@ export function Recorder({
   /** The language the label is in, so a screen reader reads it as that. */
   contentLanguage?: string;
   dictionary: Dictionary;
+  /** Told when the api has taken the recording; a task of a practice exam hands back the sitting it was sent to. */
+  onSent?: (result: { recording: Recording; practiceExam?: ExamSitting }) => void;
+  /**
+   * Why a recording cannot be started or sent now, in words — a practice exam's part that has closed. A take
+   * already made stays here to listen to; nothing more is recorded or sent (US-0035).
+   */
+  lockedReason?: string;
 }) {
   const t = dictionary.recorder;
   const headingId = useId();
@@ -351,7 +360,12 @@ export function Recorder({
     setProblem(null);
     setPhase('sending');
     try {
-      const result = await clientUpload<{ recording: Recording }>(uploadPath(prompt, take.seconds), take.blob, take.mediaType);
+      const result = await clientUpload<{ recording: Recording; practiceExam?: ExamSitting }>(
+        uploadPath(prompt, take.seconds),
+        take.blob,
+        take.mediaType,
+      );
+      onSent?.(result);
       if (!mounted.current) return;
       setTake(null);
       setNotice(null);
@@ -405,6 +419,12 @@ export function Recorder({
         </div>
       ) : null}
 
+      {lockedReason ? (
+        <p className="text-sm font-medium" role="note">
+          {lockedReason}
+        </p>
+      ) : null}
+
       {support === 'no' ? (
         <p className="text-sm" role="note">
           {t.unsupported}
@@ -418,7 +438,7 @@ export function Recorder({
             type="button"
             variant="outline"
             onClick={() => void start()}
-            disabled={support !== 'yes' || phase === 'starting'}
+            disabled={support !== 'yes' || phase === 'starting' || Boolean(lockedReason)}
           >
             <Mic className="h-4 w-4" aria-hidden="true" />
             {phase === 'starting' ? t.starting : t.record}
@@ -454,7 +474,11 @@ export function Recorder({
             {t.takeLength} {formatLength(take.seconds)} · {t.takeSize} {sizeLabel(take.blob.size)} · {t.takeType} {take.mediaType}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={() => void send()} disabled={phase === 'sending' || take.tooLarge}>
+            <Button
+              type="button"
+              onClick={() => void send()}
+              disabled={phase === 'sending' || take.tooLarge || Boolean(lockedReason)}
+            >
               <Send className="h-4 w-4" aria-hidden="true" />
               {phase === 'sending' ? t.sending : t.send}
             </Button>

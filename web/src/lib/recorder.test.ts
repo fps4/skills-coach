@@ -109,4 +109,10 @@ describe('the upload path', () => {
       '/v1/recordings?articleId=a1&questionId=q1&durationSeconds=7',
     );
   });
+
+  it('sends a practice exam’s spoken answer to the sitting, naming the part and the task (US-0035)', () => {
+    expect(uploadPath({ kind: 'exam', practiceExamId: 'x 1', part: 4, taskId: 'p4t2' }, 25)).toBe(
+      '/v1/practice-exams/x%201/parts/4/recordings?taskId=p4t2&durationSeconds=25',
+    );
+  });
 });

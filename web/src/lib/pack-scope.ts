@@ -25,6 +25,7 @@ import {
   ListChecks,
   Target,
   Headphones,
+  Timer,
   Newspaper,
   Puzzle,
   ShieldCheck,
@@ -51,7 +52,7 @@ export const PACK_HEADER = 'x-sc-pack';
  * the pack itself lands on. The api still accepts it in a manifest's `surfaces` so packs published
  * before that change keep publishing — it simply moves nothing.
  */
-export type RailSurface = Exclude<PackSurface, 'progress'> | 'guides' | 'drills:fix' | 'listening';
+export type RailSurface = Exclude<PackSurface, 'progress'> | 'guides' | 'drills:fix' | 'listening' | 'practice-exam';
 
 /**
  * Every surface the platform can render, in the order the rail shows them.
@@ -69,6 +70,7 @@ export const DEFAULT_SURFACES: RailSurface[] = [
   'drills:word-order',
   'drills:fix',
   'quiz',
+  'practice-exam',
 ];
 
 /**
@@ -89,6 +91,8 @@ export interface PackMaterial {
   reading: number;
   /** Listening texts among them: the Listening tab is there for a skill that has any (US-0026). Absent on an api that predates it. */
   listening?: number;
+  /** Parts of the practice exam the skill declares: the Practice exam tab is there for a skill that declares one (US-0035). Absent on an api that predates it. */
+  practiceExam?: number;
   /** Reference guides committed beside the skill's manifest (ADR-0029); the same for every learner. */
   guides: number;
   /** Drills of this learner's that fix a mistake of theirs (ADR-0036 §4). */
@@ -200,6 +204,18 @@ export const SURFACES: Record<RailSurface, SurfaceDef> = {
     has: ({ fix }) => fix > 0,
     href: ({ packId }) => `/drills/today?packId=${encodeURIComponent(packId)}`,
   },
+  /**
+   * The skill's practice exam (US-0035, ADR-0035 §1): its parts sat in order against the runtime's clock.
+   *
+   * Like the guides and the listening tab it is not a key a manifest's `surfaces` declares: a skill that declares a
+   * practice exam shows it. Pack-scoped, not block-scoped.
+   */
+  'practice-exam': {
+    icon: Timer,
+    labelKey: 'practiceExam',
+    has: ({ practiceExam }) => (practiceExam ?? 0) > 0,
+    href: ({ packId }) => `/practice-exam?packId=${encodeURIComponent(packId)}`,
+  },
   quiz: {
     icon: ListChecks,
     labelKey: 'quiz',
@@ -234,7 +250,9 @@ export function packLanding(packId: string): string {
 export function visibleSurfaces(declared: PackSurface[] | undefined, material: PackMaterial): RailSurface[] {
   const offered: readonly string[] = declared ?? DEFAULT_SURFACES;
   return DEFAULT_SURFACES.filter(
-    (id) => (id === 'guides' || id === 'drills:fix' || id === 'listening' || offered.includes(id)) && SURFACES[id].has(material),
+    (id) =>
+      (id === 'guides' || id === 'drills:fix' || id === 'listening' || id === 'practice-exam' || offered.includes(id)) &&
+      SURFACES[id].has(material),
   );
 }
 
@@ -289,6 +307,7 @@ export function activeTab(pathname: string): SkillTab['id'] | null {
   if (head === 'guides') return 'guides';
   if (head === 'listening') return 'listening';
   if (head === 'quiz') return 'quiz';
+  if (head === 'practice-exam') return 'practice-exam';
   // `/drills/words` is the flashcards' old address; it redirects, but a tab must not flicker off on the way.
   if (head === 'flashcards' || (head === 'drills' && tail === 'words')) return 'drills:terms';
   if (head === 'drills' && tail === 'sentences') return 'drills:word-order';
@@ -336,6 +355,8 @@ export function packIdFromUrl(pathname: string, search?: URLSearchParams | null)
   if (head === 'progress') return search?.get('packId') ?? null;
   // Today's drills belong to a skill, not to a block, so they name the pack itself.
   if (head === 'drills' && tail === 'today') return search?.get('packId') ?? null;
+  // A practice exam names its skill in the query: its start page and every sitting's page carry `?packId=`.
+  if (head === 'practice-exam') return search?.get('packId') ?? null;
   // Both of these name their block in the query rather than the path, so that is where the pack is.
   if (head === 'drills' || head === 'quiz' || head === 'flashcards') {
     const blockId = search?.get('blockId');

@@ -21,6 +21,7 @@ the same one. There is no per-pack branching anywhere in the runtime.
 | [Today's drills](todays-drills.md) | `drills:fix` (not declarable) | `/drills/today` |
 | [Speaking — a recorded answer's page](speaking.md) | — (reached from a recording) | `/recordings/{recordingId}` |
 | [Practice test](quiz.md) | `quiz` | `/quiz` |
+| [Practice exam — sit the parts against the runtime's clock](practice-exam.md) | `practice-exam` (not declarable) | `/practice-exam?packId=…` · `/practice-exam/{sittingId}?packId=…` |
 | [Progress and the menu](progress-and-navigation.md) | — (not declarable) | `/` · `/skills` · `/progress` |
 | [Your data — the portable archive](your-data.md) | — (the learner's, not a pack's) | `/archive` |
 

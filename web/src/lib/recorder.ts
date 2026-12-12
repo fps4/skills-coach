@@ -83,9 +83,16 @@ export function microphoneRefusal(error: unknown): MicrophoneRefusal {
 
 /** The query that names which prompt a recording answers. */
 export type RecordingPromptRef =
-  { kind: 'lesson'; lessonId: string; sectionId: string } | { kind: 'article'; articleId: string; questionId: string };
+  | { kind: 'lesson'; lessonId: string; sectionId: string }
+  | { kind: 'article'; articleId: string; questionId: string }
+  /** A task of a practice exam's spoken part: sent to the sitting, which keeps its id (US-0035). */
+  | { kind: 'exam'; practiceExamId: string; part: number; taskId: string };
 
 export function uploadPath(prompt: RecordingPromptRef, durationSeconds: number): string {
+  if (prompt.kind === 'exam') {
+    const search = new URLSearchParams({ taskId: prompt.taskId, durationSeconds: String(durationSeconds) });
+    return `/v1/practice-exams/${encodeURIComponent(prompt.practiceExamId)}/parts/${prompt.part}/recordings?${search.toString()}`;
+  }
   const search = new URLSearchParams(
     prompt.kind === 'lesson'
       ? { lessonId: prompt.lessonId, sectionId: prompt.sectionId }

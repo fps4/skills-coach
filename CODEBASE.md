@@ -278,6 +278,11 @@ web/src/
     listening-list.tsx / listening-player.tsx / listening-questions.tsx  the Listening surface: the texts with their length and
                      questions answered, the player with its speed and the text kept back until asked for, and the questions
                      answered one at a time with the key and why (US-0026). What decides what they say is pure, in lib/listening.ts
+    practice-exam-start.tsx / practice-exam-runner.tsx / practice-exam-result.tsx  the Practice exam surface: a skill's
+                     parts with their times and the start; a sitting under way, its clock the runtime's and its parts
+                     answered with the option list, the listening player (words kept out of reach), the written answer's
+                     box and the recorder; and the result part by part, practice advice and never a forecast of the exam
+                     (US-0035). The clock, the moments time is said at and the paths are pure, in lib/practice-exam.ts
     recorder.tsx     records a spoken answer in the browser: microphone only on Record and every track stopped
                      after, the take heard and discarded before it is sent, the limits met before the upload, the
                      api's refusals said with the take kept (US-0024). Its limits and type choice are pure, in
