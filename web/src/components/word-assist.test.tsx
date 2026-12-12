@@ -47,7 +47,9 @@ describe('WordAssist', () => {
     respond([SUGGESTED]);
     render(<WordAssist blockId="words.b1" contentLanguage="nl" translationLanguage="en" dictionary={dictionary} />);
 
-    expect(await screen.findByText(dictionary.assist.ready, { exact: false })).toBeTruthy();
+    // Not `findByText(ready, { exact: false })`: that phrase is also in the intro that is always on
+    // the page ("…ready to review."), so it is found before the request has loaded.
+    expect(await screen.findByRole('heading', { name: new RegExp(`^${dictionary.assist.ready}`) })).toBeTruthy();
     expect(screen.getByDisplayValue('to disappear')).toBeTruthy();
     expect(screen.getByDisplayValue('wegraken')).toBeTruthy();
   });
