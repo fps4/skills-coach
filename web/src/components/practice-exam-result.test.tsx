@@ -232,6 +232,11 @@ describe('a part not taken or not started', () => {
 });
 
 describe('written and spoken parts', () => {
+  // The lateness of a correction is worked out against the clock, so the clock is held at the fixtures' time: with the real
+  // one, "waiting" turned into "late" ten minutes after `T0` had passed and this group failed from then on. Only `Date` is
+  // held; timers run as usual.
+  beforeEach(() => vi.useFakeTimers({ now: new Date(T0), toFake: ['Date'] }));
+
   it('shows what was handed in and says in words that its correction waits, and that no pass or fail is given', async () => {
     runtime({
       [RESULT]: { result: result([writtenPart([writtenTask()])]) },
