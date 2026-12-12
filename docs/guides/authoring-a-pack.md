@@ -12,6 +12,10 @@ and optional drill decks. Everything skill-specific enters the platform this way
 branches on which pack it is serving.
 
 `skills/demo-conversation-nl/` is a complete worked example, and CI imports it on every run.
+`skills/nederlands-b2/` is a real skill, a manifest and nothing else: the method for Dutch at B2, its error
+categories with their fine categories, and the practice exam of the state exam read from
+[`b2-state-exam.md`](b2-state-exam.md). It is validated with every other manifest and its manifest is
+dry-run published in CI.
 
 ## Layout
 
@@ -113,7 +117,8 @@ block out and the skill is published and behaves as it did.
 `make validate` and the publish refuse a breach with a message that names the part and the field
 (`part 2 (written): passMark is not allowed on a written part, which no key marks`). The figures of a
 real exam are recorded from its official description, never from memory; the demo skill's are invented and
-say so. This is not the certification `exam` of objectives and shares — it only lays out the sitting.
+say so, and `skills/nederlands-b2`'s are read from [the B2 state exam](b2-state-exam.md), which it names as its
+`source`, with pass marks that its comments call the author's estimate. This is not the certification `exam` of objectives and shares — it only lays out the sitting.
 
 ### Method
 

@@ -232,7 +232,9 @@ so `make up` leaves it out.
 
 skills/<id>/         one folder per skill (ADR-0029): `skill.yaml` is the manifest, `guides/*.md` the
                      curated reference guides its cards are written from. Cards are content and are
-                     not here; `skills/demo-*` is the one skill committed whole
+                     not here; `skills/demo-*` is the one skill committed whole. `skills/nederlands-b2/` is the Dutch skill
+                     for B2: a manifest only — method, error categories, practice exam — and
+                     `skills/woordtrainer-nl/` the Dutch word deck
 
 web/src/
   app/               no locale segment — the interface is English only (ADR-0025)

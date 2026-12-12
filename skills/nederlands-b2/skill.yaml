@@ -1,0 +1,473 @@
+# Nederlands B2 — Dutch for an adult learner working towards B2 and the Staatsexamen NT2 Programma II.
+#
+# COMMITTED, deliberately (ADR-0008): this is the whole definition of the skill, and it names no
+# person, employer or client. It holds the METHOD only — the framework and its levels, how the
+# material is taught, the mistakes a correction names, what the matching of articles needs, the shape
+# of the practice exam, and how the skill presents itself. It holds no subject matter and no
+# material: no text, no question, no word and no sentence from a textbook, an exam or any publisher
+# (ADR-0006). What a lesson is ABOUT comes from the learner's own profile; what a book chapter is
+# about comes from the learner's own textbook, loaded for them alone. The one-line examples under the
+# fine categories are invented for this file.
+#
+# Nothing in it was checked by a teacher of Dutch as a second language. The mistake categories, the
+# ramp's dials, the closing numbers and the pass marks of the practice exam are the author's judgement
+# and are marked so below; the exam's parts and times are read from docs/guides/b2-state-exam.md,
+# which is itself a reading of the examining body's description and not yet checked by the architect.
+
+packId: nederlands-b2
+
+# One string each, not one per language (ADR-0026). The material is Dutch; the name and the lines
+# around it are read in the English interface (ADR-0025), so they are English.
+title: Nederlands B2
+
+description: >-
+  Dutch at B2 for the state exam: writing with correction, drills for each kind of mistake,
+  speaking in recorded turns, listening, practice that follows your textbook, and a practice exam.
+
+# The language the material is written in. Never translated (ADR-0005).
+contentLanguage: nl
+# The language a term's translation is written in.
+translationLanguage: en
+
+skill: dutch-b2 # free label, descriptive only — nothing branches on it
+
+goal: >-
+  Write, speak and listen to Dutch at B2 without the mistakes that recur, in the formal and the
+  informal register your own work needs, and sit all four parts of a practice exam for the
+  Staatsexamen NT2 Programma II.
+
+# The ladder, from the top of B1 to the end of B2. A learner starts on the rung of their own level; the
+# ramp below is the author's judgement of how a block grows, and a dial is a ceiling, not a target.
+framework:
+  id: cefr
+  levels: [B1.2, B2.1, B2.2]
+  ramp:
+    - fromBlock: 1
+      toBlock: 4
+      level: B1.2
+      phase: Consolidate
+      dials:
+        textLength: ~180 words
+        sentences: main clauses and the common subclauses, with inversion and the verb at the end secure
+        vocabulary: concrete, from the learner's own day and field
+        listening: one speaker, played twice, plain questions
+        output: a piece of 80–100 words, or a turn of 30 seconds
+    - fromBlock: 5
+      toBlock: 10
+      level: B2.1
+      phase: Extend
+      dials:
+        textLength: ~300 words
+        sentences: relative clauses, passives, conditionals and infinitive clauses, several subclauses in a row
+        vocabulary: abstract and professional, with the fixed combinations they bring
+        listening: two speakers, played twice, then once
+        output: a piece of 120–150 words, or a turn of one minute
+    - fromBlock: 11
+      toBlock: 16
+      level: B2.2
+      phase: Exam-ready
+      dials:
+        textLength: ~450 words
+        sentences: mixed and dense, with connectives that carry an argument and a formal register
+        vocabulary: the learner's own field in both registers, and the vocabulary of opinion and argument
+        listening: played once, three-option questions, as a sitting plays them
+        output: a formal letter or an argued piece, and a turn of two minutes, both timed
+
+# How this skill's material is taught, as opposed to how hard it is. The ramp above is the difficulty;
+# this is the construction (docs/guides/teaching-method.md). The runtime carries it into the brief for
+# the next block and interprets none of it. Author's judgement throughout.
+method:
+  principles:
+    - Every lesson makes the learner produce — a piece to write or a turn to record. Reading and listening alone leave nothing to correct and nothing for the next block to adapt to.
+    - Input sits just past the learner's level. The ramp's dials are a ceiling, not a target.
+    - Correct by naming the fine category of the mistake, and file a mistake that fits none under its family's other. A correction names the few mistakes that recur or that the block is about; a one-off slip is left unmarked.
+    - Drill the category, not the sentence. A drill for a category is written fresh and about the learner's own field, and it forces the structure instead of permitting it.
+    - Practice interleaves. Spread the categories to re-drill across the block, not one per lesson.
+    - The learner's profile says what a lesson is about, and its register says whether je or u is right for them. Neither form is a mistake; mixing them inside one piece is.
+    - Material is written new for each learner. Nothing is copied from a textbook, an exam or any publisher, and a textbook's chapter only decides what is practised next.
+  lessonArc:
+    - input — a text or a spoken passage at the block's level, about the learner's own field
+    - noticing — one structure it shows, named by its fine category
+    - controlled practice — where the answer is knowable
+    - pushed output — a write or speak prompt that cannot be answered without the structure
+    - correction — the piece or the turn is corrected by fine category, and the mistakes that recur are drilled in the next block
+  rules:
+    newTermsPerLesson: 8–12, as chunks with the article, and with the preposition a verb takes
+    recycleFromPriorBlock: a third of the previous block's items reappear in this block's texts
+    focusPerBlock: two or three fine categories are the block's focus; every other category is still corrected, never taught first
+    writingPiece: long enough that each focus category has to be used at least three times; from B2.1 a formal and an informal piece alternate
+    speakingTurn: recorded turns, rotating between 20 seconds, 30 seconds and two minutes, each on a prompt about the learner's field; the reply asks for one more thing
+    slipOrMistake: >-
+      In speech, only a mistake is named. A slip is not: a word the learner corrects themselves within the same turn, a false start, a
+      repetition, a hesitation, a form the learner gets right elsewhere in the same turn, or a word the transcript could have misheard.
+      A form wrong twice, or wrong the same way in two turns, is a mistake.
+    speechSpelling: a transcript's spelling, capitals and punctuation are the transcriber's, so spelling categories are never named from a speaking turn
+    listening: the text is written new from the learner's profile and then spoken; a lesson may replay it, a sitting never does; questions have three options
+    textbookOrder: >-
+      When the learner works through a textbook, what is practised follows the chapter they are on: the topic of that chapter leads in the
+      flashcards and the drills, and so do the mistakes made in answers to it. Write the block to the chapter's topic and the learner's own
+      field; never copy the chapter's text, questions, words or exercises.
+    practiceExam: >-
+      From B2.2 on, put one keyed part's worth of tasks and one written or spoken task, timed, in each block, in the shape the practice exam
+      declares; a whole sitting only at the end of that stretch. A result is advice on what to practise, never a forecast of the exam.
+  sequencing:
+    article: drilled as an article and noun chunk; a rule about endings is given only when the learner's corrections name it
+    er: one function per block — a place, then a quantity, then with a preposition, then an indefinite subject
+    wordOrder: the main clause before the subclause; inversion and the verb at the end each alone before they are combined; the infinitive clause last
+    connectives: coordinating ones (the main-clause order stays) before subordinating ones, then the connectives that take inversion
+    verbForms: the perfect with its auxiliary before the imperfectum; regular forms before irregular ones
+    prepositions: the verb with its preposition as one chunk; the joined form with er or waar only after the plain one is secure
+    register: one register per block, the other introduced beside it only when the first holds
+    spelling: the d and t of verb endings once the tenses are secure; compound words and plural forms in the block where they first turn up
+
+# The stable vocabulary for kinds of mistake. These are the join key between correction, drilling and
+# next-block generation — once published, they must not be renamed (docs/guides/authoring-a-pack.md).
+#
+# Each entry is a family; its fine categories (ADR-0036 §1) are what a correction names and a drill is
+# written for: an id, a name, the rule in one line, and one invented wrong-and-right pair. Every count
+# on a fine category also counts on its family, and every family carries an implied `<family>.other`,
+# which is never declared here. Forty fine categories, none overlapping: where two sit close, the rule
+# says where one ends and the other begins. A teacher of Dutch should review the list; add a fine
+# category when a coach proposes one from a family's `.other`, and never rename one that has been
+# corrected against.
+errorCategories:
+  - id: word-order-main
+    label: Word order in the main clause
+    fine:
+      - id: inversion-after-opener
+        name: Verb second after an opening element
+        rule: "When anything but the subject opens a main clause (a time, a place, a phrase or a whole subclause), the finite verb comes next and the subject follows it."
+        example:
+          wrong: "Na de les wij gaan koffie drinken."
+          right: "Na de les gaan wij koffie drinken."
+      - id: verb-cluster-at-end
+        name: Second verb at the end
+        rule: "With a modal, a perfect or a passive, the second verb (an infinitive or a participle) goes to the end of the main clause, after the objects and the adverbials."
+        example:
+          wrong: "Ik heb ontvangen je bericht gisteren."
+          right: "Ik heb je bericht gisteren ontvangen."
+      - id: separable-verb-position
+        name: Separable verb apart or together
+        rule: "In a main clause the prefix of a separable verb leaves the verb and goes to the end; in a subclause the two are joined again and go to the end together."
+        example:
+          wrong: "Ik uitnodig mijn buren voor zaterdag."
+          right: "Ik nodig mijn buren voor zaterdag uit."
+      - id: adverbial-order
+        name: Time, manner, place
+        rule: "Between the verbs of a clause the adverbials usually come in the order time, then manner, then place."
+        example:
+          wrong: "Wij gaan met de trein morgen naar Gent."
+          right: "Wij gaan morgen met de trein naar Gent."
+      - id: er-position
+        name: Where er stands
+        rule: "Er stands early in the middle of the clause, before the other adverbials and the object, directly after the verb or the subject."
+        example:
+          wrong: "Ik heb gisteren er twee gekocht."
+          right: "Ik heb er gisteren twee gekocht."
+  - id: word-order-sub
+    label: Word order in subclauses and infinitive clauses
+    fine:
+      - id: verb-last-in-subclause
+        name: Verb last in a subclause
+        rule: "After a subordinating conjunction (omdat, dat, hoewel, als) or a relative pronoun (die, dat), the finite verb goes to the end of the clause."
+        example:
+          wrong: "Ik weet dat zij heeft een nieuwe baan."
+          right: "Ik weet dat zij een nieuwe baan heeft."
+      - id: indirect-question-order
+        name: Statement order in an indirect question
+        rule: "After a question word or of inside a sentence, the subject comes before the verb and the finite verb goes last; the question order is for a direct question only."
+        example:
+          wrong: "Kun je zeggen wanneer begint de les?"
+          right: "Kun je zeggen wanneer de les begint?"
+      - id: te-infinitive-placement
+        name: Te before the infinitive
+        rule: "Te stands directly before the infinitive, at the end of its clause (inside a separable verb, between prefix and verb: op te bellen); modals take an infinitive with no te."
+        example:
+          wrong: "Ik probeer mijn zus morgen te opbellen."
+          right: "Ik probeer mijn zus morgen op te bellen."
+  - id: noun-phrase
+    label: Nouns, articles and adjectives
+    fine:
+      - id: article-by-form
+        name: De or het shown by the noun's form
+        rule: "Some forms fix the article: a diminutive (-je) is a het-word, every plural takes de, and nouns ending in -ing, -heid, -tie or -teit are de-words."
+        example:
+          wrong: "Het vrijheid is belangrijk voor mij."
+          right: "De vrijheid is belangrijk voor mij."
+      - id: article-learned-with-noun
+        name: De or het with no rule
+        rule: "Most nouns show nothing of their article; learn each noun together with it (de stoel, het raam) and drill the pair."
+        example:
+          wrong: "Ik zet de raam open."
+          right: "Ik zet het raam open."
+      - id: adjective-e-ending
+        name: The -e of an adjective
+        rule: "An adjective before a noun ends in -e, except before a singular het-word after een, geen or no article (een groot huis); after the noun, after zijn, it never takes -e."
+        example:
+          wrong: "Ik woon in een mooi stad."
+          right: "Ik woon in een mooie stad."
+      - id: plural-ending
+        name: Plural with -en or -s
+        rule: "Most nouns take -en in the plural; nouns ending in an unstressed -el, -er, -em or -en, and many borrowed words, take -s; a few have a plural of their own (kind, kinderen)."
+        example:
+          wrong: "Er staan drie tafelen in de kamer."
+          right: "Er staan drie tafels in de kamer."
+  - id: verb-forms
+    label: Verb forms and tenses
+    fine:
+      - id: zijn-or-hebben
+        name: Zijn or hebben in the perfect
+        rule: "Verbs of movement to a place and of change of state take zijn in the perfect; most other verbs take hebben."
+        example:
+          wrong: "Wij hebben gisteren naar Gent gereden."
+          right: "Wij zijn gisteren naar Gent gereden."
+      - id: strong-verb-forms
+        name: Imperfectum and participle of an irregular verb
+        rule: "An irregular verb has its own imperfectum and participle; do not build them from the stem with -de, -te, -d or -t."
+        example:
+          wrong: "Hij schrijfde me een lange brief."
+          right: "Hij schreef me een lange brief."
+      - id: participle-ge-placement
+        name: Ge- in the participle
+        rule: "A verb with an unstressed prefix (be-, ver-, ont-, her-) makes its participle without ge-; in a separable verb ge- sits between the prefix and the stem (opgebeld)."
+        example:
+          wrong: "Zij heeft haar fiets geverkocht."
+          right: "Zij heeft haar fiets verkocht."
+      - id: tense-consistency
+        name: One tense through a story
+        rule: "Keep one time line through a piece; do not switch between present and past with no change in time."
+        example:
+          wrong: "Gisteren ga ik naar de markt en ik kocht daar verse vis."
+          right: "Gisteren ging ik naar de markt en ik kocht daar verse vis."
+      - id: modal-present-forms
+        name: Present of a modal verb
+        rule: "A modal verb (kunnen, willen, zullen, mogen, moeten) takes no -t after ik, hij, zij or het: ik kan, hij wil, zij moet."
+        example:
+          wrong: "Hij wilt morgen eerder vertrekken."
+          right: "Hij wil morgen eerder vertrekken."
+      - id: conditional-forms
+        name: An unreal condition
+        rule: "For an unreal or unlikely condition use the imperfectum in the als-clause and zou plus the infinitive in the main clause."
+        example:
+          wrong: "Als ik meer tijd heb, zou ik vaker sporten."
+          right: "Als ik meer tijd had, zou ik vaker sporten."
+  - id: preposition
+    label: Prepositions
+    fine:
+      - id: fixed-verb-preposition
+        name: The preposition a verb takes
+        rule: "Many verbs and adjectives take one fixed preposition (geïnteresseerd in, wachten op, denken aan); learn it with the word."
+        example:
+          wrong: "Ik ben erg geïnteresseerd voor architectuur."
+          right: "Ik ben erg geïnteresseerd in architectuur."
+      - id: pronominal-adverb
+        name: Er or waar with a preposition
+        rule: "For a thing, not a person, a preposition and its pronoun become one word with er or waar in front (eraan, erover, waarover; het huis waarin)."
+        example:
+          wrong: "Wij praten vaak over het."
+          right: "Wij praten er vaak over."
+      - id: place-and-time-preposition
+        name: In, op, om or naar
+        rule: "Time takes om with clock times, op with days and dates, in with months, seasons and years; place takes in, op or bij for being somewhere and naar for going there."
+        example:
+          wrong: "Mijn zus komt op oktober naar Nederland."
+          right: "Mijn zus komt in oktober naar Nederland."
+  - id: connective
+    label: Conjunctions and connectives
+    fine:
+      - id: coordinating-conjunction-order
+        name: Main-clause order after want, maar, en
+        rule: "After a coordinating conjunction (en, maar, want, of, dus) the clause keeps main-clause order; the verb does not go to the end."
+        example:
+          wrong: "Ik ga niet mee, want ik nog moet werken."
+          right: "Ik ga niet mee, want ik moet nog werken."
+      - id: connective-meaning
+        name: A connective for the wrong relation
+        rule: "Match the connective to the relation: omdat and want give the reason, dus and daarom the result, hoewel and maar the contrast."
+        example:
+          wrong: "Ik heb honger, dus ik heb niets gegeten."
+          right: "Ik heb honger, want ik heb niets gegeten."
+      - id: doubled-connective
+        name: Two connectives for one relation
+        rule: "One connective carries a relation; do not add a second one to the same relation (hoewel with maar, omdat with daarom)."
+        example:
+          wrong: "Hoewel het regende, maar we gingen toch wandelen."
+          right: "Hoewel het regende, gingen we toch wandelen."
+      - id: toen-or-als
+        name: Toen or als for a time
+        rule: "Use toen for one event in the past, and als for the present, the future, a condition and what happened every time."
+        example:
+          wrong: "Als ik gisteren thuiskwam, stond de deur open."
+          right: "Toen ik gisteren thuiskwam, stond de deur open."
+  - id: pronoun
+    label: Pronouns and reference
+    fine:
+      - id: er-omitted
+        name: A missing er
+        rule: "Er is needed with a quantity whose noun is left out (ik heb er twee), with an indefinite subject (er is een probleem) and for there once the place is known."
+        example:
+          wrong: "Mijn zus heeft drie katten en ik heb twee."
+          right: "Mijn zus heeft drie katten en ik heb er twee."
+      - id: hen-hun-ze
+        name: Hen, hun or ze
+        rule: "Hun is for an indirect object (geef hun) and for their; hen is the object of a verb such as zien and comes after a preposition; ze stands in for either in speech."
+        example:
+          wrong: "Ik heb hun gisteren in de stad gezien."
+          right: "Ik heb hen gisteren in de stad gezien."
+      - id: relative-pronoun-choice
+        name: Die, dat or wat
+        rule: "A relative clause takes die after a de-word or a plural, dat after a singular het-word, and wat after alles, iets, niets and after a whole clause; a relative with a preposition (het huis waarin) belongs to pronominal-adverb."
+        example:
+          wrong: "Het boek die ik las was spannend."
+          right: "Het boek dat ik las was spannend."
+  - id: word-choice
+    label: Word choice and fixed combinations
+    fine:
+      - id: als-dan-of
+        name: Als, dan or of
+        rule: "Use dan after a comparative, als to say two things are equal, and of for whether in an indirect yes-or-no question; als in a time or condition clause belongs to toen-or-als."
+        example:
+          wrong: "Mijn broer is veel langer als ik."
+          right: "Mijn broer is veel langer dan ik."
+      - id: geen-or-niet
+        name: Geen or niet
+        rule: "Use geen to negate a noun that has een or no article, and niet for everything else."
+        example:
+          wrong: "Ik heb niet tijd voor koffie."
+          right: "Ik heb geen tijd voor koffie."
+      - id: fixed-combination
+        name: A fixed verb and noun
+        rule: "Many verb and noun pairs are fixed and do not follow a word-for-word translation (een besluit nemen, een foto maken, huiswerk doen, een vraag stellen); learn the pair."
+        example:
+          wrong: "Wij moeten snel een besluit maken."
+          right: "Wij moeten snel een besluit nemen."
+      - id: al-or-nog
+        name: Al or nog
+        rule: "Al means already; nog means still, and nog niet means not yet; al niet is not the way to say not yet."
+        example:
+          wrong: "Ik ben al niet klaar met mijn huiswerk."
+          right: "Ik ben nog niet klaar met mijn huiswerk."
+  - id: spelling
+    label: Spelling
+    fine:
+      - id: d-or-dt-in-present
+        name: -d or -dt in the present
+        rule: "After hij, zij, het and jij the verb is the stem plus -t, so a stem that ends in d is written with -dt (hij wordt, zij vindt)."
+        example:
+          wrong: "Zij vind het heerlijk."
+          right: "Zij vindt het heerlijk."
+      - id: weak-verb-t-or-d
+        name: -t or -d in the past tense and the participle
+        rule: "A regular verb takes -te and -t when its stem ends in a letter of 't kofschip (t, k, f, s, ch, p), and -de and -d otherwise."
+        example:
+          wrong: "Gisteren werkde ik tot laat."
+          right: "Gisteren werkte ik tot laat."
+      - id: open-or-closed-syllable
+        name: Open and closed syllables
+        rule: "A long vowel is written double in a closed syllable and single in an open one (maan, manen); after a short vowel the consonant is doubled where the word grows (bakker, bakkers)."
+        example:
+          wrong: "Ik wil graag twee brooden kopen."
+          right: "Ik wil graag twee broden kopen."
+      - id: apostrophe-plural
+        name: The apostrophe in a plural
+        rule: "A plural in -s of a word ending in a, i, o, u or y takes an apostrophe, so that the vowel stays long."
+        example:
+          wrong: "Er staan twee sofas in de kamer."
+          right: "Er staan twee sofa's in de kamer."
+      - id: compound-one-word
+        name: A compound is one word
+        rule: "A compound noun is written as one word, with no space and no hyphen."
+        example:
+          wrong: "Wij hebben een nieuwe boeken kast gekocht."
+          right: "Wij hebben een nieuwe boekenkast gekocht."
+  - id: register
+    label: Register and formality
+    fine:
+      - id: u-or-je-consistency
+        name: One form of address in a piece
+        rule: "Choose u or je for the reader and keep it, with its verb and its possessive, through the whole piece."
+        example:
+          wrong: "Geachte mevrouw De Vries, ik hoop dat je mijn brief hebt ontvangen."
+          right: "Geachte mevrouw De Vries, ik hoop dat u mijn brief hebt ontvangen."
+      - id: spoken-form-in-writing
+        name: A spoken form in formal writing
+        rule: "Reductions and fillers of speech (ff, m'n, 'k, hè) do not belong in a formal text; write the full word."
+        example:
+          wrong: "Ik wil ff m'n klacht doorgeven."
+          right: "Ik wil graag mijn klacht doorgeven."
+      - id: opening-closing-mismatch
+        name: An opening and a closing of different registers
+        rule: "The opening and the closing of a letter or a message belong to the same register as its body."
+        example:
+          wrong: "Geachte heer Jansen, hierbij stuur ik u de gegevens. Groetjes, Sanne"
+          right: "Geachte heer Jansen, hierbij stuur ik u de gegevens. Met vriendelijke groet, Sanne"
+
+# The numbers that close a category (ADR-0036 §6): five right answers in a row on three days, then two
+# later corrected pieces without the mistake. Those are the defaults; only the length of a piece is
+# changed, because a recorded turn of 30 to 60 seconds is about 60 to 120 words, so a piece counts from
+# 60 words and not 80. Author's judgement, to be moved once real corrections show how often a category
+# comes back.
+closing:
+  run: 5
+  days: 3
+  cleanPieces: 2
+  minWords: 60
+
+# The cards are typed: a word has one spelling, and the second direction exists to drill it. No topic
+# is declared here: a topic is subject matter, and the deck's topics come from the learner's own
+# cards and, with a textbook, from the chapters they are on, which is what leads the practice order.
+flashcards:
+  grading: typed
+
+# Leading words ignored when matching an answer, per language: "vergadering" is accepted for "de
+# vergadering" and the other way round.
+matchArticles:
+  nl: [de, het, een, "'t"]
+  en: [the, a, an]
+
+# The practice exam (US-0037, ADR-0008): its parts in the order they are sat, each with its kind, its
+# minutes, its number of tasks and, on a keyed part only, its pass mark. Declared here and read by the
+# runtime; nothing about the exam is written into the code.
+#
+# The parts, times and numbers of tasks are read from docs/guides/b2-state-exam.md, which names its
+# sources and was itself read by an agent on 2026-12-11 and not yet checked by the architect:
+#   - Reading: 100 minutes; 6 texts and 36 questions (the site's instruction film says 35 or 36).
+#   - Listening: a maximum of 90 minutes; about 40 tasks on 5 or more texts.
+#   - Writing: 100 minutes; three kinds of task, 7–8 sentence tasks, 1–2 short and 1–2 medium ones.
+#     This declares 10, which is 8 sentence tasks, 1 short and 1 medium; the exam's own count is 9 to 12.
+#   - Speaking: 2026's regulation says a maximum of 30 minutes and 2027's says 25, which is also what
+#     the site says; this declares 25. 4 short, 8 medium and 1 long task is 13.
+#
+# THE PASS MARKS ARE THE AUTHOR'S ESTIMATE, NOT THE EXAM'S. The real exam passes a part at a scale
+# score of 500, and its raw-score equivalent is set for each exam and is not published. 0.6 is a round
+# number to say how a keyed part went against, advice for what to practise and never a forecast.
+# Writing and speaking are marked by two trained assessors, so neither carries one.
+practiceExam:
+  source: >-
+    docs/guides/b2-state-exam.md — the Staatsexamen NT2 Programma II as the examining body describes it,
+    read on 2026-12-11 by an agent and not yet checked by the architect. The pass marks of the keyed
+    parts are the skill author's estimate: the exam publishes no raw pass mark.
+  parts:
+    - kind: keyed-reading
+      minutes: 100
+      tasks: 36
+      passMark: 0.6
+    - kind: keyed-listening
+      minutes: 90
+      tasks: 40
+      passMark: 0.6
+    - kind: written
+      minutes: 100
+      tasks: 10
+    - kind: spoken
+      minutes: 25
+      tasks: 13
+
+# How this skill presents itself past the landing page: a declaration the runtime carries and the
+# viewer resolves against its own registries (ADR-0004, ADR-0009). `surfaces` is left out on purpose,
+# which offers every surface the skill has material for; a surface with none is absent either way
+# (ADR-0019), and the practice exam shows for a skill that declares one whatever `surfaces` says.
+presentation:
+  palette: blue
+  icon: graduation-cap
+  tagline: Write it, say it, hear it — and sit the exam.
