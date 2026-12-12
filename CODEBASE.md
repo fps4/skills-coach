@@ -8,6 +8,13 @@ quiz's selection rule, the reading library's filters — see
 [`docs/product/surfaces/`](docs/product/surfaces/README.md). One file per function, each written to
 be enough to rebuild it.
 
+## `architecture/` — the declared layer
+
+skills-coach's containers, modules, people and outside systems as a LikeC4 model, checked by
+`.github/workflows/architecture.yml` and read by maestro's architecture map. Read
+[`architecture/README.md`](architecture/README.md); change `model.c4` in the pull request that changes what it
+describes.
+
 ## Three packages, no workspace
 
 `api/`, `web/` and `worker/` each have their own `package.json` and lockfile and are built by their own

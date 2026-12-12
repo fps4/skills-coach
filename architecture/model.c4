@@ -1,0 +1,207 @@
+// skills-coach's declared layer (maestro ADR-0051 §2–§4).
+//
+// Read from the code on main: infra/docker/compose.yml, api/src (app, http, auth, mcp, importer),
+// worker/src (config, adapters), docs/guides/deployment.md and the workflows. It says what
+// observation cannot: who uses the product, and the systems outside it. What runs is observed by
+// maestro's runtime-service, not declared here. Change it in the pull request that changes what it
+// describes.
+//
+// skills-coach has five containers, the options its Container field offers (maestro's CONTEXT.md,
+// "Container": at most nine in a product). What a container runs on or holds is one of its modules,
+// one level in; a container whose one function is all there is declares none. A line names the module
+// it reaches, so the product's level draws it between the two containers.
+//
+// This repository is public: nothing here names a host, an account or a secret's value.
+
+model {
+
+  // --- people --------------------------------------------------------------------------------------
+
+  learner = person 'Learner' {
+    #curated
+    description 'Practises a skill: reads lessons, drills, records spoken answers and sits practice exams.'
+  }
+
+  coach = person 'Coach' {
+    #curated
+    technology 'Claude over MCP'
+    description 'A person working with Claude: authors blocks, corrects answers and recordings, and reviews a learner\'s progress through the coach surface. The runtime generates nothing itself.'
+  }
+
+  operator = person 'Operator' {
+    #curated
+    description 'Runs the named, manually dispatched tasks that publish a pack, load reading, remove a pack and move cards onto topics.'
+  }
+
+  // --- external systems ----------------------------------------------------------------------------
+
+  models = external 'Model service' {
+    technology 'Anthropic API'
+    description 'The language model the worker fills in words, corrects written answers, writes drills and writes a spoken reply with. The only model client in the product.'
+  }
+
+  transcription = external 'Transcription service' {
+    technology 'OpenAI, Deepgram or ElevenLabs'
+    description 'Turns a recording into a transcript. The worker has the three adapters and uses the one WORKER_TRANSCRIBE names; unset, the recordings queue idles.'
+  }
+
+  speech = external 'Speech service' {
+    technology 'Deepgram or ElevenLabs'
+    description 'Speaks a reply to a recording and the text of a listening article. The worker has the two adapters and uses the one WORKER_SPEECH names; unset, a reply is posted as text alone and a listening article has no audio.'
+  }
+
+  ghcr = external 'GHCR' {
+    technology 'GitHub Container Registry'
+    description 'Holds the three images the publish-images workflow builds, scans and attests on a green main. A private operations repository deploys them by digest.'
+  }
+
+  // --- other products' elements --------------------------------------------------------------------
+
+  identity = container 'identity-service' {
+    #stub
+    technology 'fps4/maestro · code: fps4/identity-service'
+    description 'maestro\'s sign-in: the OAuth issuer, its JWKS and the realm where skills-coach is an application with its learner and coach roles. A stub that stands for it.'
+    metadata {
+      stub_of 'maestro/identity'
+    }
+  }
+
+  // --- skills-coach --------------------------------------------------------------------------------
+
+  skills-coach = product 'skills-coach' {
+    technology 'fps4/skills-coach'
+    description 'A coach for learning a skill, a language first: the runtime keeps the state and the rules, and an external coach and a worker bring the judgement.'
+
+    // the learner's surface
+    learner-web = container 'learner web' {
+      technology 'Next.js 15, Node 20'
+      description 'The server-rendered learner surface, in Dutch and English. Signs the learner in, keeps the session cookie, and proxies /api/* to the runtime api, turning the cookie into a bearer token.'
+    }
+
+    // the runtime
+    api = container 'runtime api' {
+      technology 'Fastify, Node 20'
+      description 'Domain rules, persistence and the three surfaces. It holds no model client, owns no identity, and only verifies tokens.'
+
+      learner-api = module 'learner API' {
+        technology 'Fastify, /api/v1'
+        description 'The learner surface: lessons and drills, reading, recordings, practice exams, search and progress. Scoped to the calling learner.'
+      }
+      coach-api = module 'coach API' {
+        technology 'Fastify, /coach/v1'
+        description 'The coach surface and the worker\'s: briefs, publishing blocks and packs, submissions and corrections, and the queues the worker reads, with the audio it posts back.'
+      }
+      mcp = module 'MCP endpoint' {
+        technology 'MCP over HTTP, /mcp'
+        description 'The coach surface as MCP tools: a second caller of the same services, with the same capability gate and audit trail.'
+      }
+      auth = module 'token verification' {
+        technology 'JWKS, RS256'
+        description 'Verifies every bearer token against the issuer\'s published keys and maps its role to capabilities.'
+      }
+      server = module 'api server' {
+        technology 'Node.js process, container image'
+        description 'The process that wires the surfaces together and answers /health and /ready; the image the pipeline publishes as skills-coach-api.'
+      }
+    }
+
+    // the worker
+    worker = container 'worker' {
+      technology 'Node 20, polling'
+      description 'The one place a model is called. Signs in as its own client with the worker role, and works the queues through the coach surface: words, written answers, requests for drills, recordings and listening texts. Opt-in; without a model key or a client secret it idles and says so. Transcription and speech are idle until a service is configured.'
+    }
+
+    // the store
+    database = container 'database' {
+      technology 'MongoDB 7'
+      description 'The single store and the only copy of content, learner state and history. A nightly dump to the host\'s disk is infra/docker/backup.sh, run from the host\'s crontab.'
+
+      collections = module 'collections' {
+        technology 'MongoDB'
+        description 'Content (packs, blocks, lessons, drills, articles), learner state, the coaching loop (submissions, corrections, error log, recordings) and the audit events, with their indexes.'
+        style {
+          shape storage
+        }
+      }
+      audio-store = module 'audio store' {
+        technology 'MongoDB GridFS'
+        description 'The audio itself: recordings and the audio of listening texts, in GridFS beside their records. A recording\'s audio is deleted thirty days after its analysis.'
+        style {
+          shape bucket
+        }
+      }
+    }
+
+    // the operator's tasks
+    operator-tasks = container 'operator tasks' {
+      technology 'npm scripts in the api image, dispatched from the operations repository'
+      description 'publish-pack and load-reading publish through the coach API with a coach token minted on the host; remove-pack and retopic-cards run with the api container\'s own environment and reach the database. Dry by default.'
+    }
+  }
+
+  // --- connections ---------------------------------------------------------------------------------
+
+  // the learner, sign-in and the runtime
+  learner -[calls]-> skills-coach.learner-web 'uses' {
+    #curated
+    technology 'HTTPS'
+  }
+  skills-coach.learner-web -[calls]-> skills-coach.api.learner-api 'forwards /api/*' {
+    technology 'HTTP, bearer token'
+  }
+  skills-coach.learner-web -[calls]-> identity 'signs in, refreshes' {
+    technology 'HTTPS: OAuth 2 password grant'
+  }
+  skills-coach.api.auth -[calls]-> identity 'fetches the JWKS' {
+    technology 'HTTPS: JWKS'
+  }
+
+  // the coach
+  coach -[calls]-> skills-coach.api.mcp 'authors and corrects' {
+    #curated
+    technology 'MCP over HTTP'
+  }
+  coach -[calls]-> skills-coach.api.coach-api 'authors and corrects' {
+    #curated
+    technology 'HTTPS'
+  }
+
+  // the runtime's store
+  skills-coach.api.learner-api -[stores]-> skills-coach.database.collections 'learner state, content, audit'
+  skills-coach.api.learner-api -[stores]-> skills-coach.database.audio-store 'keeps recorded answers, reads listening audio'
+  skills-coach.api.coach-api -[stores]-> skills-coach.database.collections 'content, corrections, queues, audit'
+  skills-coach.api.coach-api -[stores]-> skills-coach.database.audio-store 'hands out recordings, keeps listening audio'
+  skills-coach.api.mcp -[stores]-> skills-coach.database.collections 'content, corrections, audit'
+
+  // the worker
+  skills-coach.worker -[calls]-> identity 'signs in as its own client' {
+    technology 'HTTPS: OAuth 2 client credentials'
+  }
+  skills-coach.worker -[calls]-> skills-coach.api.coach-api 'reads its queues, posts words, corrections, drills, replies and audio' {
+    technology 'HTTP, bearer token'
+  }
+  skills-coach.worker -[calls]-> models 'fills in words, corrects, writes drills and replies' {
+    technology 'HTTPS'
+  }
+  skills-coach.worker -[calls]-> transcription 'transcribes a recording' {
+    technology 'HTTPS'
+  }
+  skills-coach.worker -[calls]-> speech 'speaks a reply and a listening text' {
+    technology 'HTTPS'
+  }
+
+  // the operator
+  operator -[calls]-> skills-coach.operator-tasks 'dispatches' {
+    #curated
+  }
+  skills-coach.operator-tasks -[calls]-> skills-coach.api.coach-api 'publishes a pack, loads reading' {
+    technology 'HTTP, coach token'
+  }
+  skills-coach.operator-tasks -[stores]-> skills-coach.database.collections 'removes a pack, moves cards onto topics'
+  skills-coach.operator-tasks -[stores]-> skills-coach.database.audio-store 'removes a pack\'s listening audio'
+
+  // the pipeline
+  skills-coach.learner-web -[stores]-> ghcr 'image pushed by publish-images'
+  skills-coach.api.server -[stores]-> ghcr 'image pushed by publish-images'
+  skills-coach.worker -[stores]-> ghcr 'image pushed by publish-images'
+}

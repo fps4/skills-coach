@@ -1,0 +1,38 @@
+// skills-coach's views: the landscape, skills-coach's containers inside its boundary, and each
+// container's modules, for local preview and CI. The console composes its own views across products
+// (maestro ADR-0051 §5), so nothing here is a word on its pages.
+
+views {
+
+  view index {
+    title 'Landscape'
+    description 'skills-coach, the people who use it and the systems it talks to. Zoom into skills-coach to see its containers.'
+
+    include *
+    include
+      skills-coach with {
+        navigateTo skills-coach
+      }
+  }
+
+  view skills-coach of skills-coach {
+    title 'skills-coach'
+    description 'skills-coach\'s five containers inside its boundary, and what they talk to outside it. Zoom into a container to see its modules.'
+
+    include *
+  }
+
+  view api of skills-coach.api {
+    title 'runtime api'
+    description 'The runtime api\'s modules, and what talks to them.'
+
+    include *
+  }
+
+  view database of skills-coach.database {
+    title 'database'
+    description 'The database\'s modules, and what reaches them.'
+
+    include *
+  }
+}

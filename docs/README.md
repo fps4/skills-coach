@@ -15,6 +15,8 @@ Start with [`../CODEBASE.md`](../CODEBASE.md) for the repository map and
 
 - [`architecture/overview.md`](architecture/overview.md) — system context and containers
 - [`architecture/data-model.md`](architecture/data-model.md) — collections, relationships, indexes
+- [`../architecture/`](../architecture/README.md) — the declared architecture in LikeC4: containers, modules,
+  people and outside systems, checked on every pull request by `.github/workflows/architecture.yml`
 
 ### Decisions
 

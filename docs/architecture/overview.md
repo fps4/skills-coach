@@ -6,6 +6,10 @@ date: 2026-08-01
 
 # Architecture overview
 
+The same containers, their modules, the people and the outside systems are declared as a model in
+[`../../architecture/`](../../architecture/README.md), which CI checks and maestro's architecture map
+reads. Change it in the pull request that changes what it describes.
+
 ## System context
 
 ```
