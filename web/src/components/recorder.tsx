@@ -106,6 +106,8 @@ export function Recorder({
   const [problem, setProblem] = useState<Problem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  /** Where focus goes once the next screen is drawn. A new object each time, so asking twice for the same place is heard. */
+  const [focusRequest, setFocusRequest] = useState<{ target: FocusTarget } | null>(null);
 
   const mounted = useRef(false);
   const startToken = useRef(0);
@@ -114,7 +116,6 @@ export function Recorder({
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const startedAt = useRef(0);
   const lastAnnounced = useRef(0);
-  const focusNext = useRef<FocusTarget | null>(null);
   /** How long the take ran and whether the limit ended it, read by the recorder's stop event. */
   const pending = useRef<{ elapsed: number; atLimit: boolean }>({ elapsed: 0, atLimit: false });
 
@@ -178,11 +179,14 @@ export function Recorder({
     return () => URL.revokeObjectURL(takeUrl);
   }, [takeUrl]);
 
-  // Move focus to where the learner is carried on, since the button they pressed is gone.
+  // Move focus to where the learner is carried on, since the button they pressed is gone. The place is
+  // asked for in state, in the same update that draws the next screen, so the effect that follows it
+  // always finds that screen's element. (It was a ref read in an effect keyed on the phase: when the
+  // learner pressed Stop before React had run the previous phase's effect, that old effect took the
+  // request, found no element yet, and dropped it — and focus stayed on the page's body.)
   useEffect(() => {
-    const target = focusNext.current;
-    if (!target) return;
-    focusNext.current = null;
+    if (!focusRequest) return;
+    const { target } = focusRequest;
     const element =
       target === 'record'
         ? recordButton.current
@@ -192,7 +196,7 @@ export function Recorder({
             ? takeHeading.current
             : sentLine.current;
     element?.focus();
-  }, [phase]);
+  }, [focusRequest]);
 
   const finishTake = (chunks: Blob[], declaredType: string, elapsedMs: number, atLimit: boolean): void => {
     if (!mounted.current) return;
@@ -203,13 +207,13 @@ export function Recorder({
     if (problemWith === 'empty') {
       setProblem({ text: t.emptyTake });
       setPhase('idle');
-      focusNext.current = 'record';
+      setFocusRequest({ target: 'record' });
       return;
     }
     if (problemWith === 'type') {
       setProblem({ text: t.wrongType.replace('{type}', mediaType || '?') });
       setPhase('idle');
-      focusNext.current = 'record';
+      setFocusRequest({ target: 'record' });
       return;
     }
 
@@ -220,7 +224,7 @@ export function Recorder({
     const time = formatLength(lengthToSend(elapsedMs));
     // At the limit the learner is told by the notice, which is itself a live region.
     setAnnouncement(atLimit ? '' : t.announceStopped.replace('{time}', time));
-    focusNext.current = 'take';
+    setFocusRequest({ target: 'take' });
   };
 
   const stop = (atLimit: boolean): void => {
@@ -263,7 +267,7 @@ export function Recorder({
                 : t.microphoneOther,
       });
       setPhase('idle');
-      focusNext.current = 'record';
+      setFocusRequest({ target: 'record' });
       return;
     }
     // The learner left, or pressed again, while the browser was asking: the microphone is not kept.
@@ -286,7 +290,7 @@ export function Recorder({
       releaseMicrophone();
       setProblem({ text: t.recorderFailed });
       setPhase('idle');
-      focusNext.current = 'record';
+      setFocusRequest({ target: 'record' });
       return;
     }
 
@@ -301,7 +305,7 @@ export function Recorder({
       if (!mounted.current) return;
       setProblem({ text: t.recorderFailed });
       setPhase('idle');
-      focusNext.current = 'record';
+      setFocusRequest({ target: 'record' });
     };
     active.onstop = () => {
       recorder.current = null;
@@ -318,7 +322,7 @@ export function Recorder({
       releaseMicrophone();
       setProblem({ text: t.recorderFailed });
       setPhase('idle');
-      focusNext.current = 'record';
+      setFocusRequest({ target: 'record' });
       return;
     }
 
@@ -327,7 +331,7 @@ export function Recorder({
     setSeconds(0);
     setAnnouncement(t.announceStart);
     setPhase('recording');
-    focusNext.current = 'stop';
+    setFocusRequest({ target: 'stop' });
 
     timer.current = setInterval(() => {
       const elapsed = Date.now() - startedAt.current;
@@ -352,7 +356,7 @@ export function Recorder({
     setNotice(null);
     setAnnouncement(t.discarded);
     setPhase('idle');
-    focusNext.current = 'record';
+    setFocusRequest({ target: 'record' });
   };
 
   const send = async (): Promise<void> => {
@@ -371,7 +375,7 @@ export function Recorder({
       setNotice(null);
       setSent(result.recording);
       setPhase('sent');
-      focusNext.current = 'sent';
+      setFocusRequest({ target: 'sent' });
     } catch (cause) {
       if (!mounted.current) return;
       // The take stays: the learner can send it again or discard it.
@@ -391,7 +395,7 @@ export function Recorder({
     setProblem(null);
     setAnnouncement('');
     setPhase('idle');
-    focusNext.current = 'record';
+    setFocusRequest({ target: 'record' });
   };
 
   const max = formatLength(MAX_RECORDING_SECONDS);

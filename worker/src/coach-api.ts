@@ -13,6 +13,7 @@ import type {
   Usage,
 } from './correction.js';
 import type { DrillsPost, QueuedDrillRequest } from './drills.js';
+import type { ListeningAudioPost, QueuedListeningAudio } from './listening.js';
 import type { ReplyPost } from './reply.js';
 
 export interface CoachApiConfig {
@@ -20,6 +21,14 @@ export interface CoachApiConfig {
   tokenUrl: string;
   clientId: string;
   clientSecret: string;
+}
+
+/** A body that is bytes, sent as they are with their own type, where the others are JSON. */
+class RawBody {
+  constructor(
+    readonly bytes: Uint8Array,
+    readonly mediaType: string,
+  ) {}
 }
 
 export class CoachApiError extends Error {
@@ -122,6 +131,23 @@ export class CoachApi {
     await response.text();
   }
 
+  /** The listening texts waiting for their audio, oldest first: the words and their language, never the learner. */
+  async listListeningAudio(limit: number): Promise<QueuedListeningAudio[]> {
+    const body = (await this.call('GET', `/coach/v1/listening-audio?limit=${limit}`)) as {
+      requests: QueuedListeningAudio[];
+    };
+    return body.requests;
+  }
+
+  /** The audio as the body, in its own type, with its cost in the query. `409` once another has posted: the caller lets it go. */
+  async postListeningAudio(requestId: string, post: ListeningAudioPost): Promise<void> {
+    const { model, costUsd, audioSeconds } = post.usage;
+    const query = new URLSearchParams({ model, costUsd: String(costUsd), audioSeconds: String(audioSeconds) });
+    const path = `/coach/v1/listening-audio/${encodeURIComponent(requestId)}?${query.toString()}`;
+    const response = await this.send('POST', path, new RawBody(post.audio, post.mediaType), 60_000);
+    await response.text();
+  }
+
   private async call(method: string, path: string, body?: unknown): Promise<unknown> {
     return (await this.send(method, path, body)).json();
   }
@@ -132,9 +158,13 @@ export class CoachApi {
       method,
       headers: {
         authorization: `Bearer ${token}`,
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(body === undefined
+          ? {}
+          : { 'content-type': body instanceof RawBody ? body.mediaType : 'application/json' }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined
+        ? {}
+        : { body: body instanceof RawBody ? (body.bytes as unknown as ArrayBuffer) : JSON.stringify(body) }),
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status === 401) this.token = undefined;

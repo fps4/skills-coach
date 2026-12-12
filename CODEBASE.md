@@ -188,7 +188,10 @@ worker/src/
                  more with what was wrong, and the cost of both calls is posted (ADR-0035 §4 step 4, §6)
   speak.ts       the speech port: a text and a language in, audio (WAV, its length read from the file), characters
                  and cost out, or a failure that says retry or give up — never a throw; the listening texts' audio
-                 goes through the same port (ADR-0035 §4, §5)
+                 goes through the same port (`listening.ts`; ADR-0035 §4, §5)
+  listening.ts   the listening-audio queue's step: a text split at sentence ends into parts the speech service takes,
+                 each spoken through the port, the parts joined into one WAV file and posted with its cost; a part
+                 already paid for is kept for a retry; audio past the api's 10 MB is never posted (US-0027, ADR-0035 §1)
   speak-prices.ts  the price table for speech, per thousand characters (`WORKER_SPEECH_PRICES`)
   drills.ts      what a request for drills asks of the model and what may be posted: the prompt (the mistake
                  and the category's rule in delimited blocks, the first drill from the mistake's sentence), the

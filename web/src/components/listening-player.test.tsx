@@ -73,7 +73,8 @@ describe('ListeningPlayer', () => {
     const player = await screen.findByLabelText(`${t.play}: Luister: een verhuizing`);
     expect(player).toBeInstanceOf(HTMLAudioElement);
     expect((player as HTMLAudioElement).controls).toBe(true);
-    expect(play).toHaveBeenCalled();
+    // Playing starts in an effect, which runs after the player is on the page.
+    await waitFor(() => expect(play).toHaveBeenCalled());
   });
 
   it('keeps no audio in browser storage', async () => {
@@ -111,6 +112,9 @@ describe('ListeningPlayer', () => {
     await waitFor(() => expect(clientBlob).toHaveBeenCalledTimes(1));
     const player = (await screen.findByLabelText(`${t.play}: Luister: een verhuizing`)) as HTMLAudioElement;
 
+    // The audio starts by itself once it is there, in an effect after the player is drawn: let that
+    // happen before counting, or it is counted as the second play.
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
     player.currentTime = 7;
     play.mockClear();
     fireEvent.click(screen.getByRole('button', { name: t.replay }));

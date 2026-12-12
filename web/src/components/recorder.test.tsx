@@ -183,6 +183,27 @@ describe('recording and listening back', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByText(t.takeTitle)));
   });
 
+  it('still moves focus to the take when Stop is pressed the moment the button is drawn, before React has run its effects', async () => {
+    show();
+    await waitFor(() => expect(record().hasAttribute('disabled')).toBe(false));
+    fireEvent.click(record());
+    // Press Stop from the DOM's own change callback: the button is on the page, and nothing React
+    // schedules for after the paint (the effects of the screen just drawn) has had a turn yet.
+    await new Promise<void>((pressed) => {
+      const watch = new MutationObserver(() => {
+        const stop = screen.queryByRole('button', { name: t.stop });
+        if (!stop) return;
+        watch.disconnect();
+        fireEvent.click(stop);
+        pressed();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+
+    await screen.findByRole('button', { name: t.send });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText(t.takeTitle)));
+  });
+
   it('stops every track of the microphone when recording ends', async () => {
     show();
     await takeOne();
