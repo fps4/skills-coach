@@ -16,6 +16,7 @@ import { CoachApi } from './coach-api.js';
 import { taskModels, workerClient } from './config.js';
 import { ClaudeAnswerCorrector } from './corrector.js';
 import { ClaudeDrillModel, ModelDrillWriter } from './drill-writer.js';
+import { ListeningAudioWorker, bytesPerCharacter, partCharacters, startNote } from './listening.js';
 import { costOf, priceTable } from './prices.js';
 import { ClaudeReplyWriter } from './reply-writer.js';
 import { SpeechTurn, type Replier } from './speech-turn.js';
@@ -136,6 +137,15 @@ async function main(): Promise<void> {
     log.warn('replies idle: WORKER_SPEECH cannot be used', { problem: speaking.problem });
   }
 
+  // The audio of a listening text goes through the same speech port; with no service the queue is not read, said once.
+  const listeningPart = partCharacters(process.env);
+  if (listeningPart.problem) log.warn(listeningPart.problem);
+  const listeningBytes = bytesPerCharacter(process.env);
+  if (listeningBytes.problem) log.warn(listeningBytes.problem);
+  const listening = new ListeningAudioWorker(api, log, Date.now, listeningPart.value, listeningBytes.value);
+  const note = startNote(speaking);
+  log[note.level](note.msg, note.fields);
+
   log.info('worker started', {
     models: MODELS,
     pollSeconds: POLL_MS / 1000,
@@ -176,6 +186,18 @@ async function main(): Promise<void> {
                 if (result.corrected + result.replied + result.failed > 0) {
                   log.info('cycle done', { queue: 'recordings', ...result });
                 }
+              },
+            },
+          ]
+        : []),
+      // Only with a speech service to work through; without one the queue is not even read.
+      ...(speaking.kind === 'ready'
+        ? [
+            {
+              queue: 'listening audio',
+              run: async () => {
+                const result = await listening.cycle(speaking.speaker);
+                if (result.posted + result.failed > 0) log.info('cycle done', { queue: 'listening audio', ...result });
               },
             },
           ]
