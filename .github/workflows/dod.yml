@@ -137,6 +137,9 @@ jobs:
       - name: Dry-run import of the demo pack
         working-directory: api
         run: npm run import:pack -- --source ../skills/demo-conversation-nl --dry-run
+      - name: Dry-run publish of the committed Dutch skill's manifest
+        working-directory: api
+        run: npm run import:pack -- --source ../skills/nederlands-b2 --manifest-only --dry-run
       - name: Validate every committed pack manifest
         working-directory: api
         run: npm run validate:manifests

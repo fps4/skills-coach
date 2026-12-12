@@ -33,6 +33,10 @@ All read on **2026-12-11** by an agent. A source's own date, where it shows one,
 The undated site pages (S1 to S4) describe the exam as the site shows it on the day read. The two
 regulations (R26, R27) are the binding text for their year.
 
+`skills/nederlands-b2/skill.yaml` declares these parts as its practice exam and names this guide as its
+source; a unit test (`api/tests/unit/skill-nederlands-b2.test.ts`) reads the figures off this page, so a
+change to one without the other fails the build.
+
 ## The four parts at a glance
 
 Every cell is followed by its source (see the table above) and was read on 2026-12-11.

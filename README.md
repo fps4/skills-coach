@@ -75,6 +75,8 @@ make typecheck   # tsc --noEmit for api and web
 | `web/` | Next.js learner surface, UI in Dutch and English |
 | `skills/<id>/` | One folder per skill: `skill.yaml` (the manifest) and `guides/*.md` (the reference guides its cards are written from) |
 | `skills/demo-conversation-nl/` | A small synthetic skill so the app runs out of the box |
+| `skills/nederlands-b2/` | The Dutch skill for B2 and the state exam: the method only, its error categories and its practice exam's parts |
+| `skills/woordtrainer-nl/` | The word deck: Dutch words practised both ways |
 | `infra/docker/` | Compose stack for local development and CI, and the images `publish-images` publishes |
 | `docs/` | Product intent, architecture, decisions, API reference, guides |
 
