@@ -7,9 +7,11 @@ shape rather than from memory ([US-0038](https://maestro.fps4.nl/artifacts/art-e
 [UC-22](https://maestro.fps4.nl/artifacts/art-9rtxdgatyq); it feeds the exam declaration of a skill's
 manifest, [ADR-0008](https://maestro.fps4.nl/artifacts/art-t2qgkftbmq)).
 
-> **Status: read by an agent on 2026-12-11 and not yet checked by the architect.** Every figure below
-> was read by a research agent from the sources listed next and recorded as read. Nothing was added
-> from memory. Until the architect has checked it against the sources, treat it as a reading, not as
+> **Status: read by an agent on 2026-12-11, read again by a second agent on 2026-12-12, and not yet
+> checked by the architect.** Every figure below was read by a research agent from the sources listed
+> next and recorded as read. Nothing was added from memory. A second agent, which had not written this
+> page, compared each claim with the same sources the next day: it confirmed the figures and found
+> three points to correct, which are marked "second reading" where they stand. Until the architect has checked it against the sources, treat it as a reading, not as
 > the exam's rules. Where two sources disagree, or a figure is not stated, that is recorded as a
 > disagreement or a gap and not settled here.
 
@@ -40,7 +42,7 @@ Every cell is followed by its source (see the table above) and was read on 2026-
 | Part | Time | Tasks | Kind | Marked by | Pass mark |
 |---|---|---|---|---|---|
 | **Lezen** (reading) | 100 minutes in 2026 and 2027 [R26, R27, S1] | 6 texts, 36 questions [S1]; the instruction film says "35 of 36" (see [Disagreements](#disagreements)) | Always multiple choice [S1] | Computer, one point per correct answer [S2] | Scale score of at least 500 [S2]; raw-score equivalent not published |
-| **Luisteren** (listening) | "maximaal 90 minuten" in 2026 and 2027 [R26, R27] | About 40 tasks on 5 or more listening texts, 1 to 3 of them films [S1] | Multiple choice with three options, 25 seconds to read, played once [S1] | Computer, one point per correct answer [S2] | Scale score of at least 500 [S2]; raw-score equivalent not published |
+| **Luisteren** (listening) | "maximaal 90 minuten" in 2026 and 2027 [R26, R27] | About 40 tasks on 5 or more listening texts, 1 to 3 of them films [S1] | Multiple choice with three options (the film says three or four), 25 seconds to read, played once [S1] | Computer, one point per correct answer [S2] | Scale score of at least 500 [S2]; raw-score equivalent not published |
 | **Schrijven** (writing) | 100 minutes in 2026 and 2027 [R26, R27, S1] | "Zinstaak (7-8 opdrachten)", "Korte schrijftaak (1-2 opdrachten)", "Middellange schrijftaak (1-2 opdrachten)" [S1] | Typed answers | Two trained assessors [S2] | Scale score of at least 500 [S2]; raw-score equivalent not published |
 | **Spreken** (speaking) | 2026: "maximaal 30 minuten" [R26]; 2027: "duurt 25 minuten" [R27]; site: "ongeveer 25 minuten" [S1] | 4 short, 8 medium and 1 long speaking task [S1] | Spoken answers into a microphone | Two trained assessors [S2] | Scale score of at least 500 [S2]; raw-score equivalent not published |
 
@@ -59,7 +61,8 @@ Every cell is followed by its source (see the table above) and was read on 2026-
 
 - **Time.** "maximaal 90 minuten" in 2026 and in 2027 [R26, R27].
 - **Tasks.** "ongeveer 40 opdrachten bij 5 of meer luisterteksten", with "1-3 filmpjes" [S1]. Multiple
-  choice with three options; 25 seconds to read the question; each text is played once [S1].
+  choice with three options in the page's text, "drie of vier" in its instruction film (disagreement,
+  below; second reading); 25 seconds to read the question; each text is played once [S1].
 - **How it is taken.** On a computer with headphones; "mag u geen woordenboek gebruiken" [S1].
 - **Marking.** By computer, one point per correct answer [S2].
 
@@ -94,6 +97,8 @@ Every cell is followed by its source (see the table above) and was read on 2026-
 - **The scale itself varies.** The candidates' page says the range is "niet voor alle onderdelen en op
   elke examendag hetzelfde"; on average Lezen runs 200 to 700, Luisteren 100 to 800, Spreken 100 to
   800 and Schrijven 250 to 750 [S4].
+- **Each part has its own result.** The result of each part is "voldoende" or "onvoldoende" [R26 and
+  R27, article 11; second reading], so the score of 500 is reached per part.
 - **Parts are taken and passed separately.** The exam is taken "in vier afzonderlijke zittingen" [R26].
   "Als u slaagt voor een onderdeel, dan kunt u een certificaat opvragen" [S3]. The diploma needs all
   four parts. "De certificaten en het diploma zijn onbeperkt geldig" [S3].
@@ -113,6 +118,8 @@ Recorded as found. None is settled here.
    instruction film on the same page says "35 of 36 meerkeuzevragen".
 2. **Length of the speaking part in 2026.** R26 says "maximaal 30 minuten"; the site (S1) says
    "ongeveer 25 minuten". For 2027, R27 says "duurt 25 minuten", which agrees with the site.
+3. **Number of options in a listening question.** The text of S1 says three; the instruction film on
+   the same page says "drie of vier" (second reading).
 
 ## Not found, or not read
 
@@ -126,10 +133,13 @@ Recorded as found. None is settled here.
 - **No expiry rule for combining certificates** was found. That none exists is inferred from
   "onbeperkt geldig" [S3].
 - **Not read:** wetten.overheid.nl (the *Staatsexamenbesluit Nt2* and the *Regeling
-  beoordelingsnormen*) and cvte.nl.
+  beoordelingsnormen*); the second reading could not open it either. cvte.nl was read on 2026-12-12 and
+  states nothing about the format.
+- **Not in this page, and stated by the sources** (second reading): Schrijven and Spreken give one or
+  more points per question [S2]; some writing tasks state a number of words and show a word counter
+  [S1, instruction film]; what the exam costs and when a result comes are on DUO's pages, which were
+  not recorded here.
 - **No "informatieboekje"** was found.
-- **Whether the 500 applies to each part's own score** is not stated in so many words in what was
-  read; it is read so because the parts are passed and certified separately [R26, S3]. To be checked.
 
 ## What this means for the Strategy's assumption A4
 
@@ -137,10 +147,8 @@ Recorded as found. None is settled here.
 (reading, listening, writing, speaking), and its speaking part is recorded answers to prompts, not a
 live conversation. As read, it holds: there are four parts, taken in separate sittings and passed
 separately [R26, S3], and the speaking part is answered on a computer into a microphone, in
-timed tasks of 20 seconds, 30 seconds and two minutes [S1]. The sources read do not use the words
-"recorded answers" or say there is no live examiner; that the tasks are recorded answers is the
-reading of "headphones and microphone, to the computer" with fixed seconds per task. The architect
-checks this when checking the record.
+timed tasks of 20 seconds, 30 seconds and two minutes [S1]. The site says so itself: "U praat niet
+tegen een persoon." [S1; second reading]. The architect checks this when checking the record.
 
 ## What this means for the practice exam (for the architect to decide)
 
