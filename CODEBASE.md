@@ -35,6 +35,10 @@ api/src/
     practice-exam.ts   a skill's practice exam declared in its manifest: parts of four kinds, each with minutes,
                        tasks and, on a keyed part only, a pass mark; the rules and the messages that name the
                        part and the field (US-0037)
+    practice-exam-sitting.ts  a sitting of that exam: each part drawn in whole groups from what is loaded (a task once
+                       in a sitting, a part that cannot be filled named), the clock (open from its start for its minutes,
+                       the next part only when asked), whether an answer can be taken, and a keyed part's result against
+                       its pass mark — time and randomness passed in, nothing stored (US-0036)
     flashcards.ts      a card answered typed or self-graded, per pack; the reveal and learn mode, which
                        record nothing; the one builder every card payload goes through (ADR-0027)
     topics.ts          a card's topic is its group: the filter, a deck's topics with their counts, and the
@@ -110,6 +114,11 @@ api/src/
     usage.ts           model spend: a post's `usage` filed per learner and week, the learner's week added
                        up when read, and the learners past the weekly limit whose items the queues
                        leave out (ADR-0035 §7)
+    practice-exams.ts  a sitting of a skill's practice exam: drawn from the learner's loaded material, the clock kept in
+                       the runtime and every write naming the part open and the task unanswered, so a late answer, a replay
+                       and two at once are refused by the store; a written answer enters the written-answer queue and a
+                       spoken one the recordings queue; the result derived on read, a sitting stored with no score and kept
+                       out of the archive (US-0036)
     listening.ts       a listening article's keyed questions, filed as the learner's own `mcq` items in their
                        own block, answered through the drills (US-0029)
     reading.ts         a learner's own library of articles: parallel text, loaded for one

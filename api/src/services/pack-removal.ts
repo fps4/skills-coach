@@ -8,7 +8,7 @@
  * (ADR-0022) — and it is only ever reached through an explicit flag.
  *
  * What goes: the pack, its blocks, lessons and drill items, and every learner's enrollment, drill
- * state, attempts, submissions and the corrections on them, error log, block reviews, quiz sittings,
+ * state, attempts, submissions and the corrections on them, error log, block reviews, quiz sittings, practice exam sittings,
  * reading library, read marks and recorded answers (audio included) in it. What stays: the audit trail, which records that things
  * happened and is bounded by its own TTL, and every learner's menu — which simply stops placing a
  * pack they are no longer enrolled in (ADR-0021).
@@ -39,6 +39,7 @@ export async function countPackFootprint(ctx: ServiceContext, packId: string): P
     drillDisputes: await c.drillDisputes.countDocuments({ packId }),
     blockReviews: await c.blockReviews.countDocuments({ blockId: { $in: blockIds } }),
     quizSessions: await c.quizSessions.countDocuments({ packId }),
+    practiceExams: await c.practiceExams.countDocuments({ packId }),
     articles: await c.articles.countDocuments({ packId }),
     readingState: await c.readingState.countDocuments({ packId }),
     bookState: await c.bookState.countDocuments({ packId }),
@@ -65,6 +66,7 @@ export async function removePackWithHistory(ctx: ServiceContext, packId: string)
     fineCategoryState: (await c.fineCategoryState.deleteMany({ packId })).deletedCount,
     drillDisputes: (await c.drillDisputes.deleteMany({ packId })).deletedCount,
     quizSessions: (await c.quizSessions.deleteMany({ packId })).deletedCount,
+    practiceExams: (await c.practiceExams.deleteMany({ packId })).deletedCount,
     readingState: (await c.readingState.deleteMany({ packId })).deletedCount,
     bookState: (await c.bookState.deleteMany({ packId })).deletedCount,
     // The audio too, from GridFS: a pack's removal is its people's history gone, and a voice is theirs.

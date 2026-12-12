@@ -137,6 +137,7 @@ on read.
 | `errorLog` | derived | `(learnerId, packId, category)` unique |
 | `blockReviews` | derived | `(blockId, learnerId)` unique |
 | `quizSessions` | random | `(learnerId, startedAt)` · `(learnerId, blockId, startedAt)` |
+| `practiceExams` | random | `(learnerId, packId, createdAt)` |
 | `recordings` | random | `(status, createdAt)` — the queue · `(learnerId, createdAt)` · `(audioKept, analysedAt)` — the clean-up |
 | `recordings.files`, `recordings.chunks` | GridFS | the audio itself, named by the recording's id; deleted 30 days after the analysis |
 | `auditEvents` | random | `at` **TTL** · `(actor.subject, at)` |
@@ -151,6 +152,10 @@ derived from them**. The score, the per-category breakdown and anything resembli
 computed on read, exactly as error-log status is, so they cannot disagree with the answers behind
 them. A stored score would also be a persisted judgement about a person, which
 [`../../AGENTS.md`](../../AGENTS.md) rules out.
+
+A `practiceExams` document (US-0036) holds a sitting's draw, its answers and its clock, and no score: a keyed part's share is graded from the draw
+and the answers on every read, and a written or spoken part's corrections are those of the submission or recording its answer became. It is not in
+the learner's archive, and removing a pack removes it.
 
 `(status, createdAt)` is the coach's work queue, oldest first. The unique index on
 `corrections.submissionId` is what makes double-correction a `409` rather than a duplicate history.

@@ -48,6 +48,8 @@ export async function createArticleAnswers(
   learnerId: string,
   articleId: string,
   input: CreateArticleAnswersInput,
+  /** A practice exam's sitting names the submission before it is stored, so the sitting can be told first (US-0036). */
+  { submissionId }: { submissionId?: string } = {},
 ): Promise<Submission> {
   const parsed = createArticleAnswersSchema.parse(input);
   const article = await ctx.store.collections.articles.findOne({ _id: articleId, learnerId });
@@ -67,7 +69,7 @@ export async function createArticleAnswers(
   if (new Set(ids).size !== ids.length) throw invalid('a question can be answered once in a hand-in');
 
   const doc: SubmissionDoc = {
-    _id: newEventId(),
+    _id: submissionId ?? newEventId(),
     learnerId,
     packId: article.packId,
     source: { kind: 'article', id: articleId },

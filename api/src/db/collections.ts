@@ -33,6 +33,7 @@ import type { DrillRequestStatus, Mistake } from '../domain/drill-request.js';
 import type { FineCategoryState } from '../domain/fine-category-state.js';
 import type { TermRequestStatus, TermSuggestion } from '../domain/term-request.js';
 import type { RecordingPrompt, RecordingStatus } from '../domain/recordings.js';
+import type { SittingPart } from '../domain/practice-exam-sitting.js';
 
 export const COLLECTIONS = {
   packs: 'packs',
@@ -58,6 +59,7 @@ export const COLLECTIONS = {
   usage: 'usage',
   recordings: 'recordings',
   listeningAudio: 'listeningAudio',
+  practiceExams: 'practiceExams',
   auditEvents: 'auditEvents',
 } as const;
 
@@ -273,6 +275,29 @@ export interface ListeningAudioDoc {
   storedAt?: Date;
 }
 
+/**
+ * A sitting of a practice exam (US-0036): the draw, the answers and the clock, and nothing else. There is
+ * no score here and no field a score could be read from: what a part came to is worked out from the
+ * draw and the answers every time it is read (`domain/practice-exam-sitting.ts`). The id is random.
+ */
+export interface PracticeExamDoc {
+  _id: string;
+  learnerId: string;
+  packId: string;
+  /** Where the declared parts were read from, copied from the manifest at the start. */
+  source: string;
+  createdAt: Date;
+  /** In the order sat. Each part holds its own declaration as it was when the sitting began. */
+  parts: SittingPart[];
+  /**
+   * Set while the sitting may be under way, so that a learner holds at most one such sitting of a skill:
+   * a unique index on it is what makes two starts at once leave one. It is a lock and says nothing of the
+   * learner: it is cleared, when the next start finds the sitting over (`sittingOver`), and until then may
+   * outlast the sitting, so nothing reads it as a state.
+   */
+  underway?: true;
+}
+
 /** Append-only. Bounded by a TTL index rather than by pruning logic (ADR-0003). */
 export interface AuditEventDoc {
   _id: string;
@@ -307,6 +332,7 @@ export interface Collections {
   usage: Collection<UsageDoc>;
   recordings: Collection<RecordingDoc>;
   listeningAudio: Collection<ListeningAudioDoc>;
+  practiceExams: Collection<PracticeExamDoc>;
   auditEvents: Collection<AuditEventDoc>;
 }
 
@@ -347,6 +373,7 @@ export function collections(db: Db): Collections {
     usage: db.collection<UsageDoc>(COLLECTIONS.usage),
     recordings: db.collection<RecordingDoc>(COLLECTIONS.recordings),
     listeningAudio: db.collection<ListeningAudioDoc>(COLLECTIONS.listeningAudio),
+    practiceExams: db.collection<PracticeExamDoc>(COLLECTIONS.practiceExams),
     auditEvents: db.collection<AuditEventDoc>(COLLECTIONS.auditEvents),
   };
 }
