@@ -1,0 +1,58 @@
+name: architecture
+
+# Checks the declared architecture (architecture/) with the likec4 CLI alone, on every pull request
+# and push to main that changes it (maestro ADR-0051 §3–§4, version 4: a product whose repository is
+# public). It runs on a GitHub-hosted runner, holds no secret and calls nothing that is not public:
+# fps4/maestro's reusable workflow is private, and the load into maestro runs from fps4/core-services,
+# not from here.
+#
+# The version is pinned to the one fps4/maestro's reusable architecture-model.yml pins; change it
+# there first, then here, and in architecture/README.md.
+
+on:
+  pull_request:
+    paths: ['architecture/**', '.github/workflows/architecture.yml']
+  push:
+    branches: [main]
+    paths: ['architecture/**', '.github/workflows/architecture.yml']
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LIKEC4: 1.61.0
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate
+        run: npx --yes "likec4@$LIKEC4" validate --max-warnings 0 architecture
+
+      # The check above is only worth its name if it fails: a copy of the model with an undefined
+      # kind, and one that does not parse, must each be refused.
+      - name: A broken model fails the check
+        run: |
+          for broken in undefined-kind parse-error; do
+            copy="$RUNNER_TEMP/$broken"
+            rm -rf "$copy" && cp -R architecture "$copy"
+            case "$broken" in
+              undefined-kind) printf "model {\n  undeclared = database 'A kind the specification does not define'\n}\n" ;;
+              parse-error)    printf "model {\n  unclosed = container 'A body that never closes' {\n" ;;
+            esac > "$copy/broken.c4"
+            if npx --yes "likec4@$LIKEC4" validate --max-warnings 0 "$copy"; then
+              echo "::error::likec4 validate passed a model with an $broken"
+              exit 1
+            fi
+            echo "refused, as it should be: $broken"
+          done
