@@ -43,12 +43,15 @@ export function ListeningPlayer({
   title,
   language,
   dictionary,
+  allowText = true,
 }: {
   articleId: string;
   title: string;
   /** The variant of the text on screen, asked for again when the text is shown. */
   language: string;
   dictionary: Dictionary;
+  /** False where the words must stay out of reach, as in a sitting of the practice exam (US-0035). */
+  allowText?: boolean;
 }) {
   const t = dictionary.listening;
   const [rate, setRate] = useState<number>(1);
@@ -130,32 +133,34 @@ export function ListeningPlayer({
             </div>
           </div>
 
-          <div className="space-y-2 border-t border-border pt-4">
-            {!shown ? <p className="text-sm text-muted-foreground">{t.textHidden}</p> : null}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void toggleText()}
-              disabled={loadingText}
-              aria-expanded={shown}
-              aria-controls={text.name === 'loaded' ? 'listening-text' : undefined}
-            >
-              {shown ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
-              {shown ? t.hideText : t.showText}
-            </Button>
-            <p role="status" className="text-sm text-muted-foreground">
-              {loadingText ? t.loadingText : text.name === 'loaded' ? (text.shown ? t.textShown : t.textHiddenAgain) : null}
-            </p>
-            {text.name === 'failed' ? (
-              <p className="text-sm text-destructive" role="alert">
-                {text.message}
+          {allowText ? (
+            <div className="space-y-2 border-t border-border pt-4">
+              {!shown ? <p className="text-sm text-muted-foreground">{t.textHidden}</p> : null}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void toggleText()}
+                disabled={loadingText}
+                aria-expanded={shown}
+                aria-controls={text.name === 'loaded' ? 'listening-text' : undefined}
+              >
+                {shown ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                {shown ? t.hideText : t.showText}
+              </Button>
+              <p role="status" className="text-sm text-muted-foreground">
+                {loadingText ? t.loadingText : text.name === 'loaded' ? (text.shown ? t.textShown : t.textHiddenAgain) : null}
               </p>
-            ) : null}
-          </div>
+              {text.name === 'failed' ? (
+                <p className="text-sm text-destructive" role="alert">
+                  {text.message}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
-      {text.name === 'loaded' ? (
+      {allowText && text.name === 'loaded' ? (
         <section id="listening-text" lang={language} hidden={!text.shown} aria-labelledby="listening-text-title">
           <Card>
             <CardContent className="space-y-3 pt-5">

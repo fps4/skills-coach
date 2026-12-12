@@ -84,6 +84,17 @@ export interface Pack {
   presentation?: PackPresentation;
   /** How the skill's cards are answered (ADR-0027). Absent means typed. */
   flashcards?: { grading?: CardGrading; topics?: DeclaredTopic[] };
+  /** The exam the skill prepares for, as its author declared it: the parts, their minutes and, on a keyed part, a pass mark (US-0037). */
+  practiceExam?: PracticeExamDeclaration;
+}
+
+export type PracticeExamKind = 'keyed-reading' | 'keyed-listening' | 'written' | 'spoken';
+
+/** A skill's practice exam as declared. A pass mark is on a keyed part only, and is the author's own estimate. */
+export interface PracticeExamDeclaration {
+  /** Where the parts were read from. */
+  source: string;
+  parts: { kind: PracticeExamKind; minutes: number; tasks: number; passMark?: number }[];
 }
 
 export interface Block {
@@ -782,4 +793,137 @@ export interface ChapterWordsResult {
   made: number;
   skipped: number;
   remaining: number;
+}
+
+// --- a practice exam sitting (US-0036, US-0035) ----------------------------
+
+export type ExamPartStatus = 'not-started' | 'open' | 'closed' | 'not-taken';
+
+/** A keyed task as shown: its question and options, never its key. */
+export interface ExamKeyedTask {
+  taskId: string;
+  /** A listening task's text; the tasks of one text share it. */
+  articleId?: string;
+  stem: string;
+  options: McqOption[];
+  choose: number;
+  multiple: boolean;
+  answered: boolean;
+  chosen: string[] | null;
+}
+
+/** A written or spoken task: the question of an article to answer in writing or by speaking. */
+export interface ExamPromptTask {
+  taskId: string;
+  articleId: string;
+  questionId: string;
+  prompt: string;
+  minWords?: number;
+  answered: boolean;
+  submissionId?: string;
+  recordingId?: string;
+}
+
+export interface ExamPart {
+  /** From 1, in the order sat. */
+  part: number;
+  kind: PracticeExamKind;
+  minutes: number;
+  taskCount: number;
+  status: ExamPartStatus;
+  startedAt: string | null;
+  deadline: string | null;
+  secondsLeft: number;
+  /** Only once the part has been started. */
+  tasks?: (ExamKeyedTask | ExamPromptTask)[];
+}
+
+/** The sitting as the runtime reads it, with its own clock in `now`. */
+export interface ExamSitting {
+  practiceExamId: string;
+  packId: string;
+  source: string;
+  createdAt: string;
+  now: string;
+  parts: ExamPart[];
+  current: number | null;
+  next: number | null;
+  finished: boolean;
+}
+
+export interface ExamSittingSummary {
+  practiceExamId: string;
+  packId: string;
+  createdAt: string;
+  parts: { part: number; kind: PracticeExamKind; status: ExamPartStatus }[];
+  finished: boolean;
+}
+
+export interface ExamKeyedTaskResult {
+  taskId: string;
+  articleId?: string;
+  stem: string;
+  options: McqOption[];
+  chosen: string[];
+  answered: boolean;
+  correct: boolean;
+  correctRefs: string[];
+  explanation: string;
+  distractors?: { ref: string; why: string }[];
+  categories: string[];
+}
+
+export interface ExamKeyedPartResult {
+  asked: number;
+  answered: number;
+  correct: number;
+  /** Correct as a share of the tasks asked: 0 to 1. */
+  share: number;
+  /** The skill author's estimate of the mark; not the exam's own. */
+  passMark: number;
+  reachesPassMark: boolean;
+  tasks: ExamKeyedTaskResult[];
+}
+
+export interface ExamPromptTaskResult {
+  taskId: string;
+  articleId: string;
+  questionId: string;
+  prompt: string;
+  status: 'unanswered' | 'waiting' | 'corrected';
+  waitsForWeeklyLimit: boolean;
+  submissionId?: string;
+  recordingId?: string;
+  correction: {
+    correctionId: string;
+    items: Correction['items'];
+    slips?: Slip[];
+    categoryTally: Record<string, number>;
+    note?: string;
+    at: string;
+  } | null;
+}
+
+export interface ExamPartResult {
+  part: number;
+  kind: PracticeExamKind;
+  status: ExamPartStatus;
+  keyed?: ExamKeyedPartResult;
+  prompts?: {
+    tasks: ExamPromptTaskResult[];
+    unanswered: number;
+    waiting: number;
+    corrected: number;
+    mistakesByCategory: Record<string, number>;
+  };
+}
+
+export interface ExamResult {
+  practiceExamId: string;
+  packId: string;
+  source: string;
+  now: string;
+  finished: boolean;
+  passMarkNote: string;
+  parts: ExamPartResult[];
 }

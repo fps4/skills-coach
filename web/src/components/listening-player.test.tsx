@@ -131,6 +131,24 @@ describe('ListeningPlayer', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(dictionary.recording.audioFailed);
   });
 
+  it('keeps the words out of reach altogether where the page says they may not be shown, as in a sitting of the practice exam', () => {
+    render(
+      <ListeningPlayer
+        articleId="demo.r1.verhuizing"
+        title="Luister: een verhuizing"
+        language="nl"
+        dictionary={dictionary}
+        allowText={false}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: t.showText })).toBeNull();
+    expect(screen.queryByText(t.textHidden)).toBeNull();
+    // The player is still there, and the speed.
+    expect(screen.getByRole('button', { name: `${t.play}: Luister: een verhuizing` })).toBeTruthy();
+    expect(screen.getByRole('group', { name: t.speedGroup })).toBeTruthy();
+  });
+
   it('shows the text beside the player only when asked, asking the api for it with show=true', async () => {
     clientApi.mockResolvedValue({ article: { body: 'Ze **verhuist** naar Utrecht.' } });
     show();

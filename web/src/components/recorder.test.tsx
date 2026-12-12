@@ -306,6 +306,56 @@ describe('sending', () => {
     expect(clientUpload.mock.calls[0]?.[0]).toMatch(/^\/v1\/recordings\?lessonId=l1&sectionId=s-speak&durationSeconds=\d+$/);
   });
 
+  it('sends a practice exam’s answer to its sitting and hands the sitting back to the page that asked (US-0035)', async () => {
+    const onSent = vi.fn();
+    const sitting = { practiceExamId: 'x1' };
+    clientUpload.mockResolvedValue({ recording: sentRecording(), practiceExam: sitting });
+    render(
+      <Recorder
+        prompt={{ kind: 'exam', practiceExamId: 'x1', part: 4, taskId: 'p4t1' }}
+        label="Vertel over je werk"
+        contentLanguage="nl"
+        dictionary={dictionary}
+        onSent={onSent}
+      />,
+    );
+    await waitFor(() => expect(record().hasAttribute('disabled')).toBe(false));
+    await takeOne();
+    fireEvent.click(screen.getByRole('button', { name: t.send }));
+
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    expect(clientUpload.mock.calls[0]?.[0]).toMatch(
+      /^\/v1\/practice-exams\/x1\/parts\/4\/recordings\?taskId=p4t1&durationSeconds=\d+$/,
+    );
+    expect(onSent.mock.calls[0]?.[0]).toMatchObject({ recording: { recordingId: 'r1' }, practiceExam: sitting });
+  });
+
+  it('does not record or send while it is locked, says why, and keeps a take already made to listen to (US-0035)', async () => {
+    const view = render(
+      <Recorder
+        prompt={{ kind: 'exam', practiceExamId: 'x1', part: 4, taskId: 'p4t1' }}
+        label="Vertel over je werk"
+        dictionary={dictionary}
+      />,
+    );
+    await waitFor(() => expect(record().hasAttribute('disabled')).toBe(false));
+    await takeOne();
+
+    view.rerender(
+      <Recorder
+        prompt={{ kind: 'exam', practiceExamId: 'x1', part: 4, taskId: 'p4t1' }}
+        label="Vertel over je werk"
+        dictionary={dictionary}
+        lockedReason="This part is closed."
+      />,
+    );
+
+    expect(screen.getByText('This part is closed.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: t.send })).toHaveProperty('disabled', true);
+    expect(screen.getByLabelText(t.play)).toBeTruthy();
+    expect(clientUpload).not.toHaveBeenCalled();
+  });
+
   it('says it waits for the weekly limit when the api says so', async () => {
     clientUpload.mockResolvedValue({ recording: sentRecording({ waitsForWeeklyLimit: true }) });
     show();

@@ -30,6 +30,7 @@ export function OptionList({
   disabled,
   legend,
   lang,
+  name = 'quiz-option',
   stateFor,
   onToggle,
 }: {
@@ -40,6 +41,8 @@ export function OptionList({
   /** Names the group for assistive tech — the instruction, e.g. "Choose two". */
   legend: string;
   lang?: string;
+  /** The radio group's name. Questions shown together each need their own, or a radio would answer for all. */
+  name?: string;
   stateFor?: (ref: string) => OptionState;
   onToggle: (ref: string) => void;
 }) {
@@ -72,7 +75,7 @@ export function OptionList({
             >
               <input
                 type={multiple ? 'checkbox' : 'radio'}
-                name="quiz-option"
+                name={name}
                 value={option.ref}
                 checked={isChosen}
                 onChange={() => onToggle(option.ref)}

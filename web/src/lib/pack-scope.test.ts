@@ -44,6 +44,8 @@ const material = (overrides: Partial<PackMaterial> = {}): PackMaterial => ({
   fix: 0,
   // And listening texts, likewise (US-0026).
   listening: 0,
+  // And the practice exam a skill declares, likewise (US-0035).
+  practiceExam: 0,
   ...overrides,
 });
 
@@ -128,6 +130,7 @@ describe('surfaces', () => {
       'drills:word-order',
       'drills:fix',
       'quiz',
+      'practice-exam',
     ]);
     expect(Object.keys(SURFACES).sort()).toEqual([...DEFAULT_SURFACES].sort());
   });
@@ -142,7 +145,7 @@ describe('surfaces', () => {
   // new entry here, never a branch in the rail (ADR-0019).
   it('asks each surface whether the pack has any of it', () => {
     for (const id of DEFAULT_SURFACES) {
-      expect(SURFACES[id].has(material({ guides: 2, fix: 2, listening: 2 }))).toBe(true);
+      expect(SURFACES[id].has(material({ guides: 2, fix: 2, listening: 2, practiceExam: 4 }))).toBe(true);
     }
 
     expect(SURFACES.quiz.has(material({ quiz: 0 }))).toBe(false);
@@ -155,6 +158,8 @@ describe('surfaces', () => {
     expect(SURFACES.listening.has(material({ listening: 0 }))).toBe(false);
     // An api that does not say how many are for listening is an api with none.
     expect(SURFACES.listening.has({ ...material(), listening: undefined })).toBe(false);
+    expect(SURFACES['practice-exam'].has(material({ practiceExam: 0 }))).toBe(false);
+    expect(SURFACES['practice-exam'].has({ ...material(), practiceExam: undefined })).toBe(false);
   });
 
   it('disables everything block-scoped before the learner has a block', () => {
@@ -176,7 +181,7 @@ describe('surfaces', () => {
 
 describe('visibleSurfaces', () => {
   it('shows everything a pack offers and has when it declares nothing', () => {
-    expect(visibleSurfaces(undefined, material({ guides: 2, fix: 2, listening: 2 }))).toEqual(DEFAULT_SURFACES);
+    expect(visibleSurfaces(undefined, material({ guides: 2, fix: 2, listening: 2, practiceExam: 4 }))).toEqual(DEFAULT_SURFACES);
   });
 
   it('honours a pack that opts out of one', () => {
@@ -227,7 +232,7 @@ describe('skillTabs', () => {
   const skill = (overrides: Partial<Parameters<typeof skillTabs>[0]> = {}) => ({
     packId: 'demo',
     currentBlockId: 'demo.b1',
-    material: material({ guides: 2, fix: 2, listening: 2 }),
+    material: material({ guides: 2, fix: 2, listening: 2, practiceExam: 4 }),
     ...overrides,
   });
 
@@ -316,5 +321,25 @@ describe("today's drills", () => {
 
   it('opens on the skill, and needs no block to open', () => {
     expect(SURFACES['drills:fix'].href(context({ currentBlockId: null, packId: 'demo' }))).toBe('/drills/today?packId=demo');
+  });
+});
+
+describe('practice exam', () => {
+  // Present for a skill that declares a practice exam and for no other, whatever its manifest's `surfaces` say (US-0035).
+  it('is there for a skill that declares one, whatever its manifest offers, and absent otherwise', () => {
+    expect(visibleSurfaces(['lessons'], material({ practiceExam: 4 }))).toEqual(['lessons', 'practice-exam']);
+    expect(visibleSurfaces(undefined, material({ practiceExam: 0 }))).not.toContain('practice-exam');
+  });
+
+  it('opens on the skill and needs no block to open', () => {
+    expect(SURFACES['practice-exam'].href(context({ currentBlockId: null }))).toBe('/practice-exam?packId=demo');
+  });
+
+  it('names its skill in the query, on its start page and on every sitting’s page', () => {
+    expect(packIdFromUrl('/practice-exam', search('packId=demo'))).toBe('demo');
+    expect(packIdFromUrl('/practice-exam/abc123', search('packId=demo'))).toBe('demo');
+    expect(packIdFromUrl('/practice-exam/abc123', search(''))).toBeNull();
+    expect(activeTab('/practice-exam')).toBe('practice-exam');
+    expect(activeTab('/practice-exam/abc123')).toBe('practice-exam');
   });
 });
