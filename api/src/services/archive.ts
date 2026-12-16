@@ -61,6 +61,9 @@ import {
   type ServiceContext,
 } from './context.js';
 
+/** Stamped into every archive, so a file found later says which build wrote it. */
+export const ARCHIVE_GENERATOR = 'skills-coach-api';
+
 /** Sections in a fixed order, so the file diffs cleanly and a report reads the same way twice. */
 const SECTIONS = [
   'enrollments',

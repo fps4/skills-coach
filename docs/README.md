@@ -40,6 +40,8 @@ each.
 - [`guides/b2-state-exam.md`](guides/b2-state-exam.md) — the Dutch B2 state exam's parts, timings and pass marks, as the
   official description gives them, with what is disagreed and what is missing
 - [`guides/deployment.md`](guides/deployment.md) — the ds1 pipeline and what it needs
+- [`guides/export-learner-archive.md`](guides/export-learner-archive.md) — making a learner's archive, and a count of
+  what they hold, from the stopped stack's database
 - [`guides/transcription.md`](guides/transcription.md) — the worker's transcription port, its adapters and the
   test that chooses the first service
 
