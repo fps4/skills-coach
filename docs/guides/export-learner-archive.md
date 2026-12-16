@@ -64,27 +64,37 @@ merged. Take its digest from that run's summary (`ghcr.io/fps4/skills-coach-api@
    mkdir -p -m 700 ~/skills-coach-export
    ```
 
-3. **Find the stack's network and load the database's credentials from the stack's own `.env`** into
-   this shell. The values are passed on by name and are never printed or typed.
+3. **Find the stack's network.** List the networks the database container is on, one per line.
 
    ```sh
-   NET=$(docker inspect skills-coach-mongo-1 --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}')
-   set -a; . <the stack's .env>; set +a
-   IMAGE=ghcr.io/fps4/skills-coach-api@sha256:<digest>
+   docker inspect skills-coach-mongo-1 --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}'
+   NET=<the network's name>
    ```
 
-   The task needs `MONGO_URI` (without credentials, naming the database container by its alias on that
-   network: `mongodb://skills-coach-mongo:27017` in [`compose.yml`](../../infra/docker/compose.yml)),
-   `MONGO_DB`, `MONGO_USER`, `MONGO_PASSWORD` and `MONGO_AUTH_SOURCE`. **Set no `COACH_ENV`**: the task
-   needs no identity configuration, and a production environment without it is refused.
+   If there is more than one, take the stack's own: the one on which the container carries the alias
+   `skills-coach-mongo` (`docker inspect skills-coach-mongo-1 --format '{{json .NetworkSettings.Networks}}'`
+   shows each network's aliases).
 
-4. **Count first, then export**, for each learner. `--user` makes the file the operator's own rather
-   than the image user's.
+4. **Count first, then export**, for each learner. The task needs five settings. The secret,
+   `MONGO_PASSWORD`, is handed over from the stack's own `.env` with `--env-file`, which reads the file
+   literally (a `$` or a space in the password is kept as it is, which sourcing the file in a shell would
+   not do) and prints nothing. The file holds the password as `MONGO_PASSWORD=<the password>`, with no
+   quotes round it, and nothing else that the task would misread (no `COACH_ENV`). The other four are
+   not secret and are set here, as this repository's [`compose.yml`](../../infra/docker/compose.yml)
+   defaults them. **They must match the stack's**: if the stack was configured otherwise, use its values.
+   Without them the task falls back to `mongodb://localhost:27018` and fails, or fails to authenticate.
+   **Set no `COACH_ENV`**: the task needs no identity configuration, and a production environment
+   without it is refused. `--user` makes the file the operator's own rather than the image user's.
 
    ```sh
+   IMAGE=ghcr.io/fps4/skills-coach-api@sha256:<digest>
    run() {
      docker run --rm --network "$NET" --user "$(id -u):$(id -g)" \
-       -e MONGO_URI -e MONGO_DB -e MONGO_USER -e MONGO_PASSWORD -e MONGO_AUTH_SOURCE \
+       --env-file <the stack's .env> \
+       -e MONGO_URI=mongodb://skills-coach-mongo:27017 \
+       -e MONGO_DB=skills-coach \
+       -e MONGO_USER=coach \
+       -e MONGO_AUTH_SOURCE=admin \
        -v ~/skills-coach-export:/export \
        "$IMAGE" node dist/importer/export-archive.js "$@"
    }
@@ -93,6 +103,11 @@ merged. Take its digest from that run's summary (`ghcr.io/fps4/skills-coach-api@
    ```
 
    Read the inventory and the words per state; they are the counts the architect decides from.
+
+   **If a run is stopped by a signal** (Ctrl-C, a lost connection, a killed container) it can leave a
+   partial file, mode 600. The next run refuses to overwrite it, as it refuses any file that exists, so
+   delete the partial file first (`rm ~/skills-coach-export/<user id>.json`) and run again. A file left
+   by a run that finished is whole; one that was stopped is not, so do not keep it.
 
 5. **Stop the database again**, and check that nothing else changed.
 
