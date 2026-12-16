@@ -117,6 +117,10 @@ repository, dry by default. Each one runs the deployed api image on the host:
 | `remove-pack` | Deletes a pack, and optionally every learner's work in it |
 | `retopic-cards` | Moves a deck's cards onto the topic ids its manifest declares (ADR-0032) |
 
+A fifth is not one of those: `export:archive` writes one learner's archive, by user id, and counts what
+they hold. It is run by hand on the host against the **stopped** stack's database, so the site is not
+served again to make it. See [`export-learner-archive.md`](export-learner-archive.md).
+
 `publish-pack` and `load-reading` need a coach token. The coach client secret that mints it stays on
 the host: the token is minted there and is never written anywhere. `remove-pack` and
 `retopic-cards` use the api container's own environment, so no credential is handled at all.

@@ -129,9 +129,6 @@ export const partNumber = (value: string): number => {
   return number;
 };
 
-/** Stamped into every archive, so a file found later says which build wrote it. */
-const GENERATOR = 'skills-coach-api';
-
 export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext): void {
   /** Every learner route starts here, which is also what lazily creates the profile. */
   const caller = async (
@@ -662,7 +659,7 @@ export function registerLearnerRoutes(app: FastifyInstance, ctx: ServiceContext)
   app.get('/api/v1/archive', async (request, reply) => {
     const learner = await caller(request, 'progress:read');
     const withAudio = ['1', 'true'].includes(String((request.query as { audio?: string }).audio ?? ''));
-    const file = await archive.exportArchive(ctx, learner.learnerId, GENERATOR, { audio: withAudio });
+    const file = await archive.exportArchive(ctx, learner.learnerId, archive.ARCHIVE_GENERATOR, { audio: withAudio });
 
     // Named for the day rather than the learner: this lands in a downloads folder, and a filename is
     // the one part of the transfer that gets read over somebody's shoulder.

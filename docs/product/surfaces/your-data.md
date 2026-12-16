@@ -217,6 +217,9 @@ Behaviour the rebuild must keep:
   covers the deployment; this covers the person. Neither replaces the other.
 - **No import of somebody else's archive into your account by id.** Every route here is scoped to the
   calling learner, like every other learner route — there is no learner id to pass.
+- **No route for an operator to export by id either.** When the site is stopped and a learner cannot
+  download their file, an operator makes the same file with a task run on the host, by user id, from the
+  database ([`export-learner-archive.md`](../../guides/export-learner-archive.md)). It is not an endpoint.
 
 ## Where the code is
 
@@ -225,6 +228,7 @@ Behaviour the rebuild must keep:
 | References, digests, the merge rule | `api/src/domain/portable.ts` |
 | The file's shape | `api/src/domain/schemas.ts` → `archiveSchema` |
 | Gathering and re-attaching | `api/src/services/archive.ts` |
+| The operator's export by user id, and its count of what an id holds | `api/src/services/archive-export.ts`, `api/src/importer/export-archive.ts` |
 | Identifier construction | `api/src/services/context.ts` |
 | Routes | `api/src/http/learner.ts` |
 | Screen | `web/src/components/archive-panel.tsx` |

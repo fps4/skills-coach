@@ -142,6 +142,8 @@ api/src/
     archive.ts         a learner's work in and out of a file: gathers everything of
                        theirs, carries no pack material and no owner-scoped id, and
                        re-derives every reference on the way back in (ADR-0020)
+    archive-export.ts  the operator's way to that file: by user id, to a mode-600 file, and
+                       a count of what an id holds per collection — counts only (US-0046)
   auth/              JWKS verification, role → capability map, fastify plugin
   http/              route definitions only — thin, delegating to services
   mcp/               the same coach surface as tools — `handler.ts` is transport-agnostic,
@@ -151,7 +153,9 @@ api/src/
                       committed `skills/*/skill.yaml` — ADR-0008, ADR-0029)
                      `migrate-to-skills.ts` runs services/skill-migration.ts; `remove-pack.ts` deletes a
                       pack; `retopic-cards.ts` runs services/retopic.ts — all inside the api container,
-                      as the deployment's operator tasks
+                      as the deployment's operator tasks; `export-archive.ts` writes one learner's
+                      archive and counts what they hold, run on the host against the stopped stack's
+                      database (docs/guides/export-learner-archive.md)
                      `reading-source.ts` / `import-reading.ts` are the same idea for a
                       library: `<slug>.<lang>.md` files → articles → coach API
                      `book-source.ts` is the same for a textbook (`--book`): a folder of
