@@ -26,7 +26,7 @@ jobs:
     # a paid organisation licence.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: gitleaks
         # The image comes from GHCR, not Docker Hub, so a Docker Hub outage cannot fail the scan
         # (BUG art-3tacskvpnt). The pull is retried; the scan itself runs once.
@@ -40,7 +40,7 @@ jobs:
     # fails the gate, and nothing that did not pass can be shipped.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Pull the base image
         run: scripts/docker-pull-retry.sh public.ecr.aws/docker/library/node:20-bookworm-slim
       - run: docker build -t sc-api:${{ github.run_id }}-${{ github.run_attempt }} -f infra/docker/api.Dockerfile .
@@ -49,7 +49,7 @@ jobs:
     # Same shape for the learner surface: typecheck, lint, tests and the production build.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Pull the base image
         run: scripts/docker-pull-retry.sh public.ecr.aws/docker/library/node:20-bookworm-slim
       - run: docker build -t sc-web:${{ github.run_id }}-${{ github.run_attempt }} -f infra/docker/web.Dockerfile .
@@ -59,7 +59,7 @@ jobs:
     # (see worker.Dockerfile). Its tests need no model and no key — CI never calls the Anthropic API.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Pull the base image
         run: scripts/docker-pull-retry.sh public.ecr.aws/docker/library/node:20-bookworm-slim
       - run: docker build -t sc-worker:${{ github.run_id }}-${{ github.run_attempt }} -f infra/docker/worker.Dockerfile .
@@ -89,8 +89,8 @@ jobs:
     env:
       MONGO_URI: mongodb://coach:coach@127.0.0.1:27017/?authSource=admin
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: npm
@@ -126,8 +126,8 @@ jobs:
     # parse — and still agree with themselves about levels, ramp coverage and category ids.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: npm
@@ -150,10 +150,10 @@ jobs:
     # from red-walling a pull request nobody can act on.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Cache the Trivy vulnerability database
         # Warm-started, so a registry blip or rate limit does not flake the gate.
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/trivy
           key: trivy-db
